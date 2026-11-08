@@ -184,6 +184,8 @@ The plugin uses Obsidian's APIs for HTTP and vault storage.
 - [ ] Add option to change provider in output options
 - [x] Display better error messages if Hadith is not found
 - [ ] Make Database Installations async
+- [ ] Add Tafsir support in output modal
+- [ ] make the search in Hadith list and Surah list more rigid. when searching `4` in Surah list, the first option should match `004`. right now it matches `040`. in summary, make the filtering maintain the order.
 
 # License
 
