@@ -89,10 +89,14 @@ export class Spa5kTafsirProvider implements TafsirProvider {
       if(!value||typeof value!=='object') continue;
       const item=value as EditionRecord;
       const slug=scalar(item.slug);
-      const name=scalar(item.name);
-      if(!slug||!name) continue;
+      const rawName=scalar(item.name);
+      const rawLanguage=scalar(item.language_name);
+      if(!slug||!rawName) continue;
+      const name=rawLanguage
+        ? rawName.replace(new RegExp(`\\s+-\\s+${rawLanguage.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&')}\\s*$`,'iu'),'').trim() || rawName
+        : rawName;
       const author=scalar(item.author_name);
-      const language=normalizeLanguageCode(scalar(item.language_name)??'en');
+      const language=normalizeLanguageCode(rawLanguage??'en');
       const groupId=tafsirGroupKey({name,author});
       definitions.push({id:slug,name,author,language,providerId:this.metadata.id,groupId,groupName:name});
     }

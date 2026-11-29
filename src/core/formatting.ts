@@ -227,7 +227,11 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       : `${result.reference.surah}:${result.reference.startAyah}-${result.reference.endAyah}`;
     const title=`${tafsir.name}, ${label}`;
     const addText=(text:string,prefix:string)=>{
-      for(const line of text.split('\n')) lines.push(`${prefix}${line}`.trimEnd());
+      const textLines=text.split('\n');
+      textLines.forEach((line,index)=>{
+        lines.push(`${prefix}${line}`.trimEnd());
+        if(index<textLines.length-1) lines.push(prefix.trimEnd());
+      });
     };
     if(cfg.callout==='none'){
       lines.push('');

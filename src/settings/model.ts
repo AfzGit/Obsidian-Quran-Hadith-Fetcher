@@ -27,6 +27,7 @@ export interface Settings {
   textConversionsEnabled:boolean;
   quranFetchLimit:number;
   hadithFetchLimit:number;
+  tafsirFetchLimit:number;
   commandVisibility:CommandVisibility;
   lastQuranOptions:OutputOptions;
   lastHadithOptions:OutputOptions;
@@ -90,7 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
-  quranFetchLimit:30, hadithFetchLimit:15, commandVisibility:defaultCommandVisibility(),
+  quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
 };
@@ -188,6 +189,7 @@ export function migrateSettings(raw:unknown):Settings {
         : DEFAULT_SETTINGS.textConversionsEnabled,
     quranFetchLimit:typeof source.quranFetchLimit==='number' && Number.isInteger(source.quranFetchLimit) && source.quranFetchLimit > 0 ? source.quranFetchLimit : DEFAULT_SETTINGS.quranFetchLimit,
     hadithFetchLimit:typeof source.hadithFetchLimit==='number' && Number.isInteger(source.hadithFetchLimit) && source.hadithFetchLimit > 0 ? source.hadithFetchLimit : DEFAULT_SETTINGS.hadithFetchLimit,
+    tafsirFetchLimit:typeof source.tafsirFetchLimit==='number' && Number.isInteger(source.tafsirFetchLimit) && source.tafsirFetchLimit > 0 ? source.tafsirFetchLimit : DEFAULT_SETTINGS.tafsirFetchLimit,
     commandVisibility:migratedCommandVisibility,
     lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran),
     lastHadithOptions:normalizeOptions(source.lastHadithOptions,legacyHadith),

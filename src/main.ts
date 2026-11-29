@@ -7,7 +7,7 @@ import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, 
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferences } from './core/hadith-references';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
-import { validateHadithReference, validateQuranReference } from './parsing/validation';
+import { AYAH_COUNTS, validateHadithReference, validateQuranReference } from './parsing/validation';
 import { ProviderRegistry } from './providers/registry';
 import { QuranUnlockedProvider } from './providers/quran-unlocked/provider';
 import { AlQuranCloudProvider } from './providers/alquran-cloud/provider';
@@ -21,7 +21,6 @@ import { QuranEncProvider } from './providers/quranenc/provider';
 import { HadithJsonProvider } from './providers/hadith-json/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { SahihAlBukhariProvider } from './providers/sahih-al-bukhari/provider';
-import { KafelaProvider } from './providers/kafela/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { QuranpediaTafsirProvider } from './providers/tafsir-quranpedia/provider';
@@ -37,6 +36,32 @@ import { languageName } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import type { CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
+
+function clampQuranReference(reference:QuranReference):QuranReference {
+  const max=AYAH_COUNTS[reference.surah-1] ?? 1;
+  let start=Math.min(Math.max(1,reference.startAyah),max);
+  let end=Math.min(Math.max(1,reference.endAyah),max);
+  if(start>end){
+    if(reference.startAyah>max){start=max;end=max;}
+    else {start=1;end=1;}
+  }
+  return {...reference,startAyah:start,endAyah:end};
+}
+
+function clampHadithReferences(references:readonly HadithReference[]):HadithReference[] {
+  return references.map(reference=>{
+    const clamp=(value:HadithReference['hadithNumber']):HadithReference['hadithNumber']=>{
+      if(typeof value==='number') return Math.max(1,value);
+      const numeric=Number(value);
+      return Number.isInteger(numeric)?Math.max(1,numeric):value;
+    };
+    const hadithNumber=clamp(reference.hadithNumber);
+    if(reference.endHadithNumber===undefined) return {...reference,hadithNumber};
+    let endHadithNumber=clamp(reference.endHadithNumber);
+    if(typeof hadithNumber==='number'&&typeof endHadithNumber==='number'&&endHadithNumber<hadithNumber) endHadithNumber=hadithNumber;
+    return {...reference,hadithNumber,...(endHadithNumber===hadithNumber?{}:{endHadithNumber})};
+  });
+}
 
 function quranRangeLength(reference:QuranReference):number {
   return Math.max(1,reference.endAyah-reference.startAyah+1);
@@ -148,7 +173,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerHadith(new SahihAlBukhariProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerHadith(new KafelaProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new QuranpediaTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
@@ -291,7 +315,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       else if(p.id==='quran-api'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='eng-muhammadtaqiudd';}
       else if(p.id==='quran-project'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='en';}
       else if(p.id==='ummahapi'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='sahih_international';}
-      else if(p.id==='quranpedia'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='1947';}
+      else if(p.id==='quranpedia'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='1948';}
       else if(p.id==='quranenc'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='english_hilali_khan';}
       await this.saveSettings();
     },'Select Quran content provider').open();
@@ -513,6 +537,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     back?:()=>void,
   ) {
     try {
+      ref=clampQuranReference(ref);
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
       const rangeError=validateQuranReference(ref,this.pluginSettings.quranFetchLimit);
       if(rangeError) throw new AppError(rangeError,'validation');
@@ -537,6 +562,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         if (ayah.footnotes) for (const footnote of ayah.footnotes) footnote.text = normalizeEnglish(footnote.text);
       }
       if(opts.tafsir){
+        const tafsirRange=ref.endAyah-ref.startAyah+1;
+        if(tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
         const tafsirs=await tafsirProvider.listTafsirs({signal});
         const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && item.language.toLowerCase()===this.pluginSettings.tafsirLanguage.toLowerCase())
@@ -688,6 +715,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async fetchAndInsertHadith(editor:Editor, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewModal, back?:()=>void) {
     try {
+      refs=clampHadithReferences(refs);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       const translations = await provider.listTranslations({signal});
       const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];

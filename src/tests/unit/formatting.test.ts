@@ -28,6 +28,14 @@ test('Quran Tafsir ranges render sibling callouts per ayah',()=>{
   assert.doesNotMatch(out,/Tafsir Ibn Kathir Ayah/u);
 });
 
+test('Quran Tafsir preserves paragraph breaks inside callouts',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First paragraph.\nSecond paragraph.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  assert.match(out,/>> First paragraph\.\n>>\n>> Second paragraph\./);
+});
+
 test('Quran footnotes use the configured callout style',()=>{
   const result:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Note.'}]}]};
   const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});

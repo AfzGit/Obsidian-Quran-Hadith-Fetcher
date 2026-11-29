@@ -13,7 +13,7 @@ import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } fr
 import { COMMAND_DEFINITIONS } from '../core/commands';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)','sahih-al-bukhari':'Sahih al-Bukhari API','kafela':'Kafela API'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)','sahih-al-bukhari':'Sahih al-Bukhari API'};
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
@@ -179,7 +179,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           else if(v==='quran-api'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='eng-muhammadtaqiudd'; }
           else if(v==='quran-project'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='en'; }
           else if(v==='ummahapi'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='sahih_international'; }
-          else if(v==='quranpedia'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='1947'; }
+          else if(v==='quranpedia'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='1948'; }
           else if(v==='quranenc'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='english_hilali_khan'; }
           await this.plugin.saveSettings();
           this.refreshAfterSettingsChange();
@@ -211,6 +211,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Quran link website')
+      .setDesc('Choose the website used in the generated Quran link. In custom templates, $surah inserts the Surah number, $ayah inserts the first Ayah, and $ayahlast inserts the last Ayah of a range.')
       .addDropdown(d=>d
         .addOptions({...QURAN_WEBSITES,custom:'Custom'})
         .setValue(this.plugin.pluginSettings.quranWebsite)
@@ -258,9 +259,6 @@ export class FetcherSettingTab extends PluginSettingTab {
           } else if(v==='sahih-al-bukhari'){
             this.plugin.pluginSettings.hadithLanguage='ar';
             this.plugin.pluginSettings.hadithTranslation='ar';
-          } else if(v==='kafela'){
-            this.plugin.pluginSettings.hadithLanguage='en';
-            this.plugin.pluginSettings.hadithTranslation='en';
           }
           await this.plugin.saveSettings();
           this.refreshAfterSettingsChange();
@@ -283,6 +281,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one Fetch Quran operation.', 'quranFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one Fetch Hadith operation.', 'hadithFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one Tafsir fetch.', 'tafsirFetchLimit');
 
     new Setting(containerEl)
       .setName('Offline databases')
@@ -331,7 +330,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       }));
   }
 
-  private renderFetchLimitSetting(containerEl:HTMLElement,name:string,description:string,key:'quranFetchLimit'|'hadithFetchLimit'):void {
+  private renderFetchLimitSetting(containerEl:HTMLElement,name:string,description:string,key:'quranFetchLimit'|'hadithFetchLimit'|'tafsirFetchLimit'):void {
     new Setting(containerEl)
       .setName(name)
       .setDesc(description)
@@ -384,8 +383,8 @@ export class FetcherSettingTab extends PluginSettingTab {
       const renderTranslations=(lang:string,preferred:string):void=>{
         let matches=translations.filter(t=>t.language.toLowerCase()===lang.toLowerCase());
         if(lang.toLowerCase()==='ur') matches=[...matches].sort((a,b)=>{
-          const aJun=/junagar/iu.test(`${a.id} ${a.name} ${a.author ?? ''}`);
-          const bJun=/junagar/iu.test(`${b.id} ${b.name} ${b.author ?? ''}`);
+          const aJun=/junag[aei]r|جوناگڑھی/iu.test(`${a.id} ${a.name} ${a.author ?? ''}`);
+          const bJun=/junag[aei]r|جوناگڑھی/iu.test(`${b.id} ${b.name} ${b.author ?? ''}`);
           if(aJun!==bJun)return aJun ? -1 : 1;
           return (a.author ?? a.name).localeCompare(b.author ?? b.name);
         });
@@ -401,7 +400,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           return new Option(formatScholarName(label),t.id);
         }));
         const chosen=matches.find(t=>t.id===preferred)
-          ?? (lang.toLowerCase()==='ur' ? matches.find(t=>/junagar/iu.test(`${t.id} ${t.name} ${t.author ?? ''}`)) : undefined)
+          ?? (lang.toLowerCase()==='ur' ? matches.find(t=>/junag[aei]r|جوناگڑھی/iu.test(`${t.id} ${t.name} ${t.author ?? ''}`)) : undefined)
           ?? (lang.toLowerCase()==='en' ? matches.find(t=>t.id==='hilali-khan' || t.id==='en.hilali') : undefined)
           ?? matches[0];
         if(!chosen)return;
