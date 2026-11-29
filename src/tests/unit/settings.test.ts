@@ -170,11 +170,18 @@ test('text conversion toggle keeps enabled semantics and migrates legacy disable
 test('default replacement rules target standard Ayah spelling',()=>{
   const rules=DEFAULT_SETTINGS.replacementRules;
   assert.equal(rules.find(r=>r.id==='verse-to-ayat')?.to,'Ayah');
-  assert.equal(rules.find(r=>r.id==='verses-to-ayat')?.to,'Ayah');
+  assert.equal(rules.find(r=>r.id==='verses-to-ayat')?.to,'Ayaat');
   assert.equal(rules.find(r=>r.id==='ayat-to-ayah')?.to,'Ayah');
   assert.equal(rules.find(r=>r.id==='quran-apostrophe')?.to,'Quran');
   assert.equal(rules.find(r=>r.id==='b-to-ibn')?.from,'b.');
   assert.equal(rules.find(r=>r.id==='b-to-ibn')?.to,'Ibn');
+});
+
+test('migration upgrades the old plural Ayah default to Ayaat',()=>{
+  const migrated=migrateSettings({schemaVersion:15,replacementRules:[{id:'verses-to-ayat',language:'en',title:'Fix Mistranslation of Ayah',description:'',from:'Verses',to:'Ayah',enabled:true,caseSensitive:false}]});
+  assert.equal(migrated.replacementRules.find(rule=>rule.id==='verses-to-ayat')?.to,'Ayaat');
+  const customized=migrateSettings({schemaVersion:15,replacementRules:[{id:'verses-to-ayat',language:'en',title:'Custom',description:'',from:'Verses',to:'Ayat',enabled:true,caseSensitive:false}]});
+  assert.equal(customized.replacementRules.find(rule=>rule.id==='verses-to-ayat')?.to,'Ayat');
 });
 
 test('only the requested text conversions are enabled by default',()=>{

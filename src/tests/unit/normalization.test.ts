@@ -72,7 +72,7 @@ test('blessing normalization preserves existing ﷺ and converts new English ble
 test('unrelated text remains unchanged',()=>{const s='This is sawmill, SAWs are not the same as a blessing.';assert.equal(normalizeBlessing(s),s);});
 test('Arabic is not altered by English replacements',()=>{const arabic='قُلْ هُوَ ٱللَّهُ أَحَدٌ';assert.equal(applyEnglishReplacements(arabic,DEFAULT_REPLACEMENT_RULES),arabic);});
 test('English replacements are deterministic',()=>{assert.equal(applyEnglishReplacements('Lord said Verse 1',ALL_RULES),'Rabb said Ayah 1');
-  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',ALL_RULES),'Ayah and Ayah and Ayah and Ayah and Ayah');});
+  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',ALL_RULES),'Ayah and Ayah and Ayah and Ayah and Ayaat');});
 
 
 test('common Arabic transliteration symbols convert when enabled',()=>{
@@ -90,7 +90,7 @@ test('code syntax modification replaces or removes backticks',()=>{
 
 test('default text conversions are whole-word and case-insensitive',()=>{
   const rules=DEFAULT_REPLACEMENT_RULES;
-  assert.equal(applyEnglishReplacements('Lord LORD lordish Verse VERSE Verses Apostles Apostle',rules),'Rabb Rabb lordish Ayah Ayah Ayah Messengers Messenger');
+  assert.equal(applyEnglishReplacements('Lord LORD lordish Verse VERSE Verses Apostles Apostle',rules),'Rabb Rabb lordish Ayah Ayah Ayaat Messengers Messenger');
 });
 
 test('custom conversions match an apostrophe-leading source literally',()=>{
@@ -189,9 +189,9 @@ test('new Allah blessing variants normalize correctly',()=>{
   assert.equal(normalizeBlessing('Muhammad, may Allah bless him and grant him peace, and Muhammad (may Allah bless him and grant him peace)'), 'Muhammad ﷺ and Muhammad (ﷺ)');
 });
 
-test('default text conversions normalize Verse and Verses to Ayah',()=>{
-  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',DEFAULT_REPLACEMENT_RULES),'Ayah Ayah Ayat Ayât');
-  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',ALL_RULES),'Ayah Ayah Ayah Ayah');
+test('default text conversions normalize Verse to Ayah and Verses to Ayaat',()=>{
+  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',DEFAULT_REPLACEMENT_RULES),'Ayah Ayaat Ayat Ayât');
+  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',ALL_RULES),'Ayah Ayaat Ayah Ayah');
 });
 
 test('default conversions keep only the requested rules enabled',()=>{

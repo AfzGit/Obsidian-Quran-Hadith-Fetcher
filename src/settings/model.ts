@@ -68,6 +68,10 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
   }
   const lord = byId.get('lord-to-rabb');
   if (lord && typeof legacyRabbConversion === 'boolean') lord.enabled = legacyRabbConversion;
+  // The built-in plural conversion used to output "Ayah". Upgrade only the old
+  // default so a deliberately customized replacement is left alone.
+  const verses = byId.get('verses-to-ayat');
+  if (verses && verses.to === 'Ayah') verses.to = 'Ayaat';
   return [...byId.values()];
 }
 

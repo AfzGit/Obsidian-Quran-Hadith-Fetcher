@@ -204,7 +204,7 @@ export interface ReplacementRule {
 export const DEFAULT_REPLACEMENT_RULES: ReplacementRule[] = [
   { id: 'lord-to-rabb', language: 'en', title: 'Fix Inaccurate translation of Rabb', description: 'Lord is an inaccurate and restrictive translation of the word Rabb. The word Rabb is more detailed in meaning and has no alternative in the english language', from: 'Lord', to: 'Rabb', enabled: true, caseSensitive: false },
   { id: 'verse-to-ayat', language: 'en', title: 'Fix Mistranslation of Ayah', description: 'Verse means a part of a poem or Bible, and this is a grave mistranslation of the word Ayah.', from: 'Verse', to: 'Ayah', enabled: true, caseSensitive: false },
-  { id: 'verses-to-ayat', language: 'en', title: 'Fix Mistranslation of Ayah', description: '', from: 'Verses', to: 'Ayah', enabled: true, caseSensitive: false },
+  { id: 'verses-to-ayat', language: 'en', title: 'Fix Mistranslation of Ayaat', description: '', from: 'Verses', to: 'Ayaat', enabled: true, caseSensitive: false },
   { id: 'ayat-to-ayah', language: 'en', title: 'Use Standard English letters for Ayah', description: '', from: 'Ayât', to: 'Ayah', enabled: false, caseSensitive: false },
   { id: 'quran-apostrophe', language: 'en', title: 'Use Standard English spelling for Quran', description: '', from: "Qur'an", to: 'Quran', enabled: false, caseSensitive: false },
   { id: 'ayesha-backtick', language: 'en', title: 'Use Standard English spelling for Ayesha', description: '', from: '`Ayesha', to: 'Ayesha', enabled: false, caseSensitive: false },
