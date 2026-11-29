@@ -5,6 +5,8 @@ import { parseHadithUnlockedResponse } from '../../providers/hadith-unlocked/par
 import { parseHadithApiResponse } from '../../providers/hadith-api/parser';
 import { HADITH_API_COLLECTIONS } from '../../providers/hadith-api/collections';
 import { HADITH_UNLOCKED_COLLECTIONS } from '../../providers/hadith-unlocked/collections';
+import { HadithPagesProvider } from '../../providers/hadith-pages/provider';
+import type { HttpClient } from '../../core/http';
 
 const quranResponse = [
   {
@@ -391,4 +393,34 @@ test('Quran Project parser maps Arabic and supported translations by ayah',async
   assert.equal(result.translations.get('en')?.get(1),'EN1');
   assert.equal(result.translations.get('bn')?.get(2),'BN2');
   assert.equal(result.translations.get('ur')?.get(1),'UR1');
+});
+
+test('Hadith API pages provider reads English text and narrator header',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      assert.match(url,/hadithapi\.pages\.dev\/api\/bukhari\/1$/u);
+      return {status:200,json:{id:1,header:"Narrated 'Umar:",hadith_english:'  The reward of deeds depends on intentions.  ',book:'Sahih al-Bukhari',chapterName:'Revelation'},headers:{}} as {status:number;json:T;headers:Record<string,string>};
+    },
+  };
+  const provider=new HadithPagesProvider(http,()=>false);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-pages'},{signal:new AbortController().signal});
+  assert.equal(result.english,"The reward of deeds depends on intentions.");
+  assert.equal(result.englishIsnad,"Narrated 'Umar:");
+  assert.equal(result.arabic,undefined);
+  assert.equal(result.collectionName,'Sahih Al-Bukhari');
+});
+
+test('UmmahAPI Quran provider maps surah verses and requested range',async()=>{
+  const { UmmahApiQuranProvider } = await import('../../providers/ummahapi/provider.js');
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>()=>({status:200,json:{data:{surah:{name_english:'Al-Fatihah'},verses:[{ayah:1,arabic:'AR1',translation:'EN1'},{ayah:2,arabic:'AR2',translation:'EN2'}]}} as unknown as T,headers:{}}),
+  };
+  const provider=new UmmahApiQuranProvider(http,()=>false);
+  const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:2,endAyah:2},{id:'sahih_international',language:'en',name:'Saheeh International',providerId:'ummahapi'},{signal:new AbortController().signal});
+  assert.equal(result.surahName,'Al-Fatihah');
+  assert.equal(result.ayahs.length,1);
+  assert.equal(result.ayahs[0]?.arabic,'AR2');
+  assert.equal(result.ayahs[0]?.translation?.text,'EN2');
 });

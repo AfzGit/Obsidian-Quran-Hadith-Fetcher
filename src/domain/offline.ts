@@ -8,7 +8,7 @@ export interface OfflineDatabasePart {
   fileName: string;
 }
 
-export type OfflineDatabaseCategory = 'quran' | 'quran-translation' | 'hadith';
+export type OfflineDatabaseCategory = 'quran' | 'quran-translation' | 'hadith' | 'tafsir';
 
 export interface OfflineDatabaseDefinition {
   id: string;

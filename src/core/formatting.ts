@@ -2,6 +2,7 @@ import type { HadithResult, QuranRangeMode, QuranResult } from '../domain/models
 import { formatScholarName } from './names';
 
 export type ContentMode = 'arabic' | 'english' | 'grading';
+export type CalloutStyle = 'none'|'quote'|'note'|'abstract'|'info'|'todo'|'tip'|'success'|'question'|'warning'|'failure'|'danger'|'bug'|'example'|'cite'|'custom';
 export interface FormattingConfig {
   entirePrefix: string;
   entireSuffix: string;
@@ -13,8 +14,12 @@ export interface FormattingConfig {
   englishClose: string;
   hadithOpen: string;
   hadithClose: string;
-  callout: 'none'|'quote'|'note'|'abstract'|'info'|'todo'|'tip'|'success'|'question'|'warning'|'failure'|'danger'|'bug'|'example'|'cite'|'custom';
+  callout: CalloutStyle;
   customCalloutType: string;
+  footnoteCallout: CalloutStyle;
+  footnoteCustomCalloutType: string;
+  tafsirCallout: CalloutStyle;
+  tafsirCustomCalloutType: string;
   showLink: boolean;
   ayahNumberOpen: string;
   ayahNumberClose: string;
@@ -46,6 +51,10 @@ export const DEFAULT_FORMATTING: FormattingConfig = {
   hadithClose: '',
   callout: 'quote',
   customCalloutType: '',
+  footnoteCallout: 'note',
+  footnoteCustomCalloutType: '',
+  tafsirCallout: 'abstract',
+  tafsirCustomCalloutType: '',
   showLink: true,
   ayahNumberOpen: '⟪',
   ayahNumberClose: '⟫',
@@ -58,10 +67,18 @@ export const DEFAULT_FORMATTING: FormattingConfig = {
 };
 
 function wrapLine(text: string, prefix: string, suffix: string): string { return `${prefix}${text}${suffix}`; }
+function calloutType(style:CalloutStyle,customType:string):string {
+  if(style==='none') return '';
+  const type=style==='custom' ? customType.trim() : style;
+  return type ? type.charAt(0).toUpperCase()+type.slice(1) : '';
+}
 function prefixCallout(cfg: FormattingConfig): string {
-  if (cfg.callout === 'none') return '';
-  const type = cfg.callout === 'custom' ? cfg.customCalloutType.trim() : cfg.callout;
-  return type ? `> [!${type.charAt(0).toUpperCase()}${type.slice(1)}] ` : '';
+  const type=calloutType(cfg.callout,cfg.customCalloutType);
+  return type ? `> [!${type}] ` : '';
+}
+function nestedCalloutLine(cfg:FormattingConfig,style:CalloutStyle,customType:string,title:string,prefix:string):string {
+  const type=calloutType(style,customType);
+  return type ? `${prefix}[!${type}] ${title}` : `${prefix}${title}`;
 }
 function contentLinePrefix(cfg: FormattingConfig): string { return prefixCallout(cfg) ? cfg.linePrefix : ''; }
 function separatorLine(cfg: FormattingConfig): string { return prefixCallout(cfg) ? '>' : ''; }
@@ -133,7 +150,7 @@ function prepareQuranFootnotes(result: QuranResult): QuranFootnoteOutput {
   return { byAyah, footnotes };
 }
 
-function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; }): string[] {
+function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; tafsir?: boolean; }): string[] {
   const mode = options.quranRangeMode ?? 'line-by-line';
   const ayahs = result.ayahs;
   const arabic = ayahs.filter(a => options.arabic && a.arabic);
@@ -195,9 +212,40 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       lines.push('Footnotes:');
       for (const footnote of footnoteOutput.footnotes) lines.push(`- [${footnote.number}]: ${footnote.text}`);
     } else {
+      const prefix=calloutType(cfg.footnoteCallout,cfg.footnoteCustomCalloutType) ? '>> ' : '> ';
       lines.push(separator);
-      lines.push('>> [!Note] Footnotes');
-      for (const footnote of footnoteOutput.footnotes) lines.push(`>> - [${footnote.number}]: ${footnote.text}`);
+      lines.push(nestedCalloutLine(cfg,cfg.footnoteCallout,cfg.footnoteCustomCalloutType,'Footnotes',prefix));
+      for (const footnote of footnoteOutput.footnotes) lines.push(`${prefix}- [${footnote.number}]: ${footnote.text}`);
+    }
+  }
+
+  const tafsir=result.tafsir;
+  if(options.tafsir && tafsir && tafsir.ayahs.some(ayah=>ayah.text)){
+    const withText=tafsir.ayahs.filter((ayah): ayah is typeof ayah & {text:string} => Boolean(ayah.text));
+    const label=result.reference.startAyah===result.reference.endAyah
+      ? `${result.reference.surah}:${result.reference.startAyah}`
+      : `${result.reference.surah}:${result.reference.startAyah}-${result.reference.endAyah}`;
+    const title=`${tafsir.name}, ${label}`;
+    const addText=(text:string,prefix:string)=>{
+      for(const line of text.split('\n')) lines.push(`${prefix}${line}`.trimEnd());
+    };
+    if(cfg.callout==='none'){
+      lines.push('');
+      lines.push(title);
+      addText(withText[0]!.text,'');
+    } else if(withText.length===1 || withText.every(ayah=>ayah.text===withText[0]!.text)){
+      lines.push(separator);
+      lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
+      addText(withText[0]!.text,'>> ');
+    } else {
+      lines.push(separator);
+      lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
+      lines.push('>>');
+      withText.forEach((ayah,index)=>{
+        if(index) lines.push('>>');
+        lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,`${tafsir.name} Ayah ${ayah.reference.startAyah}`,'>>> '));
+        addText(ayah.text,'>>> ');
+      });
     }
   }
   return lines;
@@ -210,7 +258,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
  * keeps provider response quirks out of the output contract and means every Quran
  * source produces the same Obsidian structure for equivalent domain data.
  */
-export function formatQuran(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; }): string {
+export function formatQuran(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; tafsir?: boolean; }): string {
   const target = `${result.reference.surah}:${result.reference.startAyah}`;
   const label = result.reference.startAyah === result.reference.endAyah ? target : `${result.reference.surah}:${result.reference.startAyah}-${result.reference.endAyah}`;
   const rawSurahName = result.surahName.trim();

@@ -3,6 +3,7 @@ import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
 import type {
   InstalledOfflineDatabase,
+  OfflineDatabaseCategory,
   OfflineDatabaseDefinition,
   OfflineDatabasePart,
   OfflineDatabaseStore,
@@ -80,7 +81,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     try {
       const raw = await this.adapter.read(path);
       const parsed = JSON.parse(raw) as Partial<OfflineManifest>;
-      if (parsed.version !== 1 || parsed.id !== databaseId || typeof parsed.providerId !== 'string' || (parsed.kind !== 'quran' && parsed.kind !== 'hadith') || (parsed.category !== undefined && parsed.category !== 'quran' && parsed.category !== 'quran-translation' && parsed.category !== 'hadith') || (parsed.categories !== undefined && (!Array.isArray(parsed.categories) || parsed.categories.some(value=>value !== 'quran' && value !== 'quran-translation' && value !== 'hadith'))) || typeof parsed.label !== 'string' || !parsed.parts || typeof parsed.parts !== 'object') {
+      if (parsed.version !== 1 || parsed.id !== databaseId || typeof parsed.providerId !== 'string' || (parsed.kind !== 'quran' && parsed.kind !== 'hadith' && parsed.kind !== 'tafsir') || (parsed.category !== undefined && parsed.category !== 'quran' && parsed.category !== 'quran-translation' && parsed.category !== 'hadith' && parsed.category !== 'tafsir') || (parsed.categories !== undefined && (!Array.isArray(parsed.categories) || parsed.categories.some(value=>value !== 'quran' && value !== 'quran-translation' && value !== 'hadith' && value !== 'tafsir'))) || typeof parsed.label !== 'string' || !parsed.parts || typeof parsed.parts !== 'object') {
         throw new Error('Invalid offline manifest');
       }
       const partEntries=Object.entries(parsed.parts as Record<string, unknown>);
@@ -122,10 +123,11 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       .map(folder => this.tryRemovePath(normalizePath(`${this.root}/${folder}`))));
   }
 
-  private categoriesForManifest(manifest:OfflineManifest): readonly ('quran'|'quran-translation'|'hadith')[] {
+  private categoriesForManifest(manifest:OfflineManifest): readonly OfflineDatabaseCategory[] {
     if(manifest.categories?.length) return manifest.categories;
     if(manifest.category) return [manifest.category];
     if(manifest.kind==='hadith') return ['hadith'];
+    if(manifest.kind==='tafsir') return ['tafsir'];
     if(manifest.providerId==='quran-project') return ['quran','quran-translation'];
     if(manifest.providerId==='quran-api') return manifest.id==='quran-api:arabic' ? ['quran'] : ['quran-translation'];
     return ['quran'];

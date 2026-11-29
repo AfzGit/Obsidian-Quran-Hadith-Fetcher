@@ -3,16 +3,17 @@ import type { SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import type { Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
-import type { TranslationDefinition } from '../domain/models';
+import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import { languageName } from '../core/languages';
+import { groupTafsirDefinitions } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 
-const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)'};
+const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)'};
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
@@ -92,9 +93,11 @@ export class FetcherSettingTab extends PluginSettingTab {
       saveSettings():Promise<void>;
       listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
       listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
+      listTafsirs(providerId:string, signal?:AbortSignal):Promise<TafsirDefinition[]>;
       listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]>;
       getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[];
       getHadithProviderSummaries():{id:string;name:string;url:string;kind:'hadith'}[];
+      getTafsirProviderSummaries():{id:string;name:string;url:string;kind:'tafsir'}[];
       listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]>;
       installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>;
       removeOfflineDatabase(databaseId:string):Promise<void>;
@@ -175,10 +178,26 @@ export class FetcherSettingTab extends PluginSettingTab {
           else if(v==='quran-unlocked'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='hilali-khan'; }
           else if(v==='quran-api'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='eng-muhammadtaqiudd'; }
           else if(v==='quran-project'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='en'; }
+          else if(v==='ummahapi'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='sahih_international'; }
           await this.plugin.saveSettings();
           this.renderAll();
         }));
     void this.renderQuranTranslationSelectors(containerEl,this.plugin.pluginSettings.quranProvider,token);
+
+    const tafsirProviders=this.plugin.getTafsirProviderSummaries();
+    new Setting(containerEl)
+      .setName('Tafsir provider')
+      .setDesc('Choose the source used for Tafsir explanations.')
+      .addDropdown(d=>{
+        for(const provider of tafsirProviders) d.addOption(provider.id,provider.name);
+        d.setValue(this.plugin.pluginSettings.tafsirProvider).onChange(async value=>{
+          this.plugin.pluginSettings.tafsirProvider=value;
+          this.plugin.pluginSettings.tafsirId='';
+          await this.plugin.saveSettings();
+          this.renderAll();
+        });
+      });
+    void this.renderTafsirSelectors(containerEl,this.plugin.pluginSettings.tafsirProvider,token);
 
     new Setting(containerEl)
       .setName('Quran link website')
@@ -223,7 +242,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           } else if(v==='hadith-unlocked'){
             this.plugin.pluginSettings.hadithLanguage='en';
             this.plugin.pluginSettings.hadithTranslation='en';
-          } else if(v==='hadith-json'){
+          } else if(v==='hadith-json' || v==='hadith-pages'){
             this.plugin.pluginSettings.hadithLanguage='en';
             this.plugin.pluginSettings.hadithTranslation='en';
           }
@@ -259,6 +278,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           const providers=[
             ...this.plugin.getQuranProviderSummaries(),
             ...this.plugin.getHadithProviderSummaries(),
+            ...this.plugin.getTafsirProviderSummaries(),
           ];
           new OfflineDatabaseModal(this.app,definitions,installed,providers,
             async(definition,signal,progress)=>this.plugin.installOfflineDatabase(definition,signal,progress),
@@ -383,6 +403,57 @@ export class FetcherSettingTab extends PluginSettingTab {
     }
   }
 
+  private async renderTafsirSelectors(containerEl:HTMLElement,providerId:string,token:number):Promise<void>{
+    const tafsirSetting=new Setting(containerEl).setName('Tafsir').setDesc('Choose a Tafsir work. Languages available for the selected work are shown in the next setting.');
+    const languageSetting=new Setting(containerEl).setName('Tafsir language');
+    let tafsirSelect!:HTMLSelectElement;
+    let languageSelect!:HTMLSelectElement;
+    tafsirSetting.addDropdown(d=>{tafsirSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
+    languageSetting.addDropdown(d=>{languageSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
+    try{
+      const tafsirs=await this.plugin.listTafsirs(providerId);
+      if(token!==this.displayToken)return;
+      const groups=groupTafsirDefinitions(tafsirs);
+      tafsirSelect.replaceChildren(...groups.map(group=>new Option(group.name,group.id)));
+      const stored=tafsirs.find(item=>item.id===this.plugin.pluginSettings.tafsirId);
+      const initialGroup=groups.find(group=>group.id===stored?.groupId)
+        ?? groups.find(group=>group.definitions.some(item=>item.id===this.plugin.pluginSettings.tafsirId))
+        ?? groups.find(group=>group.definitions.some(item=>item.language.toLowerCase()==='en'))
+        ?? groups[0];
+      if(!initialGroup){languageSelect.replaceChildren(new Option('Unavailable',''));return;}
+      tafsirSelect.value=initialGroup.id;
+      const renderLanguages=(group:TafsirDefinition[]|undefined,preferredId:string,preferredLanguage:string):void=>{
+        const definitions=group ?? [];
+        languageSelect.replaceChildren(...definitions.map(item=>new Option(languageName(item.language),item.id)));
+        const chosen=definitions.find(item=>item.id===preferredId)
+          ?? definitions.find(item=>item.language.toLowerCase()===preferredLanguage.toLowerCase())
+          ?? definitions.find(item=>item.language.toLowerCase()==='en')
+          ?? definitions[0];
+        if(!chosen)return;
+        languageSelect.value=chosen.id;
+        this.plugin.pluginSettings.tafsirId=chosen.id;
+        this.plugin.pluginSettings.tafsirLanguage=chosen.language;
+      };
+      renderLanguages(initialGroup.definitions,stored?.id ?? '',stored?.language ?? this.plugin.pluginSettings.tafsirLanguage);
+      tafsirSelect.onchange=async()=>{
+        const group=groups.find(item=>item.id===tafsirSelect.value);
+        renderLanguages(group?.definitions,'',this.plugin.pluginSettings.tafsirLanguage);
+        await this.plugin.saveSettings();
+      };
+      languageSelect.onchange=async()=>{
+        const chosen=groups.flatMap(item=>item.definitions).find(item=>item.id===languageSelect.value);
+        if(!chosen)return;
+        this.plugin.pluginSettings.tafsirId=chosen.id;
+        this.plugin.pluginSettings.tafsirLanguage=chosen.language;
+        await this.plugin.saveSettings();
+      };
+    }catch{
+      if(token!==this.displayToken)return;
+      tafsirSelect.replaceChildren(new Option('Unavailable',''));
+      languageSelect.replaceChildren(new Option('Unavailable',''));
+    }
+  }
+
   private async renderHadithTranslationSelector(containerEl:HTMLElement,providerId:string,token:number):Promise<void>{
     const setting=new Setting(containerEl).setName('Hadith translation');
     let select!:HTMLSelectElement;
@@ -471,16 +542,28 @@ export class FetcherSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
 
-    new Setting(containerEl).setName('Callout style').setDesc('Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.').addDropdown(d=>d.addOptions({
+    this.renderCalloutSetting(containerEl,'Callout style','Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.','callout','customCalloutType');
+    this.renderCalloutSetting(containerEl,'Footnotes callout style','Choose the callout used for the Footnotes block.','footnoteCallout','footnoteCustomCalloutType');
+    this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType');
+  }
+
+  private renderCalloutSetting(
+    containerEl:HTMLElement,
+    name:string,
+    description:string,
+    styleKey:'callout'|'footnoteCallout'|'tafsirCallout',
+    customKey:'customCalloutType'|'footnoteCustomCalloutType'|'tafsirCustomCalloutType',
+  ):void {
+    new Setting(containerEl).setName(name).setDesc(description).addDropdown(d=>d.addOptions({
       none:'None',quote:'Quote',note:'Note',abstract:'Abstract',info:'Info',todo:'Todo',tip:'Tip',success:'Success',question:'Question',warning:'Warning',failure:'Failure',danger:'Danger',bug:'Bug',example:'Example',cite:'Cite',custom:'Custom'
-    }).setValue(this.plugin.pluginSettings.formatting.callout).onChange(async v=>{
-      this.plugin.pluginSettings.formatting.callout=v as Settings['formatting']['callout'];
+    }).setValue(this.plugin.pluginSettings.formatting[styleKey]).onChange(async v=>{
+      this.plugin.pluginSettings.formatting[styleKey]=v as Settings['formatting'][typeof styleKey];
       await this.plugin.saveSettings();
       this.renderAll();
     }));
-    if(this.plugin.pluginSettings.formatting.callout==='custom'){
-      new Setting(containerEl).setName('Custom callout type').setDesc('Enter the Obsidian callout type used when Callout style is Custom. Enter the type only, without the [!] marker; for example, my-callout.').addText(t=>t.setValue(this.plugin.pluginSettings.formatting.customCalloutType).onChange(async v=>{
-        this.plugin.pluginSettings.formatting.customCalloutType=v.trim();
+    if(this.plugin.pluginSettings.formatting[styleKey]==='custom'){
+      new Setting(containerEl).setName(`Custom ${name.toLocaleLowerCase('en-US')} type`).setDesc('Enter the Obsidian callout type without the [!] marker; for example, my-callout.').addText(t=>t.setValue(this.plugin.pluginSettings.formatting[customKey]).onChange(async v=>{
+        this.plugin.pluginSettings.formatting[customKey]=v.trim();
         await this.plugin.saveSettings();
       }));
     }

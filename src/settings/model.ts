@@ -12,6 +12,9 @@ export interface Settings {
   quranTranslation:string;
   hadithLanguage:string;
   hadithTranslation:string;
+  tafsirProvider:string;
+  tafsirId:string;
+  tafsirLanguage:string;
   quranWebsite:QuranWebsite;
   hadithLinkDestination:HadithLinkDestination;
   customQuranUrl:string;
@@ -27,17 +30,22 @@ export interface Settings {
   commandVisibility:CommandVisibility;
   lastQuranOptions:OutputOptions;
   lastHadithOptions:OutputOptions;
+  lastAllInOneTab:'quran'|'hadith';
+  lastAllInOneSurah:number;
+  lastAllInOneAyah:string;
+  lastAllInOneBook:string;
+  lastAllInOneReference:string;
 }
 
 export const DEFAULT_QURAN_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:false, link:true,
-  quranRangeMode:'line-by-line', quranFootnotes:false,
+  quranRangeMode:'line-by-line', quranFootnotes:false, tafsir:false,
   hadithSeparateIsnad:true,
 };
 
 export const DEFAULT_HADITH_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:true, link:true,
-  quranRangeMode:'line-by-line', quranFootnotes:false,
+  quranRangeMode:'line-by-line', quranFootnotes:false, tafsir:false,
   hadithSeparateIsnad:true,
 };
 
@@ -77,11 +85,14 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion:15, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
-  quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng', quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
+  quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
+  tafsirProvider:'tafsir-spa5k', tafsirId:'', tafsirLanguage:'en',
+  quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   quranFetchLimit:30, hadithFetchLimit:15, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
+  lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
 };
 
 function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
@@ -92,6 +103,7 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
       ? source.quranRangeMode as QuranRangeMode
       : source.quranMergeAyahs === true ? 'merged' : defaults.quranRangeMode,
     quranFootnotes:source.quranFootnotes === true,
+    tafsir:source.tafsir === true,
     hadithSeparateIsnad:source.hadithSeparateIsnad !== false,
   };
 }
@@ -99,7 +111,17 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
 function normalizeFormatting(raw: FormattingConfig): FormattingConfig {
   const allowed = new Set(['none','quote','note','abstract','info','todo','tip','success','question','warning','failure','danger','bug','example','cite','custom']);
   const callout = allowed.has(raw.callout) ? raw.callout : 'quote';
-  return {...raw, callout, customCalloutType:typeof raw.customCalloutType === 'string' ? raw.customCalloutType : ''};
+  const footnoteCallout = allowed.has(raw.footnoteCallout) ? raw.footnoteCallout : 'note';
+  const tafsirCallout = allowed.has(raw.tafsirCallout) ? raw.tafsirCallout : 'abstract';
+  return {
+    ...raw,
+    callout,
+    customCalloutType:typeof raw.customCalloutType === 'string' ? raw.customCalloutType : '',
+    footnoteCallout,
+    footnoteCustomCalloutType:typeof raw.footnoteCustomCalloutType === 'string' ? raw.footnoteCustomCalloutType : '',
+    tafsirCallout,
+    tafsirCustomCalloutType:typeof raw.tafsirCustomCalloutType === 'string' ? raw.tafsirCustomCalloutType : '',
+  };
 }
 
 // Migration is a pure compatibility transform. Do not perform network/filesystem
@@ -153,6 +175,9 @@ export function migrateSettings(raw:unknown):Settings {
     quranTranslation:typeof source.quranTranslation==='string'&&source.quranTranslation.trim()?source.quranTranslation:'hilali-khan',
     hadithLanguage:legacyApiHadithDefault?'en':(typeof source.hadithLanguage==='string'&&source.hadithLanguage.trim()?source.hadithLanguage:'en'),
     hadithTranslation:legacyApiHadithDefault?'eng':(typeof source.hadithTranslation==='string'&&source.hadithTranslation.trim()?source.hadithTranslation:'eng'),
+    tafsirProvider:typeof source.tafsirProvider==='string'&&source.tafsirProvider.trim()?source.tafsirProvider:DEFAULT_SETTINGS.tafsirProvider,
+    tafsirId:typeof source.tafsirId==='string'?source.tafsirId:DEFAULT_SETTINGS.tafsirId,
+    tafsirLanguage:typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage,
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true,
     // Legacy setting was named `disableAllTextConversions`, so its boolean had the opposite meaning.
@@ -166,5 +191,10 @@ export function migrateSettings(raw:unknown):Settings {
     commandVisibility:migratedCommandVisibility,
     lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran),
     lastHadithOptions:normalizeOptions(source.lastHadithOptions,legacyHadith),
+    lastAllInOneTab:source.lastAllInOneTab==='hadith'?'hadith':'quran',
+    lastAllInOneSurah:typeof source.lastAllInOneSurah==='number'&&Number.isInteger(source.lastAllInOneSurah)&&source.lastAllInOneSurah>=1&&source.lastAllInOneSurah<=114?source.lastAllInOneSurah:1,
+    lastAllInOneAyah:typeof source.lastAllInOneAyah==='string'&&source.lastAllInOneAyah.trim()?source.lastAllInOneAyah:'1',
+    lastAllInOneBook:typeof source.lastAllInOneBook==='string'?source.lastAllInOneBook:'',
+    lastAllInOneReference:typeof source.lastAllInOneReference==='string'&&source.lastAllInOneReference.trim()?source.lastAllInOneReference:'1',
   };
 }

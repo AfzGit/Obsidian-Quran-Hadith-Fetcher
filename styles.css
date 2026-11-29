@@ -31,6 +31,10 @@
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
 .qhf-settings-section-description { color:var(--text-muted); font-size:var(--font-small); line-height:1.45; max-width:70rem; }
+.qhf-tabs { display:flex; gap:0.4rem; margin:0 0 1rem; border-bottom:1px solid var(--background-modifier-border); }
+.qhf-tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; box-shadow:none; padding:0.55rem 0.85rem; }
+.qhf-tab-active { border-bottom-color:var(--interactive-accent); color:var(--text-accent); font-weight:600; }
+.qhf-tab-pane-hidden { display:none; }
 .setting-item-description a.qhf-setting-link,
 .qhf-settings-section-description a.qhf-setting-link {
   color:var(--link-color, #5b9bd5);

@@ -1,0 +1,74 @@
+import type { TafsirDefinition } from '../domain/models';
+
+export interface TafsirGroup {
+  id: string;
+  name: string;
+  definitions: TafsirDefinition[];
+}
+
+const LANGUAGE_QUALIFIERS = new Set([
+  'arabic','english','urdu','bengali','russian','turkish','persian','indonesian','albanian',
+  'french','spanish','german','italian','portuguese','dutch','sinhala','japanese','chinese',
+  'tagalog','malayalam','tamil','telugu','hindi','kurdish','pashto','uzbek','azerbaijani',
+  'azerbaijani','serbian','kyrgyz','uyghur','fulah','bosnian','vietnamese','thai','khmer',
+  'assamese','swahili','somali','hausa','malay','bosnian','serbian','mokhtasar','mukhtasar',
+  'abridged','translation','tafsir','tafseer','tafisr','tafseer','commentary',
+]);
+
+const PARTICLES = new Set(['al','as','ash','at','ar','an','ad','adh','az','the','of','in','fi']);
+
+const ALIASES: Array<[RegExp, string, string]> = [
+  [/(?:al[- ]?)?m[uo]khtasar/iu, 'mukhtasar', 'Al-Mukhtasar'],
+  [/\b(?:ibn|ibne|ibn-e)[- ]*(?:kathir|kaseer|katheer)\b/iu, 'ibn kathir', 'Tafsir Ibn Kathir'],
+  [/\b(?:al[- ]?)?(?:saadi|saddi|sa['’]?di)\b/iu, 'saadi', 'Tafsir As-Saadi'],
+  [/\b(?:al[- ]?)?jalal(?:ayn|ain)\b/iu, 'jalalayn', 'Tafsir Al-Jalalayn'],
+  [/\btabari\b/iu, 'tabari', 'Tafsir al-Tabari'],
+  [/\bqurtubi\b/iu, 'qurtubi', 'Tafsir Al-Qurtubi'],
+  [/\bbaghawi\b/iu, 'baghawi', 'Tafsir Al-Baghawi'],
+  [/\bbaydawi\b/iu, 'baydawi', 'Tafsir Al-Baydawi'],
+  [/\brazi\b/iu, 'razi', 'Tafsir Al-Razi'],
+  [/\bmuyassar\b/iu, 'muyassar', 'Tafsir Muyassar'],
+  [/\bwahidi\b/iu, 'wahidi', 'Tafsir Al-Wahidi'],
+];
+
+function normalizeName(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLocaleLowerCase('en-US')
+    .replace(/\([^)]*\)/gu, ' ')
+    .replace(/\s+-\s+.*$/u, ' ')
+    .replace(/[’']/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Return a stable group key for tafsir editions that share one work across languages. */
+export function tafsirGroupKey(definition: Pick<TafsirDefinition,'name'|'author'>): string {
+  const source = `${definition.name} ${definition.author ?? ''}`;
+  const normalized = normalizeName(source);
+  for (const [pattern, key] of ALIASES) if (pattern.test(normalized)) return key;
+  const words = normalized.split(/\s+/u).filter(word => word && !LANGUAGE_QUALIFIERS.has(word) && !PARTICLES.has(word));
+  return words.join(' ') || normalized || 'tafsir';
+}
+
+function canonicalGroupName(definitions: readonly TafsirDefinition[], key: string): string {
+  for (const [, aliasKey, label] of ALIASES) if (aliasKey === key) return label;
+  const withoutLanguage = definitions
+    .map(definition => definition.name.replace(/\s+-\s+[^-]+$/u, '').replace(/\s*\([^)]*\)\s*$/u, '').trim())
+    .find(Boolean);
+  return withoutLanguage ?? definitions[0]?.name ?? key;
+}
+
+/** Group editions by work so the settings can offer one tafsir with a language selector. */
+export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[]): TafsirGroup[] {
+  const groups = new Map<string, TafsirDefinition[]>();
+  for (const definition of definitions) {
+    const key = definition.groupId || tafsirGroupKey(definition);
+    const list = groups.get(key) ?? [];
+    list.push(definition);
+    groups.set(key, list);
+  }
+  return [...groups.entries()]
+    .map(([id, items]) => ({ id, name: canonicalGroupName(items, id), definitions: [...items].sort((a,b)=>a.language.localeCompare(b.language)) }))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+}

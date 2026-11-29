@@ -1,4 +1,4 @@
-export type ProviderKind = 'quran' | 'hadith';
+export type ProviderKind = 'quran' | 'hadith' | 'tafsir';
 
 export interface ProviderCapabilities {
   arabicText: boolean;
@@ -72,6 +72,31 @@ export interface QuranResult {
   reference: QuranReference;
   surahName: string;
   ayahs: Ayah[];
+  tafsir?: TafsirResult;
+  source: SourceMetadata;
+}
+
+export interface TafsirDefinition {
+  id: string;
+  name: string;
+  author?: string;
+  language: string;
+  providerId: string;
+  groupId: string;
+  groupName: string;
+}
+
+export interface TafsirAyah {
+  reference: QuranReference;
+  text?: string;
+}
+
+export interface TafsirResult {
+  kind: 'tafsir';
+  reference: QuranReference;
+  name: string;
+  language: string;
+  ayahs: TafsirAyah[];
   source: SourceMetadata;
 }
 
@@ -103,6 +128,7 @@ export interface OutputOptions {
   link: boolean;
   quranRangeMode: QuranRangeMode;
   quranFootnotes: boolean;
+  tafsir: boolean;
   hadithSeparateIsnad: boolean;
 }
 

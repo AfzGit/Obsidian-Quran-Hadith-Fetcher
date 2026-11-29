@@ -1,6 +1,7 @@
 export const COMMAND_DEFINITIONS = [
   { id:'fetch-quran', name:'Fetch Quran', defaultEnabled:true },
   { id:'fetch-hadith', name:'Fetch Hadith', defaultEnabled:true },
+  { id:'all-in-one', name:'All-in-one fetcher', defaultEnabled:true },
   { id:'set-quran-provider', name:'Set Quran content provider', defaultEnabled:false },
   { id:'set-quran-language', name:'Set Quran translation language', defaultEnabled:false },
   { id:'set-quran-translation', name:'Set Quran translation', defaultEnabled:false },

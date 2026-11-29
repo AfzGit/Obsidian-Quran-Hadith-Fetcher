@@ -1,10 +1,11 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
 import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult } from 'obsidian';
-import type { CollectionDefinition, OutputOptions, ProviderKind } from '../domain/models';
+import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
+import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 
@@ -63,7 +64,7 @@ export class InputModal extends Modal {
   private input!: HTMLInputElement;
   private errorEl!: HTMLElement;
   private useProviderReference=false;
-  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceDescription?:string;warning?:string}){ super(app); }
+  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceDescription?:string;warning?:string;onBack?:()=>void}){ super(app); }
   override onOpen():void {
     this.contentEl.empty();
     this.titleEl.setText(this.title);
@@ -80,6 +81,7 @@ export class InputModal extends Modal {
     referenceSetting.addText(t=>{this.input=t.inputEl;t.setPlaceholder(this.placeholder).setValue(this.initial);this.input.type=this.inputType;this.input.inputMode=this.inputMode;this.input.autocomplete='off';this.input.spellcheck=false;});
     this.errorEl=this.contentEl.createDiv({cls:'qhf-input-error'});
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    if(this.options?.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.options?.onBack?.();};
     row.createEl('button',{text:'Cancel'}).onclick=()=>{this.close();this.onCancel();};
     const submit=row.createEl('button',{text:'Continue',cls:'mod-cta'});
     const submitValue=()=>{
@@ -173,16 +175,17 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;tafsir?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
     private readonly onSubmit:(options:OutputOptions)=>void|Promise<void>,
     private readonly onCancel:()=>void,
+    private readonly onBack?:()=>void,
   ){super(app);}
 
   override onOpen(){
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
-    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'hadithSeparateIsnad',label:string,enabled:boolean,description?:string)=>{
+    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'hadithSeparateIsnad',label:string,enabled:boolean,description?:string)=>{
       const setting=new Setting(this.contentEl).setName(label);
       if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
@@ -196,6 +199,7 @@ export class OptionsModal extends Modal {
 
     if(this.capabilities.quran){
       make('quranFootnotes','Footnotes',true);
+      if(this.capabilities.tafsir) make('tafsir','Tafsir',true,'Include the Tafsir configured in settings.');
       new Setting(this.contentEl)
         .setName('Ayah formatting')
         .setDesc('Choose how a Quran range is arranged.')
@@ -216,6 +220,7 @@ export class OptionsModal extends Modal {
     }
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    if(this.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.onBack?.();};
     const cancel=row.createEl('button',{text:'Cancel'});
     cancel.onclick=()=>{this.close();this.onCancel();};
     const submit=row.createEl('button',{text:'Fetch',cls:'mod-cta'});
@@ -243,6 +248,165 @@ export class OptionsModal extends Modal {
 }
 
 
+
+export interface AllInOneOptions {
+  quranOptions:OutputOptions;
+  hadithOptions:OutputOptions;
+  collections:CollectionDefinition[];
+  hadithGradingAvailable:boolean;
+  hadithSanadAvailable:boolean;
+  providerReferenceAvailable:boolean;
+  providerReferenceDefault:boolean;
+  initialTab:'quran'|'hadith';
+  initialSurah?:number;
+  initialAyah?:string;
+  initialBook?:string;
+  initialReference?:string;
+  onSaveState?:(state:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string})=>void|Promise<void>;
+  onFetchQuran:(reference:QuranReference,options:OutputOptions)=>void|Promise<void>;
+  onFetchHadith:(collection:CollectionDefinition,references:HadithReference[],options:OutputOptions,useProviderReference:boolean)=>void|Promise<void>;
+  onCancel:()=>void;
+}
+
+/** One tabbed dialog for both Quran and Hadith fetching. */
+export class AllInOneModal extends Modal {
+  private tab:'quran'|'hadith';
+  private readonly quranOptions:OutputOptions;
+  private readonly hadithOptions:OutputOptions;
+  private quranPane!:HTMLElement;
+  private hadithPane!:HTMLElement;
+  private surahSelect!:HTMLSelectElement;
+  private ayahInput!:HTMLInputElement;
+  private collectionSelect!:HTMLSelectElement;
+  private referenceInput!:HTMLInputElement;
+  private providerReferenceToggle=false;
+  private errorEl!:HTMLElement;
+
+  constructor(app:App,private readonly config:AllInOneOptions){
+    super(app);
+    this.tab=config.initialTab;
+    this.quranOptions={...config.quranOptions};
+    this.hadithOptions={...config.hadithOptions};
+  }
+
+  override onOpen():void{
+    this.contentEl.empty();
+    this.modalEl.addClass('qhf-all-in-one-modal');
+    this.titleEl.setText('All-in-one fetcher');
+    const tabs=this.contentEl.createDiv({cls:'qhf-tabs'});
+    const quranTab=tabs.createEl('button',{text:'Quran',cls:'qhf-tab'});
+    const hadithTab=tabs.createEl('button',{text:'Hadith',cls:'qhf-tab'});
+    this.quranPane=this.contentEl.createDiv({cls:'qhf-tab-pane'});
+    this.hadithPane=this.contentEl.createDiv({cls:'qhf-tab-pane'});
+    this.renderQuranPane();
+    this.renderHadithPane();
+    const syncTabs=()=>{
+      quranTab.toggleClass('qhf-tab-active',this.tab==='quran');
+      hadithTab.toggleClass('qhf-tab-active',this.tab==='hadith');
+      this.quranPane.toggleClass('qhf-tab-pane-hidden',this.tab!=='quran');
+      this.hadithPane.toggleClass('qhf-tab-pane-hidden',this.tab!=='hadith');
+    };
+    quranTab.onclick=()=>{this.tab='quran';syncTabs();};
+    hadithTab.onclick=()=>{this.tab='hadith';syncTabs();};
+    syncTabs();
+
+    this.errorEl=this.contentEl.createDiv({cls:'qhf-input-error'});
+    const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    row.createEl('button',{text:'Cancel'}).onclick=()=>{this.close();this.config.onCancel();};
+    const submit=row.createEl('button',{text:'Fetch',cls:'mod-cta'});
+    submit.onclick=()=>{void this.submit(submit);};
+    this.contentEl.addEventListener('keydown',(event)=>{
+      if(event.key==='Enter'){event.preventDefault();event.stopPropagation();void this.submit(submit);}
+    },true);
+    window.setTimeout(()=>submit.focus(),0);
+  }
+
+  private renderQuranPane():void{
+    this.quranPane.empty();
+    new Setting(this.quranPane).setName('Surah').addDropdown(dropdown=>{
+      this.surahSelect=dropdown.selectEl;
+      SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
+      dropdown.setValue(String(this.config.initialSurah ?? 1));
+    });
+    new Setting(this.quranPane).setName('Ayah').addText(input=>{
+      this.ayahInput=input.inputEl;
+      input.setPlaceholder('e.g. 1 or 1-5').setValue(this.config.initialAyah ?? '1');
+      this.ayahInput.inputMode='text';
+    });
+    this.toggle(this.quranPane,'Arabic text',()=>this.quranOptions.arabic,value=>{this.quranOptions.arabic=value;});
+    this.toggle(this.quranPane,'English text',()=>this.quranOptions.english,value=>{this.quranOptions.english=value;});
+    this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;});
+    this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;});
+    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;});
+    new Setting(this.quranPane).setName('Ayah formatting').addDropdown(dropdown=>dropdown
+      .addOptions({
+        'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
+        'alternate':'Alternate Arabic / English','numbered':'Line by line with numbering',
+      })
+      .setValue(this.quranOptions.quranRangeMode)
+      .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];}));
+  }
+
+  private renderHadithPane():void{
+    this.hadithPane.empty();
+    new Setting(this.hadithPane).setName('Hadith book').addDropdown(dropdown=>{
+      this.collectionSelect=dropdown.selectEl;
+      const sorted=[...this.config.collections].sort((a,b)=>hadithCollectionOrder(a.id)-hadithCollectionOrder(b.id)||a.name.localeCompare(b.name));
+      for(const collection of sorted) dropdown.addOption(collection.id,formatHadithCollectionLabel(collection));
+      const initialBook=sorted.find(collection=>collection.id===this.config.initialBook)?.id ?? sorted[0]?.id;
+      if(initialBook) dropdown.setValue(initialBook);
+    });
+    new Setting(this.hadithPane).setName('Reference').addText(input=>{
+      this.referenceInput=input.inputEl;
+      input.setPlaceholder('e.g. 1, 5, 10-15').setValue(this.config.initialReference ?? '1');
+      this.referenceInput.inputMode='text';
+    });
+    if(this.config.providerReferenceAvailable){
+      this.providerReferenceToggle=this.config.providerReferenceDefault;
+      new Setting(this.hadithPane).setName('Use in-book reference').setDesc('Use the provider\'s internal Sahih Muslim numbering.').addToggle(toggle=>toggle.setValue(this.providerReferenceToggle).onChange(value=>{this.providerReferenceToggle=value;}));
+    }
+    this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
+    this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
+    if(this.config.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
+    this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
+    if(this.config.hadithSanadAvailable) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;});
+  }
+
+  private toggle(parent:HTMLElement,name:string,get:()=>boolean,set:(value:boolean)=>void):void{
+    new Setting(parent).setName(name).addToggle(toggle=>toggle.setValue(get()).onChange(set));
+  }
+
+  private async submit(button:HTMLButtonElement):Promise<void>{
+    this.errorEl.empty();
+    button.disabled=true;
+    try{
+      if(this.tab==='quran'){
+        const reference=parseQuranReference(`${this.surahSelect.value}:${this.ayahInput.value.replace(/\s*[-–—]\s*/u,'-').trim()}`);
+        if(!reference){this.errorEl.setText('Enter a valid Ayah number or range.');return;}
+        await this.config.onSaveState?.({tab:'quran',surah:Number(this.surahSelect.value),ayah:this.ayahInput.value,book:this.collectionSelect?.value ?? '',reference:this.referenceInput?.value ?? '1'});
+        await this.config.onFetchQuran(reference,this.quranOptions);
+      }else{
+        const collection=this.config.collections.find(item=>item.id===this.collectionSelect.value);
+        if(!collection){this.errorEl.setText('Select a Hadith book.');return;}
+        const normalized=this.referenceInput.value.replace(/\s*[-–—]\s*/u,'-').trim().toLowerCase();
+        const references=parseHadithReferences(`${collection.id}:${normalized}`)?.map(reference=>this.providerReferenceToggle ? {...reference,referenceSystem:'provider' as const} : reference);
+        if(!references){this.errorEl.setText('Enter a valid Hadith reference or range.');return;}
+        await this.config.onSaveState?.({tab:'hadith',surah:Number(this.surahSelect?.value ?? 1),ayah:this.ayahInput?.value ?? '1',book:collection.id,reference:this.referenceInput.value});
+        await this.config.onFetchHadith(collection,references,this.hadithOptions,this.providerReferenceToggle);
+      }
+      this.close();
+    }catch(error){
+      this.errorEl.setText(error instanceof Error ? error.message : 'Could not fetch the selected reference.');
+    }finally{
+      button.disabled=false;
+    }
+  }
+
+  override onClose():void{
+    this.modalEl.removeClass('qhf-all-in-one-modal');
+    this.contentEl.empty();
+  }
+}
 
 export class ReplacementRuleModal extends Modal {
   constructor(
@@ -292,7 +456,7 @@ export class ReplacementRuleModal extends Modal {
 export class PreviewModal extends Modal {
   private textarea!: HTMLTextAreaElement;
   private insertButton!: HTMLButtonElement;
-  constructor(app:App, private readonly markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly onBack?:()=>void){super(app);}
+  constructor(app:App, private readonly markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly onBack?:()=>void, private readonly onPrevious?:()=>void, private readonly onNext?:()=>void){super(app);}
   override onOpen(){
     this.contentEl.empty();
     this.modalEl.addClass('qhf-preview-modal');
@@ -303,7 +467,9 @@ export class PreviewModal extends Modal {
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    if(this.onPrevious) row.createEl('button',{text:'Previous'}).onclick=()=>{this.close();this.onPrevious?.();};
     if(this.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.onBack?.();};
+    if(this.onNext) row.createEl('button',{text:'Next'}).onclick=()=>{this.close();this.onNext?.();};
     row.createEl('button',{text:'Cancel'}).onclick=()=>this.close();
     row.createEl('button',{text:'Copy'}).onclick=()=>{
       void (async()=>{
@@ -352,6 +518,7 @@ export class OfflineDatabaseModal extends Modal {
   private showQuran=true;
   private showQuranTranslation=true;
   private showHadith=true;
+  private showTafsir=true;
 
   constructor(
     app:App,
@@ -369,6 +536,8 @@ export class OfflineDatabaseModal extends Modal {
       .filter(item=>!known.has(item.id))
       .map(item=>({
         id:item.id,providerId:item.providerId,kind:item.kind,label:item.label,
+        ...(item.category ? {category:item.category} : {}),
+        ...(item.categories ? {categories:item.categories} : {}),
         description:item.description || 'Installed offline database.',parts:[],
       }));
     this.definitions=[...definitions,...installedDefinitions];
@@ -400,6 +569,10 @@ export class OfflineDatabaseModal extends Modal {
       this.showHadith=!this.showHadith;
       this.render();
     },()=>this.showHadith);
+    this.createFilterButton(filterRow,'Tafsir',()=>{
+      this.showTafsir=!this.showTafsir;
+      this.render();
+    },()=>this.showTafsir);
 
     this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'});
     this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
@@ -427,7 +600,9 @@ export class OfflineDatabaseModal extends Modal {
     const hasQuran=categories.includes('quran');
     const hasQuranTranslation=categories.includes('quran-translation');
     const hasHadith=categories.includes('hadith');
+    const hasTafsir=categories.includes('tafsir');
     if(hasHadith && !this.showHadith) return false;
+    if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
     return !query || `${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US').includes(query);
   }
@@ -435,6 +610,7 @@ export class OfflineDatabaseModal extends Modal {
   private providerMatches(provider:OfflineProviderSummary,query:string):boolean {
     if(this.showDownloadedOnly) return false;
     if(provider.kind==='hadith' && !this.showHadith) return false;
+    if(provider.kind==='tafsir' && !this.showTafsir) return false;
     if(provider.kind==='quran' && !this.showQuran && !this.showQuranTranslation) return false;
     return !query || `${provider.id} ${provider.name}`.toLocaleLowerCase('en-US').includes(query);
   }

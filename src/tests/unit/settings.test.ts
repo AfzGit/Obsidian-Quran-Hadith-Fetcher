@@ -8,7 +8,7 @@ import { COMMAND_DEFINITIONS } from '../../core/commands';
 
 test('command palette defaults expose only fetch, normalization, and health commands',()=>{
   const enabled=COMMAND_DEFINITIONS.filter(command=>command.defaultEnabled).map(command=>command.id);
-  assert.deepEqual(enabled,['fetch-quran','fetch-hadith','check-provider-health','normalize-salutations']);
+  assert.deepEqual(enabled,['fetch-quran','fetch-hadith','all-in-one','check-provider-health','normalize-salutations']);
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-quran')?.name,'Fetch Quran');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-hadith')?.name,'Fetch Hadith');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-quran-provider')?.name,'Set Quran content provider');
@@ -49,7 +49,12 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['convert-ra'],false);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],false);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.tafsir,false);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
+  assert.equal(DEFAULT_SETTINGS.tafsirProvider,'tafsir-spa5k');
+  assert.equal(DEFAULT_SETTINGS.lastAllInOneTab,'quran');
+  assert.equal(DEFAULT_SETTINGS.formatting.footnoteCallout,'note');
+  assert.equal(DEFAULT_SETTINGS.formatting.tafsirCallout,'abstract');
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberOpen,'⟪');
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberClose,'⟫');
   assert.equal(DEFAULT_SETTINGS.formatting.arabicAyahNumbers,true);

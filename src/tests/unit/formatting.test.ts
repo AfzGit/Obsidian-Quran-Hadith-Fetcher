@@ -8,6 +8,21 @@ const h:HadithResult={kind:'hadith',reference:{kind:'hadith',collectionId:'bukha
 
 
 test('Quran range preserves requested block order',()=>{const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line'});assert.match(out,/AR1[\s\S]*AR2[\s\S]*AR3[\s\S]*EN1[\s\S]*EN2[\s\S]*EN3/);assert.match(out,/2:255-257/);});
+test('Quran formatting appends Tafsir and configurable footnote callouts',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Explanation one.'}],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'abstract'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-257/);
+  assert.match(out,/>> Explanation one\./);
+  const custom=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'custom',tafsirCustomCalloutType:'study'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  assert.match(custom,/\[!Study\] Tafsir Ibn Kathir/);
+});
+
+test('Quran footnotes use the configured callout style',()=>{
+  const result:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Note.'}]}]};
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});
+  assert.match(out,/>> \[!Tip\] Footnotes/);
+});
+
 test('Hadith formatting includes grading and link',()=>{const out=formatHadith(h,DEFAULT_FORMATTING,{arabic:true,english:true,grading:true});assert.match(out,/Sahih Al-Bukhari 1/);assert.match(out,/AR/);assert.match(out,/EN/);assert.match(out,/Sahih/);assert.match(out,/https:\/\/example\/bukhari:1/);});
 
 

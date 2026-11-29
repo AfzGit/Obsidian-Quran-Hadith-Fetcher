@@ -7,6 +7,8 @@ import type {
   ProviderMetadata,
   QuranReference,
   QuranResult,
+  TafsirDefinition,
+  TafsirResult,
   TranslationDefinition,
 } from './models';
 
@@ -41,5 +43,14 @@ export interface HadithProvider {
   listOfflineDatabases(ctx: FetchContext): Promise<OfflineDatabaseDefinition[]>;
   fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult>;
   fetchHadithRange(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult[]>;
+  healthCheck(ctx: FetchContext): Promise<ProviderHealth>;
+}
+
+export interface TafsirProvider {
+  readonly metadata: ProviderMetadata;
+  readonly capabilities: ProviderCapabilities;
+  listTafsirs(ctx: FetchContext): Promise<TafsirDefinition[]>;
+  listOfflineDatabases(ctx: FetchContext): Promise<OfflineDatabaseDefinition[]>;
+  fetchTafsir(reference: QuranReference, tafsir: TafsirDefinition, ctx: FetchContext): Promise<TafsirResult>;
   healthCheck(ctx: FetchContext): Promise<ProviderHealth>;
 }

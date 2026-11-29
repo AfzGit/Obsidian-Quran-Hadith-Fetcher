@@ -1,0 +1,149 @@
+import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/provider';
+import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
+import type { HttpClient } from '../../core/http';
+import { AppError } from '../../core/errors';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { normalizeLanguageCode } from '../../core/languages';
+import { tafsirGroupKey } from '../../core/tafsir';
+
+const VERSION='v1.2.3';
+const BASE=`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@${VERSION}/tafsir`;
+const TOTAL_SURAHS=114;
+
+interface EditionRecord {
+  id?: unknown;
+  slug?: unknown;
+  name?: unknown;
+  author_name?: unknown;
+  language_name?: unknown;
+  source?: unknown;
+}
+
+function text(value:unknown):string|undefined { return typeof value==='string' && value.trim() ? value.trim() : undefined; }
+function scalar(value:unknown):string|undefined {
+  if(typeof value==='string') return text(value);
+  if(typeof value==='number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+function decodeEntities(value:string):string {
+  return value
+    .replace(/&#39;|&#x27;|&apos;/gi,"'")
+    .replace(/&quot;|&#x22;/gi,'"')
+    .replace(/&amp;/gi,'&')
+    .replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>')
+    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16)));
+}
+function cleanTafsirText(value:string):string {
+  return decodeEntities(value.replace(/\r\n?/gu,'\n')).trim();
+}
+
+export class Spa5kTafsirProvider implements TafsirProvider {
+  readonly metadata:ProviderMetadata={
+    id:'tafsir-spa5k',
+    name:'Tafsir API (spa5k)',
+    kind:'tafsir',
+    baseUrl:`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@${VERSION}`,
+    projectUrl:'https://github.com/spa5k/tafsir_api',
+  };
+  readonly capabilities:ProviderCapabilities={
+    arabicText:true,englishTranslation:true,multipleTranslations:true,
+    collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,
+    directSourceUrls:true,search:false,
+  };
+  private readonly cache=new MemoryCacheStore();
+  private readonly loads=new SingleFlight<TafsirResult>();
+  private editions:Promise<TafsirDefinition[]>|null=null;
+
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
+
+  async listTafsirs(ctx:FetchContext):Promise<TafsirDefinition[]>{
+    if(!this.editions){
+      this.editions=this.loadEditions(ctx).catch(error=>{this.editions=null;throw error;});
+    }
+    return (await this.editions).map(definition=>({...definition}));
+  }
+
+  private async loadEditions(ctx:FetchContext):Promise<TafsirDefinition[]>{
+    const raw=(await this.http.getJson<unknown>(`${BASE}/editions.json`,ctx.signal)).json;
+    if(!Array.isArray(raw)) throw new AppError('The Tafsir API returned an unexpected editions response.','parse');
+    const definitions:TafsirDefinition[]=[];
+    for(const value of raw){
+      if(!value||typeof value!=='object') continue;
+      const item=value as EditionRecord;
+      const slug=scalar(item.slug);
+      const name=scalar(item.name);
+      if(!slug||!name) continue;
+      const author=scalar(item.author_name);
+      const language=normalizeLanguageCode(scalar(item.language_name)??'en');
+      const groupId=tafsirGroupKey({name,author});
+      definitions.push({id:slug,name,author,language,providerId:this.metadata.id,groupId,groupName:name});
+    }
+    return definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.language.localeCompare(b.language));
+  }
+
+  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
+    const tafsirs=await this.listTafsirs(ctx);
+    return tafsirs.map(tafsir=>({
+      id:`${this.metadata.id}:${tafsir.id}`,
+      providerId:this.metadata.id,
+      kind:'tafsir',
+      category:'tafsir',
+      label:`${tafsir.name} — ${tafsir.language}`,
+      description:`Complete ${tafsir.name} tafsir for offline use.`,
+      parts:Array.from({length:TOTAL_SURAHS},(_,index)=>{
+        const surah=index+1;
+        return {id:`surah-${surah}`,label:`Surah ${surah}`,url:`${BASE}/${encodeURIComponent(tafsir.id)}/${surah}.json`,fileName:`surah-${surah}.json`};
+      }),
+    }));
+  }
+
+  async fetchTafsir(reference:QuranReference,tafsir:TafsirDefinition,ctx:FetchContext):Promise<TafsirResult>{
+    if(tafsir.providerId!==this.metadata.id) throw new AppError('Tafsir edition belongs to a different provider.','validation');
+    const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
+    return this.loads.run(key,async()=>{
+      const raw=await this.loadSurah(reference.surah,tafsir,ctx);
+      const rows=Array.isArray(raw)?raw:[];
+      const ayahs=[] as TafsirResult['ayahs'];
+      for(let ayah=reference.startAyah;ayah<=reference.endAyah;ayah++){
+        const row=rows[ayah-1];
+        if(!row||typeof row!=='object') continue;
+        const value=cleanTafsirText(text((row as {text?:unknown}).text)??'');
+        if(value) ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:ayah,endAyah:ayah},text:value});
+      }
+      const sourceUrl=`${BASE}/${encodeURIComponent(tafsir.id)}/${reference.surah}.json`;
+      return {
+        kind:'tafsir',reference,name:tafsir.name,language:tafsir.language,ayahs,
+        source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl,retrievedAt:new Date().toISOString()},
+      };
+    });
+  }
+
+  private async loadSurah(surah:number,tafsir:TafsirDefinition,ctx:FetchContext):Promise<unknown>{
+    const offlineId=`${this.metadata.id}:${tafsir.id}`;
+    const offline=await this.offline?.getJson<unknown>(offlineId,`surah-${surah}`);
+    if(offline!==null&&offline!==undefined) return offline;
+    const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah});
+    if(this.cacheEnabled()){
+      const cached=await this.cache.get<unknown>(key);
+      if(cached) return structuredClone(cached.value);
+    }
+    const url=encodeURI(`${BASE}/${tafsir.id}/${surah}.json`);
+    const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+    if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:raw});
+    return raw;
+  }
+
+  async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{
+    const started=performance.now();
+    try{
+      const result=await this.http.getJson<unknown>(`${BASE}/editions.json`,ctx.signal);
+      return {providerId:this.metadata.id,ok:true,status:result.status,latencyMs:Math.round(performance.now()-started)};
+    }catch(error){
+      const err=error as AppError;
+      return {providerId:this.metadata.id,ok:false,status:err.status,latencyMs:Math.round(performance.now()-started),errorKind:['network','http','timeout','parse','unknown'].includes(err.kind)?err.kind as ProviderHealth['errorKind']:'unknown',message:err.userMessage};
+    }
+  }
+}
