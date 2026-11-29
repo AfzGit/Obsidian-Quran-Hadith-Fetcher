@@ -173,7 +173,7 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;isnad?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
     private readonly onSubmit:(options:OutputOptions)=>void|Promise<void>,
     private readonly onCancel:()=>void,
   ){super(app);}
@@ -182,7 +182,7 @@ export class OptionsModal extends Modal {
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
-    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'hadithSeparateIsnad'|'hadithMarkSanad',label:string,enabled:boolean,description?:string)=>{
+    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'hadithSeparateIsnad',label:string,enabled:boolean,description?:string)=>{
       const setting=new Setting(this.contentEl).setName(label);
       if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
@@ -211,9 +211,9 @@ export class OptionsModal extends Modal {
           .onChange(v=>{opts.quranRangeMode=v as OutputOptions['quranRangeMode'];}));
     }
 
-    if(this.capabilities.isnad) make('hadithSeparateIsnad',this.capabilities.traditionalHadithTerms === false ? 'Chain of Narration' : 'Isnaad',true);
-    if(this.capabilities.sanad) make('hadithMarkSanad','Mark Sanad',true,'Prefix the chain of narration with “Sanad:”.');
-    else opts.hadithMarkSanad=false;
+    if(this.capabilities.sanad){
+      make('hadithSeparateIsnad',this.capabilities.traditionalHadithTerms === false ? 'Chain of Narration' : 'Sanad',true,'Separate the Sanad (chain of narration) from the Hadith text.');
+    }
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
     const cancel=row.createEl('button',{text:'Cancel'});

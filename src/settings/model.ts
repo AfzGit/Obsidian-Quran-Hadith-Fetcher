@@ -32,13 +32,13 @@ export interface Settings {
 export const DEFAULT_QURAN_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:false, link:true,
   quranRangeMode:'line-by-line', quranFootnotes:false,
-  hadithSeparateIsnad:true, hadithMarkSanad:false,
+  hadithSeparateIsnad:true,
 };
 
 export const DEFAULT_HADITH_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:true, link:true,
   quranRangeMode:'line-by-line', quranFootnotes:false,
-  hadithSeparateIsnad:true, hadithMarkSanad:false,
+  hadithSeparateIsnad:true,
 };
 
 function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): ReplacementRule[] {
@@ -85,14 +85,14 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
-  const source=raw && typeof raw==='object' ? raw as (Partial<OutputOptions> & {quranMergeAyahs?:boolean}) : {};
+  const rawSource=raw && typeof raw==='object' ? raw as (Partial<OutputOptions> & {quranMergeAyahs?:boolean;hadithMarkSanad?:unknown}) : {};
+  const {hadithMarkSanad:_removedHadithMarkSanad, ...source}=rawSource;
   return { ...defaults, ...source,
     quranRangeMode:(['line-by-line','merged','merged-mushaf','alternate','numbered'] as const).includes(source.quranRangeMode as QuranRangeMode)
       ? source.quranRangeMode as QuranRangeMode
       : source.quranMergeAyahs === true ? 'merged' : defaults.quranRangeMode,
     quranFootnotes:source.quranFootnotes === true,
     hadithSeparateIsnad:source.hadithSeparateIsnad !== false,
-    hadithMarkSanad:source.hadithMarkSanad === true,
   };
 }
 

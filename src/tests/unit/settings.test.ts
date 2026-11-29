@@ -50,7 +50,6 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],false);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
-  assert.equal(DEFAULT_SETTINGS.lastHadithOptions.hadithMarkSanad,false);
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberOpen,'⟪');
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberClose,'⟫');
   assert.equal(DEFAULT_SETTINGS.formatting.arabicAyahNumbers,true);
@@ -66,11 +65,9 @@ test('migration preserves the Mushaf-like merged Quran range mode',()=>{
   assert.equal(migrated.lastQuranOptions.quranRangeMode,'merged-mushaf');
 });
 
-test('migration validates the Sanad marking option',()=>{
-  const migrated=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:true}});
-  assert.equal(migrated.lastHadithOptions.hadithMarkSanad,true);
-  const invalid=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:'yes' as unknown as boolean}});
-  assert.equal(invalid.lastHadithOptions.hadithMarkSanad,false);
+test('migration discards the removed Mark Sanad option',()=>{
+  const migrated=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:true} as any});
+  assert.equal('hadithMarkSanad' in (migrated.lastHadithOptions as unknown as Record<string,unknown>),false);
 });
 
 test('migration keeps legacy output preferences in separate last-used options',()=>{

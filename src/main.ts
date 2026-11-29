@@ -497,8 +497,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         // Bukhari and Muslim receive a default Sahih grade when the provider omits one.
         // Keep that fallback user-controlled even for providers without grade metadata.
         grading:provider.capabilities.grading || refs.some(ref=>['bukhari','muslim'].includes(ref.collectionId.toLowerCase())),
-        isnad:provider.metadata.id === 'hadith-unlocked' || provider.metadata.id === 'hadith-api',
-        sanad:provider.metadata.id === 'hadith-unlocked',
+        sanad:provider.metadata.id === 'hadith-unlocked' || provider.metadata.id === 'hadith-api',
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
       },
       async options => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections); },
