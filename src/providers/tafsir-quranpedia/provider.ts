@@ -7,9 +7,38 @@ import { normalizeLanguageCode } from '../../core/languages';
 import { tafsirGroupKey } from '../../core/tafsir';
 
 const BASE='https://api.quranpedia.net/v1';
+
+// Quranpedia exposes hundreds of books. Keep only the well-known tafsir works
+// requested by the plugin so the selector stays focused and comparable.
+const CURATED_TAFSIRS: ReadonlyArray<{arabic:string;english:string;author:string}> = [
+  {arabic:'جامع البيان في تأويل آي القرآن',english:'Jami al-Bayan',author:'Al-Tabari'},
+  {arabic:'تفسير القرآن العظيم',english:'Tafsir al-Quran al-Azim',author:'Ibn Kathir'},
+  {arabic:'تفسير ابن أبي حاتم',english:'Tafsir Ibn Abi Hatim',author:'Ibn Abi Hatim'},
+  {arabic:'الدر المنثور في التأويل بالمأثور',english:'Al-Durr al-Manthur',author:'Al-Suyuti'},
+  {arabic:'النكت والعيون',english:'Al-Nukat wa al-Uyun',author:'Al-Mawardi'},
+  {arabic:'تأويلات أهل السنة',english:'Tawilat Ahl al-Sunnah',author:'Al-Maturidi'},
+  {arabic:'التفسير البسيط',english:'Al-Tafsir al-Basit',author:'Al-Wahidi'},
+  {arabic:'لباب التأويل في معاني التنزيل',english:'Lubab al-Tawil',author:'Al-Khazin'},
+  {arabic:'مختصر تفسير ابن كثير',english:'Mukhtasar Tafsir Ibn Kathir',author:'Al-Sabuni'},
+  {arabic:'تيسير العلي القدير لاختصار تفسير ابن كثير',english:'Taysir al-Ali al-Qadir',author:"Muhammad Nasib al-Rifa'i"},
+  {arabic:'صفوة التفاسير',english:'Safwat al-Tafasir',author:'Al-Sabuni'},
+  {arabic:'أيسر التفاسير',english:'Aysar al-Tafasir',author:"Abu Bakr al-Jaza'iri"},
+  {arabic:'تفسير السمعاني',english:'Tafsir al-Samani',author:"Al-Sam'ani"},
+  {arabic:'تفسير العز بن عبد السلام',english:"Tafsir al-Izz ibn Abd al-Salam",author:'Al-Izz ibn Abd al-Salam'},
+  {arabic:'فتح البيان في مقاصد القرآن',english:'Fath al-Bayan',author:'Siddiq Hasan Khan'},
+  {arabic:'زهرة التفاسير',english:'Zahrat al-Tafasir',author:'Muhammad Abu Zahra'},
+  {arabic:'تفسير الراغب الأصفهاني',english:'Tafsir al-Raghib al-Isfahani',author:'Al-Raghib al-Isfahani'},
+  {arabic:'تفسير ابن عرفة',english:'Tafsir Ibn Arafa',author:'Ibn Arafa'},
+  {arabic:'تفسير القرآن العزيز',english:'Tafsir al-Quran al-Aziz',author:'Ibn Abi Zamanin'},
+  {arabic:'التفسير الوسيط',english:'Al-Tafsir al-Wasit',author:'Multiple works/catalogue editions'},
+];
+
 interface BookRecord { id?:unknown; name?:unknown; author?:unknown; language?:unknown; }
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function clean(value:string):string { return value.replace(/<br\s*\/?>/giu,' ').replace(/<[^>]+>/gu,' ').replace(/\s+/gu,' ').trim(); }
+function arabicKey(value:string):string {
+  return value.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/gu,' ').trim();
+}
 
 export class QuranpediaTafsirProvider implements TafsirProvider {
   readonly metadata:ProviderMetadata={id:'tafsir-quranpedia',name:'Quranpedia Tafsir',kind:'tafsir',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
@@ -32,16 +61,20 @@ export class QuranpediaTafsirProvider implements TafsirProvider {
       const id=typeof item.id==='number'?String(item.id):str(item.id);
       const name=str(item.name);
       if(!id||!name) return [];
+      const key=arabicKey(name);
+      const curated=CURATED_TAFSIRS.find(entry=>{
+        const target=arabicKey(entry.arabic);
+        return key===target || key.startsWith(target);
+      });
+      if(!curated) return [];
       const languageValue=item.language;
       const languageCode=typeof languageValue==='object'&&languageValue
         ? str((languageValue as {code?:unknown}).code)
         : str(languageValue);
-      const authorValue=item.author;
-      const author=typeof authorValue==='object'&&authorValue
-        ? (str((authorValue as {full_name?:unknown}).full_name) ?? str((authorValue as {ar_name?:unknown}).ar_name))
-        : str(authorValue);
       const language=normalizeLanguageCode(languageCode??'ar');
-      return [{id,name,author,language,providerId:this.metadata.id,groupId:tafsirGroupKey({name,author}),groupName:name}];
+      const displayName=`${curated.arabic} (${curated.author})`;
+      const groupId=`quranpedia:${curated.english.toLocaleLowerCase('en-US').replace(/[^a-z0-9]+/gu,'-').replace(/^-|-$/gu,'')}`;
+      return [{id,name:displayName,author:curated.author,language,providerId:this.metadata.id,groupId,groupName:displayName}];
     }).sort((a,b)=>a.name.localeCompare(b.name)||a.language.localeCompare(b.language));
   }
 

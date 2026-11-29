@@ -6,7 +6,7 @@ import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type 
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import { languageName } from '../core/languages';
-import { groupTafsirDefinitions } from '../core/tafsir';
+import { groupTafsirDefinitions, preferredTafsirDefinition } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } from './modals';
@@ -182,7 +182,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           else if(v==='quranpedia'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='1947'; }
           else if(v==='quranenc'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='english_hilali_khan'; }
           await this.plugin.saveSettings();
-          this.renderAll();
+          this.refreshAfterSettingsChange();
         }));
     void this.renderQuranTranslationSelectors(containerEl,this.plugin.pluginSettings.quranProvider,token);
 
@@ -194,9 +194,17 @@ export class FetcherSettingTab extends PluginSettingTab {
         for(const provider of tafsirProviders) d.addOption(provider.id,provider.name);
         d.setValue(this.plugin.pluginSettings.tafsirProvider).onChange(async value=>{
           this.plugin.pluginSettings.tafsirProvider=value;
-          this.plugin.pluginSettings.tafsirId='';
+          try{
+            const tafsirs=await this.plugin.listTafsirs(value);
+            const preferred=preferredTafsirDefinition(tafsirs);
+            this.plugin.pluginSettings.tafsirId=preferred?.id ?? '';
+            this.plugin.pluginSettings.tafsirLanguage=preferred?.language ?? 'en';
+          }catch{
+            this.plugin.pluginSettings.tafsirId='';
+            this.plugin.pluginSettings.tafsirLanguage='en';
+          }
           await this.plugin.saveSettings();
-          this.renderAll();
+          this.refreshAfterSettingsChange();
         });
       });
     void this.renderTafsirSelectors(containerEl,this.plugin.pluginSettings.tafsirProvider,token);
@@ -209,7 +217,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         .onChange(async v=>{
           this.plugin.pluginSettings.quranWebsite=v as Settings['quranWebsite'];
           await this.plugin.saveSettings();
-          this.renderAll();
+          this.refreshAfterSettingsChange();
         }));
 
     if(this.plugin.pluginSettings.quranWebsite==='custom'){
@@ -255,7 +263,7 @@ export class FetcherSettingTab extends PluginSettingTab {
             this.plugin.pluginSettings.hadithTranslation='en';
           }
           await this.plugin.saveSettings();
-          this.renderAll();
+          this.refreshAfterSettingsChange();
         }));
     void this.renderHadithTranslationSelector(containerEl,this.plugin.pluginSettings.hadithProvider,token);
     new Setting(containerEl)
@@ -381,7 +389,17 @@ export class FetcherSettingTab extends PluginSettingTab {
           if(aJun!==bJun)return aJun ? -1 : 1;
           return (a.author ?? a.name).localeCompare(b.author ?? b.name);
         });
-        translationSelect.replaceChildren(...matches.map(t=>new Option(formatScholarName(t.author ?? t.name),t.id)));
+        translationSelect.replaceChildren(...matches.map(t=>{
+          const languageLabel=languageName(t.language);
+          const author=t.author?.trim();
+          const name=t.name?.trim();
+          const label=author&&author.toLocaleLowerCase('en-US')!==languageLabel.toLocaleLowerCase('en-US')
+            ? author
+            : name&&name.toLocaleLowerCase('en-US')!==languageLabel.toLocaleLowerCase('en-US')
+              ? name
+              : t.id;
+          return new Option(formatScholarName(label),t.id);
+        }));
         const chosen=matches.find(t=>t.id===preferred)
           ?? (lang.toLowerCase()==='ur' ? matches.find(t=>/junagar/iu.test(`${t.id} ${t.name} ${t.author ?? ''}`)) : undefined)
           ?? (lang.toLowerCase()==='en' ? matches.find(t=>t.id==='hilali-khan' || t.id==='en.hilali') : undefined)
@@ -423,9 +441,11 @@ export class FetcherSettingTab extends PluginSettingTab {
       if(token!==this.displayToken)return;
       const groups=groupTafsirDefinitions(tafsirs);
       tafsirSelect.replaceChildren(...groups.map(group=>new Option(group.name,group.id)));
+      const preferred=preferredTafsirDefinition(tafsirs);
       const stored=tafsirs.find(item=>item.id===this.plugin.pluginSettings.tafsirId);
       const initialGroup=groups.find(group=>group.id===stored?.groupId)
         ?? groups.find(group=>group.definitions.some(item=>item.id===this.plugin.pluginSettings.tafsirId))
+        ?? groups.find(group=>group.id===preferred?.groupId)
         ?? groups.find(group=>group.definitions.some(item=>item.language.toLowerCase()==='en'))
         ?? groups[0];
       if(!initialGroup){languageSelect.replaceChildren(new Option('Unavailable',''));return;}
@@ -567,7 +587,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     }).setValue(this.plugin.pluginSettings.formatting[styleKey]).onChange(async v=>{
       this.plugin.pluginSettings.formatting[styleKey]=v as Settings['formatting'][typeof styleKey];
       await this.plugin.saveSettings();
-      this.renderAll();
+      this.refreshAfterSettingsChange();
     }));
     if(this.plugin.pluginSettings.formatting[styleKey]==='custom'){
       new Setting(containerEl).setName(`Custom ${name.toLocaleLowerCase('en-US')} type`).setDesc('Enter the Obsidian callout type without the [!] marker; for example, my-callout.').addText(t=>t.setValue(this.plugin.pluginSettings.formatting[customKey]).onChange(async v=>{
@@ -599,7 +619,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           (this.plugin.pluginSettings.formatting as unknown as Record<string,unknown>)[closeKey]=close;
         }
         await this.plugin.saveSettings();
-        this.renderAll();
+        this.refreshAfterSettingsChange();
       }));
 
     if(current==='custom'){
@@ -696,11 +716,15 @@ export class FetcherSettingTab extends PluginSettingTab {
   // Rule-list changes require a redraw because rows are created/removed. The master
   // Text Conversions toggle is different: it updates existing DOM state in place and
   // must not call this redraw path, otherwise Obsidian can reset the settings scroll.
-  private refreshAfterRuleChange():void {
+  private refreshAfterSettingsChange():void {
     const positions=this.captureSettingsScroll();
     const first=positions[0];
     this.pendingScrollPosition=first ? {top:first.top,left:first.left} : undefined;
     this.renderAll();
+  }
+
+  private refreshAfterRuleChange():void {
+    this.refreshAfterSettingsChange();
   }
 
   private renderTextConversionSection(containerEl:HTMLElement):void {

@@ -479,30 +479,42 @@ export class PreviewModal extends Modal {
   private insertButton!: HTMLButtonElement;
   private previousButton?:HTMLButtonElement;
   private nextButton?:HTMLButtonElement;
+  private decreaseRangeButton?:HTMLButtonElement;
+  private increaseRangeButton?:HTMLButtonElement;
+  private rangeActions?:HTMLElement;
   private markdown:string;
   private onBack?:()=>void;
   private onPrevious?:()=>void;
   private onNext?:()=>void;
-  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void){
+  private onDecreaseRange?:()=>void;
+  private onIncreaseRange?:()=>void;
+  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void){
     super(app);
     this.markdown=markdown;
     this.onBack=onBack;
     this.onPrevious=onPrevious;
     this.onNext=onNext;
+    this.onDecreaseRange=onDecreaseRange;
+    this.onIncreaseRange=onIncreaseRange;
   }
   setMarkdown(markdown:string):void{
     this.markdown=markdown;
     if(this.textarea) this.textarea.value=markdown;
   }
-  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void}):void{
+  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void;onDecreaseRange?:()=>void;onIncreaseRange?:()=>void}):void{
     this.onBack=navigation.onBack;
     this.onPrevious=navigation.onPrevious;
     this.onNext=navigation.onNext;
+    this.onDecreaseRange=navigation.onDecreaseRange;
+    this.onIncreaseRange=navigation.onIncreaseRange;
     this.syncNavigation();
   }
   private syncNavigation():void{
     this.previousButton?.toggleClass('qhf-hidden',!this.onPrevious);
     this.nextButton?.toggleClass('qhf-hidden',!this.onNext);
+    this.rangeActions?.toggleClass('qhf-hidden',!this.onDecreaseRange&&!this.onIncreaseRange);
+    this.decreaseRangeButton?.toggleClass('qhf-hidden',!this.onDecreaseRange);
+    this.increaseRangeButton?.toggleClass('qhf-hidden',!this.onIncreaseRange);
   }
   override onOpen(){
     this.contentEl.empty();
@@ -513,6 +525,16 @@ export class PreviewModal extends Modal {
     this.textarea.readOnly=false;
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
+    this.rangeActions=this.contentEl.createDiv({cls:'qhf-preview-range-actions'});
+    this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
+    setIcon(this.decreaseRangeButton,'minus');
+    this.decreaseRangeButton.createSpan({text:'Decrease Range'});
+    this.decreaseRangeButton.onclick=()=>this.onDecreaseRange?.();
+    this.increaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
+    setIcon(this.increaseRangeButton,'plus');
+    this.increaseRangeButton.createSpan({text:'Increase Range'});
+    this.increaseRangeButton.onclick=()=>this.onIncreaseRange?.();
+    this.syncNavigation();
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
     const nav=row.createDiv({cls:'qhf-preview-nav'});
     this.previousButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});

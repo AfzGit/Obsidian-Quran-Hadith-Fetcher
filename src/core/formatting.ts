@@ -238,14 +238,11 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
       addText(withText[0]!.text,'>> ');
     } else {
-      lines.push(separator);
-      lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
-      lines.push('>>');
-      withText.forEach((ayah,index)=>{
-        if(index) lines.push('>>');
-        lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,`${tafsir.name} Ayah ${ayah.reference.startAyah}`,'>>> '));
-        addText(ayah.text,'>>> ');
-      });
+      for(const ayah of withText){
+        lines.push(separator);
+        lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,`${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`,'>> '));
+        addText(ayah.text,'>> ');
+      }
     }
   }
   return lines;

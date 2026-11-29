@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
-import { groupTafsirDefinitions, tafsirGroupKey } from '../../core/tafsir.js';
+import { groupTafsirDefinitions, preferredTafsirDefinition, tafsirGroupKey } from '../../core/tafsir.js';
 import { Spa5kTafsirProvider } from '../../providers/tafsir-spa5k/provider.js';
 import type { TafsirDefinition } from '../../domain/models.js';
 
@@ -30,6 +30,15 @@ test('tafsir editions group the same work across languages',()=>{
   assert.ok(kathir);
   assert.deepEqual(kathir.definitions.map(item=>item.language),['english','urdu']);
   assert.equal(kathir.definitions.filter(item=>item.language==='urdu').length,1);
+});
+
+test('default tafsir prefers Ibn Kathir in English',()=>{
+  const definitions:TafsirDefinition[]=[
+    {id:'other',name:'Other',language:'en',providerId:'x',groupId:'other',groupName:'Other'},
+    {id:'ibn-ar',name:'Tafsir Ibn Kathir',language:'ar',providerId:'x',groupId:'ibn',groupName:'Tafsir Ibn Kathir'},
+    {id:'ibn-en',name:'Tafsir Ibn Kathir',language:'en',providerId:'x',groupId:'ibn',groupName:'Tafsir Ibn Kathir'},
+  ];
+  assert.equal(preferredTafsirDefinition(definitions)?.id,'ibn-en');
 });
 
 test('spa5k tafsir provider lists editions and returns the requested ayah range',async()=>{

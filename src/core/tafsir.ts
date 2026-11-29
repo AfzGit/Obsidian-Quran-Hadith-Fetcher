@@ -59,6 +59,16 @@ function canonicalGroupName(definitions: readonly TafsirDefinition[], key: strin
   return withoutLanguage ?? definitions[0]?.name ?? key;
 }
 
+/** Prefer Ibn Kathir in English, then any Ibn Kathir, then English, then the first edition. */
+export function preferredTafsirDefinition(definitions: readonly TafsirDefinition[]): TafsirDefinition|undefined {
+  const isIbnKathir=(item:TafsirDefinition)=>/\b(?:ibn|ibne)[- ]?(?:kathir|kaseer|katheer)\b/iu.test(`${item.name} ${item.author ?? ''}`);
+  return definitions.find(item=>item.id==='en-tafisr-ibn-kathir')
+    ?? definitions.find(item=>isIbnKathir(item)&&item.language.toLowerCase()==='en')
+    ?? definitions.find(item=>isIbnKathir(item))
+    ?? definitions.find(item=>item.language.toLowerCase()==='en')
+    ?? definitions[0];
+}
+
 /** Group editions by work so the settings can offer one tafsir with a language selector. */
 export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[]): TafsirGroup[] {
   const groups = new Map<string, TafsirDefinition[]>();
@@ -80,7 +90,8 @@ export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[])
           byLanguage.set(item.language, item);
         }
       }
-      return { id, name: canonicalGroupName(items, id), definitions: [...byLanguage.values()].sort((a,b)=>a.language.localeCompare(b.language)) };
+      const explicitName=items.find(item=>item.groupName.trim())?.groupName.trim();
+      return { id, name: explicitName || canonicalGroupName(items, id), definitions: [...byLanguage.values()].sort((a,b)=>a.language.localeCompare(b.language)) };
     })
     .sort((a,b)=>a.name.localeCompare(b.name));
 }

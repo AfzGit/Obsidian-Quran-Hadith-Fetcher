@@ -17,6 +17,17 @@ test('Quran formatting appends Tafsir and configurable footnote callouts',()=>{
   assert.match(custom,/\[!Study\] Tafsir Ibn Kathir/);
 });
 
+test('Quran Tafsir ranges render sibling callouts per ayah',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Second explanation.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255\n>> First explanation\./);
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:256\n>> Second explanation\./);
+  assert.doesNotMatch(out,/Tafsir Ibn Kathir Ayah/u);
+});
+
 test('Quran footnotes use the configured callout style',()=>{
   const result:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Note.'}]}]};
   const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});

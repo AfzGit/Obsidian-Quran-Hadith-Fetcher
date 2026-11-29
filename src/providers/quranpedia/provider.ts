@@ -54,8 +54,9 @@ export class QuranpediaProvider implements QuranProvider {
       if(!id||seen.has(id)) return [];
       seen.add(id);
       const language=normalizeLanguageCode(str(item.language?.code)??str(item.language?.en_name)??'en');
-      const name=str(item.short_name)||str(item.name)||str(item.language?.en_name)||`Translation ${id}`;
-      return [{id,language,name,author:str(item.language?.en_name),providerId:this.metadata.id}];
+      const knownName=id==='1947'?'Saheeh International':id==='1948'?'Hilali-Khan':undefined;
+      const name=knownName??str(item.short_name)??str(item.name)??str(item.language?.en_name)??`Translation ${id}`;
+      return [{id,language,name,providerId:this.metadata.id}];
     }).sort((a,b)=>a.language.localeCompare(b.language)||a.name.localeCompare(b.name));
   }
 
