@@ -31,6 +31,18 @@
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
 .qhf-settings-section-description { color:var(--text-muted); font-size:var(--font-small); line-height:1.45; max-width:70rem; }
+.setting-item-description a.qhf-setting-link,
+.qhf-settings-section-description a.qhf-setting-link {
+  color:var(--link-color, #5b9bd5);
+  text-decoration:underline;
+  text-decoration-line:underline;
+  text-underline-offset:2px;
+  cursor:pointer;
+}
+.setting-item-description a.qhf-setting-link:hover,
+.qhf-settings-section-description a.qhf-setting-link:hover {
+  color:var(--link-color-hover, var(--link-color, #5b9bd5));
+}
 .qhf-replacement-rule { margin:0.75rem 0; padding:1rem; background:var(--background-secondary); border-radius:0.7rem; }
 .qhf-replacement-title { font-weight:600; margin-bottom:0.25rem; overflow-wrap:anywhere; line-height:1.35; }
 .qhf-replacement-description { margin-bottom:0.75rem; color:var(--text-muted); overflow-wrap:anywhere; }

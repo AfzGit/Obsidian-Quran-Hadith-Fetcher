@@ -14,15 +14,67 @@ import { COMMAND_DEFINITIONS } from '../core/commands';
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API'};
 const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)'};
 
-function setDescriptionWithLink(setting:Setting,text:string,linkText:string,url:string,suffix=''):void {
-  const fragment=document.createDocumentFragment();
-  fragment.append(text);
+function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
   link.href=url;
-  link.textContent=linkText;
+  link.textContent=label;
+  link.className='qhf-setting-link';
   link.target='_blank';
   link.rel='noopener noreferrer';
-  fragment.append(link,suffix);
+  return link;
+}
+
+function linkifySettingText(text:string):DocumentFragment {
+  const fragment=document.createDocumentFragment();
+  const pattern=/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<]+)/gu;
+  let cursor=0;
+  for(const match of text.matchAll(pattern)){
+    const index=match.index ?? 0;
+    fragment.append(text.slice(cursor,index));
+    const markdownLabel=match[1];
+    const markdownUrl=match[2];
+    if(markdownUrl){
+      fragment.append(createSettingLink(markdownUrl,markdownLabel));
+    } else {
+      const raw=match[3] ?? '';
+      const trailing=raw.match(/[.,;:!?]+$/u)?.[0] ?? '';
+      const url=trailing ? raw.slice(0,-trailing.length) : raw;
+      if(url) fragment.append(createSettingLink(url));
+      if(trailing) fragment.append(trailing);
+    }
+    cursor=index+match[0].length;
+  }
+  fragment.append(text.slice(cursor));
+  return fragment;
+}
+
+/**
+ * Linkify every settings description after the tab renders. This keeps provider
+ * URLs and any future plain-text URLs clickable without requiring each setting to
+ * remember to construct link elements manually.
+ */
+function linkifySettingDescriptions(root:HTMLElement):void {
+  for(const description of Array.from(root.querySelectorAll('.setting-item-description, .qhf-settings-section-description')) as HTMLElement[]){
+    for(const link of Array.from(description.querySelectorAll('a')) as HTMLAnchorElement[]){
+      link.classList.add('qhf-setting-link');
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+    }
+    const walker=document.createTreeWalker(description,NodeFilter.SHOW_TEXT);
+    const nodes:Text[]=[];
+    while(walker.nextNode()){
+      const node=walker.currentNode as Text;
+      if(node.parentElement?.closest('a')) continue;
+      const value=node.nodeValue ?? '';
+      if(value.includes('http://')||value.includes('https://')) nodes.push(node);
+    }
+    for(const node of nodes) node.replaceWith(linkifySettingText(node.nodeValue ?? ''));
+  }
+}
+
+function setDescriptionWithLink(setting:Setting,text:string,linkText:string,url:string,suffix=''):void {
+  const fragment=document.createDocumentFragment();
+  fragment.append(text,createSettingLink(url,linkText),suffix);
   setting.setDesc(fragment);
 }
 
@@ -84,6 +136,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.');
     this.renderTextConversionSection(containerEl);
+    linkifySettingDescriptions(containerEl);
 
     const pending=this.pendingScrollPosition;
     if(pending){
