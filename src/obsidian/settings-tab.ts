@@ -12,8 +12,8 @@ import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 
-const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)'};
+const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)','sahih-al-bukhari':'Sahih al-Bukhari API','kafela':'Kafela API'};
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
@@ -179,6 +179,8 @@ export class FetcherSettingTab extends PluginSettingTab {
           else if(v==='quran-api'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='eng-muhammadtaqiudd'; }
           else if(v==='quran-project'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='en'; }
           else if(v==='ummahapi'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='sahih_international'; }
+          else if(v==='quranpedia'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='1947'; }
+          else if(v==='quranenc'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='english_hilali_khan'; }
           await this.plugin.saveSettings();
           this.renderAll();
         }));
@@ -243,6 +245,12 @@ export class FetcherSettingTab extends PluginSettingTab {
             this.plugin.pluginSettings.hadithLanguage='en';
             this.plugin.pluginSettings.hadithTranslation='en';
           } else if(v==='hadith-json' || v==='hadith-pages'){
+            this.plugin.pluginSettings.hadithLanguage='en';
+            this.plugin.pluginSettings.hadithTranslation='en';
+          } else if(v==='sahih-al-bukhari'){
+            this.plugin.pluginSettings.hadithLanguage='ar';
+            this.plugin.pluginSettings.hadithTranslation='ar';
+          } else if(v==='kafela'){
             this.plugin.pluginSettings.hadithLanguage='en';
             this.plugin.pluginSettings.hadithTranslation='en';
           }
@@ -751,9 +759,6 @@ export class FetcherSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
       }));
 
-    const list=controls.createDiv({cls:'qhf-replacement-list'});
-    for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule,conversionsEnabled);
-
     new Setting(controls)
       .setName('Custom conversion backup')
       .setDesc('Export your custom conversions as JSON, or import a previously exported JSON file.')
@@ -784,6 +789,9 @@ export class FetcherSettingTab extends PluginSettingTab {
           true,
         ).open();
       }));
+
+    const list=controls.createDiv({cls:'qhf-replacement-list'});
+    for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule,conversionsEnabled);
   }
 
   private exportCustomConversions():void {

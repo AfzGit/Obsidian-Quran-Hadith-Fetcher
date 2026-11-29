@@ -9,9 +9,11 @@ function signal():AbortSignal{return new AbortController().signal;}
 
 const editions=[
   {id:308,slug:'ar-tafsir-as-saadi',name:'Tafsir As-Saadi',author_name:'Saddi',language_name:'arabic'},
+  {id:309,slug:'ar-tafseer-al-saddi',name:'Tafseer Al Saadi - Arabic',author_name:'Saddi',language_name:'arabic'},
   {id:283,slug:'sq-saadi',name:'Tafsir As-Saadi',author_name:'Tafsir As-Saadi',language_name:'albanian'},
   {id:35,slug:'en-tafisr-ibn-kathir',name:'Tafsir Ibn Kathir',author_name:'Hafiz Ibn Kathir',language_name:'english'},
   {id:160,slug:'ur-tafseer-ibn-e-kaseer',name:'Tafsir Ibn Kathir',author_name:'Hafiz Ibn Kathir',language_name:'urdu'},
+  {id:161,slug:'tafseer-ibn-e-kaseer-urdu',name:'Tafsir Ibn Kathir',author_name:'Hafiz Ibn Kathir',language_name:'urdu'},
 ];
 
 test('tafsir editions group the same work across languages',()=>{
@@ -23,9 +25,11 @@ test('tafsir editions group the same work across languages',()=>{
   const saadi=groups.find(group=>group.name.includes('Saadi'));
   assert.ok(saadi);
   assert.deepEqual(saadi.definitions.map(item=>item.language),['albanian','arabic']);
+  assert.equal(saadi.definitions.filter(item=>item.language==='arabic').length,1);
   const kathir=groups.find(group=>group.name.includes('Kathir'));
   assert.ok(kathir);
   assert.deepEqual(kathir.definitions.map(item=>item.language),['english','urdu']);
+  assert.equal(kathir.definitions.filter(item=>item.language==='urdu').length,1);
 });
 
 test('spa5k tafsir provider lists editions and returns the requested ayah range',async()=>{

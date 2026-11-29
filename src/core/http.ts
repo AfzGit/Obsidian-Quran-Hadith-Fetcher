@@ -28,6 +28,23 @@ function policyForUrl(url: string): ProviderHttpPolicy {
   return PROVIDER_POLICIES.find(item => item.match.test(url))?.policy ?? DEFAULT_POLICY;
 }
 
+function providerLabelForUrl(url:string):string {
+  try {
+    const host=new URL(url).hostname.toLowerCase();
+    if(host.endsWith('jsdelivr.net')) return 'jsDelivr';
+    if(host.endsWith('githubusercontent.com')) return 'GitHub';
+    if(host.endsWith('alquran.cloud')) return 'Al Quran Cloud';
+    if(host.endsWith('ummahapi.com')) return 'UmmahAPI';
+    if(host.endsWith('hadithapi.pages.dev')) return 'Hadith API (pages.dev)';
+    if(host.endsWith('sahih-al-bukhari.com')) return 'Sahih al-Bukhari API';
+    if(host.endsWith('quranpedia.net')) return 'Quranpedia';
+    if(host.endsWith('kafela.net')) return 'Kafela API';
+    return host;
+  } catch {
+    return 'provider';
+  }
+}
+
 function normalizeHeaders(headers: Record<string, string> | undefined): Record<string, string> {
   if (!headers) return {};
   return Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]));
@@ -134,7 +151,7 @@ export class ObsidianHttpClient implements HttpClient {
           return { status: response.status, text: response.text, headers };
         }
         if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
-          throw new AppError(response.status === 429 ? 'Rate limited by provider.' : `HTTP Code ${response.status}`, 'http', response.status);
+          throw new AppError(response.status === 429 ? `Rate limited by ${providerLabelForUrl(url)}.` : `HTTP Code ${response.status}`, 'http', response.status);
         }
         const delay = retryAfterMs(headers) ?? backoffMs(attempt);
         await sleep(delay, signal);

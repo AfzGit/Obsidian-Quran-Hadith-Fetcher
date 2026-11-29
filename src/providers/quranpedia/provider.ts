@@ -1,0 +1,118 @@
+import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
+import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
+import type { HttpClient } from '../../core/http';
+import { AppError } from '../../core/errors';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { normalizeLanguageCode } from '../../core/languages';
+
+const BASE='https://api.quranpedia.net/v1';
+const MUSHAF_ID=1;
+
+interface TranslationBook {
+  id?:unknown;
+  name?:unknown;
+  short_name?:unknown;
+  language?:{code?:unknown;en_name?:unknown;local_name?:unknown};
+}
+interface ArabicAyah { number?:unknown; text?:unknown; }
+interface TranslationAyah { ayah_number?:unknown; translation_text?:unknown; }
+
+function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
+function cleanTranslation(value:string):string {
+  return value
+    .replace(/<div[^>]*class="foot-notes"[\s\S]*$/iu,' ')
+    .replace(/<br\s*\/?>/giu,' ')
+    .replace(/<[^>]+>/gu,' ')
+    .replace(/\s+/gu,' ')
+    .trim();
+}
+
+export class QuranpediaProvider implements QuranProvider {
+  readonly metadata:ProviderMetadata={id:'quranpedia',name:'Quranpedia',kind:'quran',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
+  private readonly cache=new MemoryCacheStore();
+  private readonly loads=new SingleFlight<QuranResult>();
+  private books:Promise<TranslationDefinition[]>|null=null;
+
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+
+  async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
+    if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});
+    return (await this.books).map(item=>({...item}));
+  }
+  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
+
+  private async loadTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
+    const raw=(await this.http.getJson<unknown>(`${BASE}/translation-books`,ctx.signal)).json;
+    if(!Array.isArray(raw)) throw new AppError('Quranpedia returned an unexpected translation list.','parse');
+    const seen=new Set<string>();
+    return raw.flatMap(value=>{
+      if(!value||typeof value!=='object') return [];
+      const item=value as TranslationBook;
+      const id=typeof item.id==='number'?String(item.id):str(item.id);
+      if(!id||seen.has(id)) return [];
+      seen.add(id);
+      const language=normalizeLanguageCode(str(item.language?.code)??str(item.language?.en_name)??'en');
+      const name=str(item.short_name)||str(item.name)||str(item.language?.en_name)||`Translation ${id}`;
+      return [{id,language,name,author:str(item.language?.en_name),providerId:this.metadata.id}];
+    }).sort((a,b)=>a.language.localeCompare(b.language)||a.name.localeCompare(b.name));
+  }
+
+  async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
+    if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
+    const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
+    return this.loads.run(key,async()=>{
+      if(this.cacheEnabled()){
+        const cached=await this.cache.get<QuranResult>(key);
+        if(cached) return this.sliceResult(structuredClone(cached.value),reference);
+      }
+      const [arabicRaw,translationRaw]=await Promise.all([
+        this.http.getJson<unknown>(`${BASE}/mushafs/${MUSHAF_ID}/${reference.surah}`,ctx.signal),
+        this.http.getJson<unknown>(`${BASE}/translation/${encodeURIComponent(translation.id)}/${reference.surah}`,ctx.signal),
+      ]);
+      const arabic=(Array.isArray(arabicRaw.json)?arabicRaw.json:[]) as ArabicAyah[];
+      const translated=(Array.isArray(translationRaw.json)?translationRaw.json:[]) as TranslationAyah[];
+      const translationByAyah=new Map<number,string>();
+      for(const item of translated){
+        const number=typeof item.ayah_number==='number'?item.ayah_number:Number(item.ayah_number);
+        const text=str(item.translation_text);
+        if(Number.isInteger(number)&&text) translationByAyah.set(number,cleanTranslation(text));
+      }
+      const ayahs:Ayah[]=[];
+      for(const item of arabic){
+        const number=typeof item.number==='number'?item.number:Number(item.number);
+        if(!Number.isInteger(number)) continue;
+        const arabicText=str(item.text);
+        const text=translationByAyah.get(number);
+        ayahs.push({
+          reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
+          ...(arabicText?{arabic:arabicText}:{}),
+          ...(text?{translation:{id:translation.id,language:translation.language,name:translation.name,text,providerId:this.metadata.id}}:{}),
+        });
+      }
+      const result:QuranResult={
+        kind:'quran',reference:{kind:'quran',surah:reference.surah,startAyah:1,endAyah:ayahs.length},
+        surahName:`Surah ${reference.surah}`,ayahs,
+        source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:translationRaw.json?`${BASE}/translation/${encodeURIComponent(translation.id)}/${reference.surah}`:`${BASE}/mushafs/${MUSHAF_ID}/${reference.surah}`,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
+      };
+      if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
+      return this.sliceResult(structuredClone(result),reference);
+    });
+  }
+
+  private sliceResult(result:QuranResult,reference:QuranReference):QuranResult{
+    return {...result,reference:{kind:'quran',surah:reference.surah,startAyah:reference.startAyah,endAyah:reference.endAyah},ayahs:result.ayahs.filter(ayah=>ayah.reference.startAyah>=reference.startAyah&&ayah.reference.startAyah<=reference.endAyah)};
+  }
+
+  async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{
+    const started=performance.now();
+    try{
+      const result=await this.http.getJson<unknown>(`${BASE}/mushafs/${MUSHAF_ID}/1`,ctx.signal);
+      return {providerId:this.metadata.id,ok:true,status:result.status,latencyMs:Math.round(performance.now()-started)};
+    }catch(error){
+      const err=error as AppError;
+      return {providerId:this.metadata.id,ok:false,status:err.status,latencyMs:Math.round(performance.now()-started),errorKind:['network','http','timeout','parse','unknown'].includes(err.kind)?err.kind as ProviderHealth['errorKind']:'unknown',message:err.userMessage};
+    }
+  }
+}

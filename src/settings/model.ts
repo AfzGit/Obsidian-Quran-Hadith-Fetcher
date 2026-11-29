@@ -86,7 +86,7 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion:15, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
-  tafsirProvider:'tafsir-spa5k', tafsirId:'', tafsirLanguage:'en',
+  tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
@@ -176,7 +176,7 @@ export function migrateSettings(raw:unknown):Settings {
     hadithLanguage:legacyApiHadithDefault?'en':(typeof source.hadithLanguage==='string'&&source.hadithLanguage.trim()?source.hadithLanguage:'en'),
     hadithTranslation:legacyApiHadithDefault?'eng':(typeof source.hadithTranslation==='string'&&source.hadithTranslation.trim()?source.hadithTranslation:'eng'),
     tafsirProvider:typeof source.tafsirProvider==='string'&&source.tafsirProvider.trim()?source.tafsirProvider:DEFAULT_SETTINGS.tafsirProvider,
-    tafsirId:typeof source.tafsirId==='string'?source.tafsirId:DEFAULT_SETTINGS.tafsirId,
+    tafsirId:typeof source.tafsirId==='string'&&source.tafsirId.trim()?source.tafsirId:DEFAULT_SETTINGS.tafsirId,
     tafsirLanguage:typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage,
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true,

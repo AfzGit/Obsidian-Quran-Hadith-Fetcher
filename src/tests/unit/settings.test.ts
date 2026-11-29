@@ -52,6 +52,8 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.tafsir,false);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
   assert.equal(DEFAULT_SETTINGS.tafsirProvider,'tafsir-spa5k');
+  assert.equal(DEFAULT_SETTINGS.tafsirId,'en-tafisr-ibn-kathir');
+  assert.equal(DEFAULT_SETTINGS.tafsirLanguage,'en');
   assert.equal(DEFAULT_SETTINGS.lastAllInOneTab,'quran');
   assert.equal(DEFAULT_SETTINGS.formatting.footnoteCallout,'note');
   assert.equal(DEFAULT_SETTINGS.formatting.tafsirCallout,'abstract');

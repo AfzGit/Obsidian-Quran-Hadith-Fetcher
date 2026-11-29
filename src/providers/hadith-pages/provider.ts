@@ -13,6 +13,7 @@ const COLLECTIONS:readonly CollectionDefinition[]=[
   {id:'muslim',name:'Sahih Muslim',providerId:'hadith-pages',author:'Imam Muslim Ibn Al-Hajjaj Al-Naysaburi'},
   {id:'abudawud',name:'Sunan Abi Dawud',providerId:'hadith-pages',author:'Imam Sulayman Ibn Al-Ashath Abu Dawud Al-Sijistani'},
   {id:'tirmidhi',name:"Jami' At-Tirmidhi",providerId:'hadith-pages',author:'Imam Abu Isa Muhammad Ibn Isa At-Tirmidhi'},
+  {id:'nasai',name:"Sunan An-Nasa'i",providerId:'hadith-pages',author:"Imam Ahmad Ibn Shu'ayb An-Nasa'i"},
   {id:'ibnmajah',name:'Sunan Ibn Majah',providerId:'hadith-pages',author:'Imam Muhammad Ibn Yazid Ibn Majah Al-Qazwini'},
 ];
 
@@ -58,12 +59,33 @@ export class HadithPagesProvider implements HadithProvider {
         const cached=await this.cache.get<HadithResult>(key);
         if(cached) return structuredClone(cached.value);
       }
-      const url=`${BASE}/${encodeURIComponent(reference.collectionId)}/${encodeURIComponent(String(reference.hadithNumber))}`;
-      const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
-      const result=this.parse(raw,reference);
+      // The pages.dev API does not serve An-Nasa'i even though the collection is
+      // part of the standard six-book list. Keep the collection available and use
+      // the public fawazahmed0 English edition for this one book.
+      const result=reference.collectionId==='nasai'
+        ? await this.fetchNasaiFallback(reference,ctx)
+        : this.parse((await this.http.getJson<unknown>(`${BASE}/${encodeURIComponent(reference.collectionId)}/${encodeURIComponent(String(reference.hadithNumber))}`,ctx.signal)).json,reference);
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
       return result;
     });
+  }
+
+  private async fetchNasaiFallback(reference:HadithReference,ctx:FetchContext):Promise<HadithResult>{
+    const url=`https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/eng-nasai/${encodeURIComponent(String(reference.hadithNumber))}.min.json`;
+    const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as {hadiths?:unknown[]};
+    const target=String(reference.hadithNumber).trim().toLowerCase();
+    const item=(raw.hadiths ?? []).find(value=>{
+      if(!value||typeof value!=='object') return false;
+      const record=value as {hadithnumber?:unknown};
+      return String(record.hadithnumber ?? '').trim().toLowerCase()===target;
+    }) as {hadithnumber?:unknown;text?:unknown}|undefined;
+    const english=clean(item?.text);
+    if(!english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in Sunan An-Nasa'i.`,'parse');
+    const collection=COLLECTIONS.find(value=>value.id==='nasai')!;
+    return {
+      kind:'hadith',reference,collectionName:collection.name,english,grades:[],
+      source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:url,retrievedAt:new Date().toISOString(),collectionId:collection.id,collectionName:collection.name,translationId:TRANSLATION.id,translationName:TRANSLATION.name},
+    };
   }
 
   async fetchHadithRange(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult[]>{

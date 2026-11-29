@@ -35,6 +35,9 @@
 .qhf-tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; box-shadow:none; padding:0.55rem 0.85rem; }
 .qhf-tab-active { border-bottom-color:var(--interactive-accent); color:var(--text-accent); font-weight:600; }
 .qhf-tab-pane-hidden { display:none; }
+.qhf-hidden { display:none !important; }
+.qhf-preview-nav { display:flex; align-items:center; gap:0.35rem; margin-inline-end:auto; }
+.qhf-preview-nav-button { display:inline-flex; align-items:center; gap:0.25rem; }
 .setting-item-description a.qhf-setting-link,
 .qhf-settings-section-description a.qhf-setting-link {
   color:var(--link-color, #5b9bd5);

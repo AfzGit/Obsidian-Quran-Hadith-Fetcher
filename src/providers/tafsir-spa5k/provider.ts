@@ -8,7 +8,9 @@ import { normalizeLanguageCode } from '../../core/languages';
 import { tafsirGroupKey } from '../../core/tafsir';
 
 const VERSION='v1.2.3';
-const BASE=`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@${VERSION}/tafsir`;
+const RAW_BASE='https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir';
+const CDN_BASE=`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@${VERSION}/tafsir`;
+const BASE=RAW_BASE;
 const TOTAL_SURAHS=114;
 
 interface EditionRecord {
@@ -66,8 +68,21 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     return (await this.editions).map(definition=>({...definition}));
   }
 
+  private async loadJson(path:string,ctx:FetchContext):Promise<unknown>{
+    let lastError:unknown;
+    for(const base of [RAW_BASE,CDN_BASE]){
+      if(ctx.signal.aborted) throw new AppError('Operation cancelled.','cancelled');
+      try{ return (await this.http.getJson<unknown>(`${base}/${path}`,ctx.signal)).json; }
+      catch(error){
+        lastError=error;
+        if(ctx.signal.aborted) throw error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new AppError('The Tafsir API is unavailable.','network');
+  }
+
   private async loadEditions(ctx:FetchContext):Promise<TafsirDefinition[]>{
-    const raw=(await this.http.getJson<unknown>(`${BASE}/editions.json`,ctx.signal)).json;
+    const raw=await this.loadJson('editions.json',ctx);
     if(!Array.isArray(raw)) throw new AppError('The Tafsir API returned an unexpected editions response.','parse');
     const definitions:TafsirDefinition[]=[];
     for(const value of raw){
@@ -130,8 +145,7 @@ export class Spa5kTafsirProvider implements TafsirProvider {
       const cached=await this.cache.get<unknown>(key);
       if(cached) return structuredClone(cached.value);
     }
-    const url=encodeURI(`${BASE}/${tafsir.id}/${surah}.json`);
-    const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+    const raw=await this.loadJson(`${encodeURIComponent(tafsir.id)}/${surah}.json`,ctx);
     if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:raw});
     return raw;
   }
@@ -139,7 +153,7 @@ export class Spa5kTafsirProvider implements TafsirProvider {
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{
     const started=performance.now();
     try{
-      const result=await this.http.getJson<unknown>(`${BASE}/editions.json`,ctx.signal);
+      const result=await this.http.getJson<unknown>(`${RAW_BASE}/editions.json`,ctx.signal);
       return {providerId:this.metadata.id,ok:true,status:result.status,latencyMs:Math.round(performance.now()-started)};
     }catch(error){
       const err=error as AppError;

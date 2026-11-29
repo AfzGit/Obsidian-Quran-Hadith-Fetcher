@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult } from 'obsidian';
+import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -280,6 +280,9 @@ export class AllInOneModal extends Modal {
   private collectionSelect!:HTMLSelectElement;
   private referenceInput!:HTMLInputElement;
   private providerReferenceToggle=false;
+  private providerReferenceSetting?:Setting;
+  private providerReferenceToggleComponent?:ToggleComponent;
+  private providerReferenceUserChanged=false;
   private errorEl!:HTMLElement;
 
   constructor(app:App,private readonly config:AllInOneOptions){
@@ -363,13 +366,31 @@ export class AllInOneModal extends Modal {
     });
     if(this.config.providerReferenceAvailable){
       this.providerReferenceToggle=this.config.providerReferenceDefault;
-      new Setting(this.hadithPane).setName('Use in-book reference').setDesc('Use the provider\'s internal Sahih Muslim numbering.').addToggle(toggle=>toggle.setValue(this.providerReferenceToggle).onChange(value=>{this.providerReferenceToggle=value;}));
+      this.providerReferenceSetting=new Setting(this.hadithPane).setName('Use in-book reference').setDesc('Use the provider\'s internal Sahih Muslim numbering.');
+      this.providerReferenceSetting.addToggle(toggle=>{
+        this.providerReferenceToggleComponent=toggle;
+        toggle.setValue(this.providerReferenceToggle).onChange(value=>{this.providerReferenceToggle=value;this.providerReferenceUserChanged=true;});
+      });
+      this.collectionSelect.onchange=()=>this.syncProviderReferenceVisibility();
+      this.syncProviderReferenceVisibility();
     }
     this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
     this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
     if(this.config.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
     if(this.config.hadithSanadAvailable) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;});
+  }
+
+  private syncProviderReferenceVisibility():void{
+    const isMuslim=this.collectionSelect?.value.toLowerCase()==='muslim';
+    this.providerReferenceSetting?.settingEl.toggleClass('qhf-hidden',!isMuslim);
+    if(!isMuslim){
+      this.providerReferenceToggle=false;
+      this.providerReferenceToggleComponent?.setValue(false);
+    } else if(!this.providerReferenceUserChanged){
+      this.providerReferenceToggle=this.config.providerReferenceDefault;
+      this.providerReferenceToggleComponent?.setValue(this.providerReferenceToggle);
+    }
   }
 
   private toggle(parent:HTMLElement,name:string,get:()=>boolean,set:(value:boolean)=>void):void{
@@ -456,7 +477,33 @@ export class ReplacementRuleModal extends Modal {
 export class PreviewModal extends Modal {
   private textarea!: HTMLTextAreaElement;
   private insertButton!: HTMLButtonElement;
-  constructor(app:App, private readonly markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly onBack?:()=>void, private readonly onPrevious?:()=>void, private readonly onNext?:()=>void){super(app);}
+  private previousButton?:HTMLButtonElement;
+  private nextButton?:HTMLButtonElement;
+  private markdown:string;
+  private onBack?:()=>void;
+  private onPrevious?:()=>void;
+  private onNext?:()=>void;
+  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void){
+    super(app);
+    this.markdown=markdown;
+    this.onBack=onBack;
+    this.onPrevious=onPrevious;
+    this.onNext=onNext;
+  }
+  setMarkdown(markdown:string):void{
+    this.markdown=markdown;
+    if(this.textarea) this.textarea.value=markdown;
+  }
+  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void}):void{
+    this.onBack=navigation.onBack;
+    this.onPrevious=navigation.onPrevious;
+    this.onNext=navigation.onNext;
+    this.syncNavigation();
+  }
+  private syncNavigation():void{
+    this.previousButton?.toggleClass('qhf-hidden',!this.onPrevious);
+    this.nextButton?.toggleClass('qhf-hidden',!this.onNext);
+  }
   override onOpen(){
     this.contentEl.empty();
     this.modalEl.addClass('qhf-preview-modal');
@@ -467,9 +514,17 @@ export class PreviewModal extends Modal {
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    if(this.onPrevious) row.createEl('button',{text:'Previous'}).onclick=()=>{this.close();this.onPrevious?.();};
+    const nav=row.createDiv({cls:'qhf-preview-nav'});
+    this.previousButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
+    setIcon(this.previousButton,'chevron-left');
+    this.previousButton.createSpan({text:'Previous'});
+    this.previousButton.onclick=()=>this.onPrevious?.();
+    this.nextButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
+    setIcon(this.nextButton,'chevron-right');
+    this.nextButton.createSpan({text:'Next'});
+    this.nextButton.onclick=()=>this.onNext?.();
+    this.syncNavigation();
     if(this.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.onBack?.();};
-    if(this.onNext) row.createEl('button',{text:'Next'}).onclick=()=>{this.close();this.onNext?.();};
     row.createEl('button',{text:'Cancel'}).onclick=()=>this.close();
     row.createEl('button',{text:'Copy'}).onclick=()=>{
       void (async()=>{

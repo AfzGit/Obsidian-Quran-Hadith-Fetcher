@@ -69,6 +69,18 @@ export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[])
     groups.set(key, list);
   }
   return [...groups.entries()]
-    .map(([id, items]) => ({ id, name: canonicalGroupName(items, id), definitions: [...items].sort((a,b)=>a.language.localeCompare(b.language)) }))
+    .map(([id, items]) => {
+      // Some providers list the same work twice in one language (for example,
+      // two Urdu Ibn Kathir editions or two Arabic As-Saadi editions). Keep one
+      // clean edition per language so the language selector never shows duplicates.
+      const byLanguage = new Map<string, TafsirDefinition>();
+      for (const item of items) {
+        const existing = byLanguage.get(item.language);
+        if (!existing || item.name.length < existing.name.length || (item.name.length === existing.name.length && item.id.length < existing.id.length)) {
+          byLanguage.set(item.language, item);
+        }
+      }
+      return { id, name: canonicalGroupName(items, id), definitions: [...byLanguage.values()].sort((a,b)=>a.language.localeCompare(b.language)) };
+    })
     .sort((a,b)=>a.name.localeCompare(b.name));
 }

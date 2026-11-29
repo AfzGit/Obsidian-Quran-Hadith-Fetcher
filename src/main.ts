@@ -16,9 +16,14 @@ import { HadithApiProvider } from './providers/hadith-api/provider';
 import { QuranApiProvider } from './providers/quran-api/provider';
 import { QuranProjectProvider } from './providers/quran-project/provider';
 import { UmmahApiQuranProvider } from './providers/ummahapi/provider';
+import { QuranpediaProvider } from './providers/quranpedia/provider';
+import { QuranEncProvider } from './providers/quranenc/provider';
 import { HadithJsonProvider } from './providers/hadith-json/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
+import { SahihAlBukhariProvider } from './providers/sahih-al-bukhari/provider';
+import { KafelaProvider } from './providers/kafela/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
+import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
@@ -107,11 +112,16 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerQuran(new QuranProjectProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerQuran(new UmmahApiQuranProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerQuran(new QuranpediaProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerHadith(new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerHadith(new SahihAlBukhariProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerHadith(new KafelaProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
+    this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registerCommands();
     this.addSettingTab(new FetcherSettingTab(this.app, this, () => this.runHealthChecks()));
   }
@@ -243,6 +253,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       else if(p.id==='quran-api'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='eng-muhammadtaqiudd';}
       else if(p.id==='quran-project'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='en';}
       else if(p.id==='ummahapi'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='sahih_international';}
+      else if(p.id==='quranpedia'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='1947';}
+      else if(p.id==='quranenc'){this.pluginSettings.quranLanguage='en';this.pluginSettings.quranTranslation='english_hilali_khan';}
       await this.saveSettings();
     },'Select Quran content provider').open();
   }
@@ -290,7 +302,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     new ChoiceModal(this.app,providers,p=>`${p.id===this.pluginSettings.hadithProvider?'🚩 ':''}${p.name} — URL: ${p.url}`,async p=>{
       this.pluginSettings.hadithProvider=p.id;
       this.pluginSettings.hadithLanguage='en';
-      this.pluginSettings.hadithTranslation=p.id==='hadith-api' ? 'eng' : 'en';
+      this.pluginSettings.hadithTranslation=p.id==='hadith-api' ? 'eng' : (p.id==='sahih-al-bukhari' ? 'ar' : 'en');
+      this.pluginSettings.hadithLanguage=p.id==='sahih-al-bukhari' ? 'ar' : 'en';
       await this.saveSettings();
     },'Select Hadith content provider').open();
   }
@@ -349,7 +362,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return Promise.resolve();
   }
 
-  private async openAllInOne(editor:Editor):Promise<void> {
+  private async openAllInOne(editor:Editor,state?:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string}):Promise<void> {
     const operation=this.operations.begin();
     const provider=this.registry.getHadith(this.pluginSettings.hadithProvider);
     let collections:CollectionDefinition[];
@@ -363,11 +376,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       hadithSanadAvailable:provider.metadata.id==='hadith-unlocked',
       providerReferenceAvailable:provider.metadata.id==='hadith-json' || provider.metadata.id==='hadith-api',
       providerReferenceDefault:provider.metadata.id==='hadith-json',
-      initialTab:this.pluginSettings.lastAllInOneTab,
-      initialSurah:this.pluginSettings.lastAllInOneSurah,
-      initialAyah:this.pluginSettings.lastAllInOneAyah,
-      initialBook:this.pluginSettings.lastAllInOneBook,
-      initialReference:this.pluginSettings.lastAllInOneReference,
+      initialTab:state?.tab ?? this.pluginSettings.lastAllInOneTab,
+      initialSurah:state?.surah ?? this.pluginSettings.lastAllInOneSurah,
+      initialAyah:state?.ayah ?? this.pluginSettings.lastAllInOneAyah,
+      initialBook:state?.book ?? this.pluginSettings.lastAllInOneBook,
+      initialReference:state?.reference ?? this.pluginSettings.lastAllInOneReference,
       onSaveState:async state=>{
         this.pluginSettings.lastAllInOneTab=state.tab;
         this.pluginSettings.lastAllInOneSurah=state.surah;
@@ -380,13 +393,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const error=validateQuranReference(reference,this.pluginSettings.quranFetchLimit);
         if(error){new Notice(`ERROR: ${error}`);return;}
         await this.saveLastOptions('quran',options);
-        await this.fetchAndInsertQuran(editor,reference,operation.id,operation.signal,options);
+        const ayah=reference.startAyah===reference.endAyah?String(reference.startAyah):`${reference.startAyah}-${reference.endAyah}`;
+        await this.fetchAndInsertQuran(editor,reference,operation.id,operation.signal,options,undefined,()=>{void this.openAllInOne(editor,{tab:'quran',surah:reference.surah,ayah,book:this.pluginSettings.lastAllInOneBook,reference:this.pluginSettings.lastAllInOneReference});});
       },
       onFetchHadith:async(collection,references,options,useProviderReference)=>{
         const error=references.map(reference=>validateHadithReference(reference,collections)).find((value): value is string => value !== null);
         if(error){new Notice(`ERROR: ${error}`);return;}
         await this.saveLastOptions('hadith',options);
-        await this.fetchAndInsertHadith(editor,references,operation.id,operation.signal,options,collections);
+        const referenceValue=references.map(reference=>reference.endHadithNumber!==undefined&&reference.endHadithNumber!==reference.hadithNumber?`${reference.hadithNumber}-${reference.endHadithNumber}`:String(reference.hadithNumber)).join(',');
+        await this.fetchAndInsertHadith(editor,references,operation.id,operation.signal,options,collections,undefined,()=>{void this.openAllInOne(editor,{tab:'hadith',surah:this.pluginSettings.lastAllInOneSurah,ayah:this.pluginSettings.lastAllInOneAyah,book:collection.id,reference:referenceValue});});
       },
       onCancel:()=>this.operations.cancel(),
     }).open();
@@ -456,6 +471,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     id:number,
     signal:AbortSignal,
     opts:OutputOptions = this.pluginSettings.lastQuranOptions,
+    preview?:PreviewModal,
+    back?:()=>void,
   ) {
     try {
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
@@ -487,6 +504,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && item.language.toLowerCase()===this.pluginSettings.tafsirLanguage.toLowerCase())
           ?? tafsirs.find(item=>item.id===this.pluginSettings.tafsirId)
           ?? tafsirs.find(item=>item.groupId===this.pluginSettings.tafsirId)
+          ?? tafsirs.find(item=>item.id==='en-tafisr-ibn-kathir')
           ?? tafsirs.find(item=>item.language.toLowerCase()==='en')
           ?? tafsirs[0];
         if(!chosen) throw new AppError('No Tafsir is configured for this provider.','validation');
@@ -498,14 +516,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, translation.id);
       transformed.source.providerId = provider.metadata.id;
       const markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
-      new PreviewModal(
+      const modal=preview ?? new PreviewModal(
         this.app,
         markdown,
         edited => { if (this.operations.isCurrent(id)) editor.replaceRange(edited, editor.getCursor()); },
-        () => { if (this.operations.isCurrent(id)) void this.chooseQuranOptions(editor,ref,id,signal,opts); },
-        () => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,-1),id,signal,opts); },
-        () => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,1),id,signal,opts); },
-      ).open();
+      );
+      modal.setMarkdown(markdown);
+      modal.setNavigation({
+        onBack:back ?? (() => { if (this.operations.isCurrent(id)) void this.chooseQuranOptions(editor,ref,id,signal,opts); }),
+        onPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,-1),id,signal,opts,modal,back); },
+        onNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,1),id,signal,opts,modal,back); },
+      });
+      if(!preview) modal.open();
     } catch (error) {
       if (!this.operations.isCurrent(id)) return;
       new Notice(errorToNotice(error));
@@ -624,7 +646,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     ).open();
   }
 
-  private async fetchAndInsertHadith(editor:Editor, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[]) {
+  private async fetchAndInsertHadith(editor:Editor, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewModal, back?:()=>void) {
     try {
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       const translations = await provider.listTranslations({signal});
@@ -651,14 +673,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const markdown=transformed.length===1
         ? formatHadith(transformed[0]!, {...this.pluginSettings.formatting,showLink:opts.link}, opts)
         : formatHadithRange(transformed, {...this.pluginSettings.formatting,showLink:opts.link}, opts);
-      new PreviewModal(
+      const modal=preview ?? new PreviewModal(
         this.app,
         markdown,
         edited => { if (this.operations.isCurrent(id)) editor.replaceRange(edited, editor.getCursor()); },
-        () => { if (this.operations.isCurrent(id)) void this.chooseHadithOptions(editor,refs,id,signal,collections,opts); },
-        () => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,-1),id,signal,opts,collections); },
-        () => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,1),id,signal,opts,collections); },
-      ).open();
+      );
+      modal.setMarkdown(markdown);
+      modal.setNavigation({
+        onBack:back ?? (() => { if (this.operations.isCurrent(id)) void this.chooseHadithOptions(editor,refs,id,signal,collections,opts); }),
+        onPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,-1),id,signal,opts,collections,modal,back); },
+        onNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,1),id,signal,opts,collections,modal,back); },
+      });
+      if(!preview) modal.open();
     } catch (error) {
       if (!this.operations.isCurrent(id)) return;
       new Notice(errorToNotice(error));
