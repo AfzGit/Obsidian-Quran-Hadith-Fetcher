@@ -24,6 +24,7 @@ import { SahihAlBukhariProvider } from './providers/sahih-al-bukhari/provider';
 import { KafelaProvider } from './providers/kafela/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
+import { QuranpediaTafsirProvider } from './providers/tafsir-quranpedia/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
@@ -122,6 +123,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new KafelaProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerTafsir(new QuranpediaTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registerCommands();
     this.addSettingTab(new FetcherSettingTab(this.app, this, () => this.runHealthChecks()));
   }
