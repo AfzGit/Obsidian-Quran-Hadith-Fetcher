@@ -32,13 +32,13 @@ export interface Settings {
 export const DEFAULT_QURAN_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:false, link:true,
   quranRangeMode:'line-by-line', quranFootnotes:false,
-  hadithSeparateIsnad:true,
+  hadithSeparateIsnad:true, hadithMarkSanad:false,
 };
 
 export const DEFAULT_HADITH_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:true, link:true,
   quranRangeMode:'line-by-line', quranFootnotes:false,
-  hadithSeparateIsnad:true,
+  hadithSeparateIsnad:true, hadithMarkSanad:false,
 };
 
 function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): ReplacementRule[] {
@@ -88,6 +88,7 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
       : source.quranMergeAyahs === true ? 'merged' : defaults.quranRangeMode,
     quranFootnotes:source.quranFootnotes === true,
     hadithSeparateIsnad:source.hadithSeparateIsnad !== false,
+    hadithMarkSanad:source.hadithMarkSanad === true,
   };
 }
 

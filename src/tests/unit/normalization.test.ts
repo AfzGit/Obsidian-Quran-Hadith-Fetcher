@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeBlessing, normalizeArabicBlessing, normalizeStandaloneRa, applyEnglishReplacements, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, convertToRomanEnglish, modifyCodeSyntax, DEFAULT_REPLACEMENT_RULES } from '../../core/normalization';
+import { normalizeBlessing, normalizeArabicBlessing, normalizeStandaloneRa, applyEnglishReplacements, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, convertToRomanEnglish, modifyCodeSyntax, parseCustomReplacementRulesJson, serializeCustomReplacementRules, DEFAULT_REPLACEMENT_RULES } from '../../core/normalization';
+
+const ALL_RULES=DEFAULT_REPLACEMENT_RULES.map(rule=>({...rule,enabled:true}));
 
 
 test('English blessing variants normalize to ﷺ',()=>{
@@ -69,13 +71,13 @@ test('blessing normalization preserves existing ﷺ and converts new English ble
 
 test('unrelated text remains unchanged',()=>{const s='This is sawmill, SAWs are not the same as a blessing.';assert.equal(normalizeBlessing(s),s);});
 test('Arabic is not altered by English replacements',()=>{const arabic='قُلْ هُوَ ٱللَّهُ أَحَدٌ';assert.equal(applyEnglishReplacements(arabic,DEFAULT_REPLACEMENT_RULES),arabic);});
-test('English replacements are deterministic',()=>{assert.equal(applyEnglishReplacements('Lord said Verse 1',DEFAULT_REPLACEMENT_RULES),'Rabb said Ayah 1');
-  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',DEFAULT_REPLACEMENT_RULES),'Ayah and Ayah and Ayah and Ayah and Ayah');});
+test('English replacements are deterministic',()=>{assert.equal(applyEnglishReplacements('Lord said Verse 1',ALL_RULES),'Rabb said Ayah 1');
+  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',ALL_RULES),'Ayah and Ayah and Ayah and Ayah and Ayah');});
 
 
-test('common Arabic transliteration symbols convert by default',()=>{
+test('common Arabic transliteration symbols convert when enabled',()=>{
   assert.equal(
-  applyEnglishReplacements("qur'an Qur'an `Ayesha Qur'anism Ayeshatic",DEFAULT_REPLACEMENT_RULES),
+  applyEnglishReplacements("qur'an Qur'an `Ayesha Qur'anism Ayeshatic",ALL_RULES),
   "Quran Quran Ayesha Qur'anism Ayeshatic"
 );
 });
@@ -187,8 +189,33 @@ test('new Allah blessing variants normalize correctly',()=>{
   assert.equal(normalizeBlessing('Muhammad, may Allah bless him and grant him peace, and Muhammad (may Allah bless him and grant him peace)'), 'Muhammad ﷺ and Muhammad (ﷺ)');
 });
 
-test('default text conversions normalize Verse, Verses, Ayat and Ayât to Ayah',()=>{
-  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',DEFAULT_REPLACEMENT_RULES),'Ayah Ayah Ayah Ayah');
+test('default text conversions normalize Verse and Verses to Ayah',()=>{
+  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',DEFAULT_REPLACEMENT_RULES),'Ayah Ayah Ayat Ayât');
+  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',ALL_RULES),'Ayah Ayah Ayah Ayah');
+});
+
+test('default conversions keep only the requested rules enabled',()=>{
+  assert.deepEqual(
+    DEFAULT_REPLACEMENT_RULES.filter(rule=>rule.enabled).map(rule=>rule.id),
+    ['lord-to-rabb','verse-to-ayat','verses-to-ayat','apostle-to-messenger','apostles-to-messengers','b-to-ibn'],
+  );
+  assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='ayat-to-ayah')?.enabled,false);
+  assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='quran-apostrophe')?.enabled,false);
+  assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='ayesha-backtick')?.enabled,false);
+});
+
+test('b. converts to Ibn as a whole word',()=>{
+  assert.equal(applyEnglishReplacements('Muhammad b. Ismail and ʿAbd b. ʿUmar',DEFAULT_REPLACEMENT_RULES),'Muhammad Ibn Ismail and ʿAbd Ibn ʿUmar');
+  assert.equal(applyEnglishReplacements('b. and B.',DEFAULT_REPLACEMENT_RULES),'Ibn and Ibn');
+});
+
+test('custom conversions export and import through JSON',()=>{
+  const custom=[{id:'custom-ubaid',language:'en' as const,title:'Ubaid',description:'Name',from:"'Ubaid",to:'Obaid',enabled:false,caseSensitive:false}];
+  const json=serializeCustomReplacementRules(custom);
+  const parsed=parseCustomReplacementRulesJson(json);
+  assert.deepEqual(parsed,custom);
+  assert.deepEqual(parseCustomReplacementRulesJson(JSON.stringify(custom)),custom);
+  assert.throws(()=>parseCustomReplacementRulesJson('{'),/not valid JSON/u);
 });
 
 

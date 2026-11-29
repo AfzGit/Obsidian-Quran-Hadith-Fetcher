@@ -98,6 +98,14 @@ test('Hadith isnad can be separated independently for Arabic and English',()=>{
   assert.match(combined,/AR ISNAD AR MATN\n>\n> EN ISNAD EN MATN/);
 });
 
+test('Hadith Sanad marking labels separated and combined chains',()=>{
+  const r:HadithResult={kind:'hadith',reference:{kind:'hadith',collectionId:'bukhari',hadithNumber:200},collectionName:'Sahih Al-Bukhari',arabicIsnad:'AR ISNAD',arabic:'AR MATN',englishIsnad:'EN ISNAD',english:'EN MATN',grades:[],source:{providerId:'hadith-unlocked',providerName:'Hadith Unlocked',sourceUrl:'https://example/bukhari:200',retrievedAt:'now'}};
+  const marked=formatHadith(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,hadithSeparateIsnad:true,hadithMarkSanad:true});
+  assert.match(marked,/Sanad: AR ISNAD\n> AR MATN\n>\n> Sanad: EN ISNAD\n> EN MATN/);
+  const combined=formatHadith(r,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,hadithSeparateIsnad:false,hadithMarkSanad:true});
+  assert.match(combined,/Sanad: EN ISNAD EN MATN/);
+});
+
 test('Hadith formatting includes English isnad and English grading label',()=>{
   const r:HadithResult={kind:'hadith',reference:{kind:'hadith',collectionId:'tirmidhi',hadithNumber:123},collectionName:"Jami' at-Tirmidhi",englishIsnad:'Narrated Aishah',english:'Sometimes the Prophet would perform Ghusl.',grades:[{id:'g',text:'Weak',author:'ʿAli Zaʾī'}],source:{providerId:'hadith-unlocked',providerName:'Hadith Unlocked',sourceUrl:'https://hadithunlocked.com/tirmidhi:123',retrievedAt:'now'}};
   const out=formatHadith(r,DEFAULT_FORMATTING,{arabic:false,english:true,grading:true});

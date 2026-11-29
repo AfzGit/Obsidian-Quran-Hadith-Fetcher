@@ -367,16 +367,46 @@ test('Hadith JSON resolves a bare Sahih Muslim reference through the canonical c
     getText:async()=>({status:200,text:'',headers:{}}),
     getJson:async<T>(url:string)=>{
       assert.match(url,/eng-muslim\.min\.json$/u);
-      return {status:200,json:{hadiths:[{arabicnumber:'203',reference:{hadith:406}}]},headers:{}} as {status:number;json:T;headers:Record<string,string>};
+      return {status:200,json:{hadiths:[{arabicnumber:'203',reference:{book:1,hadith:2}}]},headers:{}} as {status:number;json:T;headers:Record<string,string>};
     },
   };
   const offline=new FakeOfflineStore(new Map([
-    ['hadith-json:muslim:book',[{id:203,idInBook:406,arabic:'CORRECT ARABIC',english:{narrator:'',text:'CORRECT ENGLISH'}}]],
+    ['hadith-json:muslim:book',[
+      {id:9001,idInBook:203,chapterId:1,arabic:'WRONG ARABIC',english:{narrator:'',text:'WRONG ENGLISH'}},
+      {id:203,idInBook:406,chapterId:1,arabic:'CORRECT ARABIC',english:{narrator:'',text:'CORRECT ENGLISH'}},
+    ]],
   ]));
   const provider=new HadithJsonProvider(http,()=>false,offline);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:203},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
   assert.equal(result.arabic,'CORRECT ARABIC');
   assert.equal(result.english,'CORRECT ENGLISH');
+});
+
+test('Hadith JSON canonical crosswalk fixes Bukhari 3098 and Muslim 2858 chapter offsets',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      if(url.endsWith('/eng-bukhari.min.json')) return {status:200,json:{hadiths:[{arabicnumber:3098,reference:{book:57,hadith:2}}]},headers:{}} as {status:number;json:T;headers:Record<string,string>};
+      if(url.endsWith('/eng-muslim.min.json')) return {status:200,json:{hadiths:[{arabicnumber:'2858',reference:{book:53,hadith:2}}]},headers:{}} as {status:number;json:T;headers:Record<string,string>};
+      throw new Error(`unexpected URL: ${url}`);
+    },
+  };
+  const offline=new FakeOfflineStore(new Map([
+    ['hadith-json:bukhari:book',[
+      {id:1,idInBook:1,chapterId:57,arabic:'WRONG BUKHARI',english:{text:'WRONG BUKHARI'}},
+      {id:2,idInBook:3098,chapterId:57,arabic:'CORRECT BUKHARI',english:{text:'CORRECT BUKHARI'}},
+    ]],
+    ['hadith-json:muslim:book',[
+      {id:3,idInBook:1,chapterId:53,arabic:'WRONG MUSLIM CHAPTER',english:{text:'WRONG MUSLIM CHAPTER'}},
+      {id:4,idInBook:7018,chapterId:53,arabic:'CORRECT MUSLIM',english:{text:'CORRECT MUSLIM'}},
+      {id:5,idInBook:2858,chapterId:15,arabic:'WRONG MUSLIM',english:{text:'WRONG MUSLIM'}},
+    ]],
+  ]));
+  const provider=new HadithJsonProvider(http,()=>false,offline);
+  const bukhari=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:3098},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
+  const muslim=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:2858},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
+  assert.equal(bukhari.arabic,'CORRECT BUKHARI');
+  assert.equal(muslim.arabic,'CORRECT MUSLIM');
 });
 
 test('Hadith JSON exposes all 17 books from the pinned v1.2.0 dataset',async()=>{
@@ -466,7 +496,8 @@ test('Hadith JSON range fetch reuses one downloaded book',async()=>{
   const provider=new HadithJsonProvider(http,()=>true);
   const results=await provider.fetchHadithRange({kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:3},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
   assert.deepEqual(results.map(r=>r.english),['EN1','EN2','EN3']);
-  assert.equal(calls,1);
+  // One book download plus one canonical crosswalk download for the whole range.
+  assert.equal(calls,2);
 });
 
 class FakePersistentJsonStore implements PersistentJsonStore {
@@ -492,7 +523,9 @@ test('Hadith JSON persistent book cache survives provider recreation',async()=>{
   const second=new HadithJsonProvider(http,()=>true,undefined,persistent);
   const result=await second.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
   assert.equal(result.english,'EN');
-  assert.equal(calls,1);
+  // The book survives in the persistent cache, while each provider instance
+  // still loads the canonical crosswalk once.
+  assert.equal(calls,3);
 });
 
 test('Hadith JSON offline data wins over a persistent online book cache',async()=>{
@@ -507,7 +540,8 @@ test('Hadith JSON offline data wins over a persistent online book cache',async()
   const provider=new HadithJsonProvider(http,()=>true,offline,persistent);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
   assert.equal(result.arabic,'OFFLINE');
-  assert.equal(calls,0);
+  // The installed book wins; only the optional canonical crosswalk uses network.
+  assert.equal(calls,1);
 });
 
 test('Al Quran Cloud uses targeted ayah requests for short ranges',async()=>{

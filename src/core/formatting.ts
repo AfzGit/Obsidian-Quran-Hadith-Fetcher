@@ -223,29 +223,30 @@ export function formatQuran(result: QuranResult, cfg: FormattingConfig, options:
   return `${cfg.entirePrefix}${prefixCallout(cfg)}${link}${lines.length ? `\n${lines.join('\n')}\n` : '\n'}${cfg.entireSuffix}`.trimEnd();
 }
 
-export function formatHadith(result: HadithResult, cfg: FormattingConfig, options: FormatOptions & { hadithSeparateIsnad?: boolean }): string {
+export function formatHadith(result: HadithResult, cfg: FormattingConfig, options: FormatOptions & { hadithSeparateIsnad?: boolean; hadithMarkSanad?: boolean }): string {
   const collectionName = decodeHtmlEntities(result.collectionName);
   const link = cfg.showLink ? `[${collectionName} ${result.reference.hadithNumber}](${result.source.sourceUrl})` : `${collectionName} ${result.reference.hadithNumber}`;
   const lines: string[] = [];
   const linePrefix = contentLinePrefix(cfg);
   const separator = separatorLine(cfg);
   const separateIsnad = options.hadithSeparateIsnad !== false;
+  const markSanad = (text:string) => options.hadithMarkSanad === true ? `Sanad: ${text}` : text;
   const arabicText = result.arabic ?? '(Arabic: Not found)';
   const englishText = result.english ?? '(English: Not found)';
   const pushWrapped = (text:string) => lines.push(wrapLine(text, linePrefix, cfg.lineSuffix));
 
   if (options.arabic) {
     if (separateIsnad) {
-      if (result.arabicIsnad) pushWrapped(result.arabicIsnad);
+      if (result.arabicIsnad) pushWrapped(markSanad(result.arabicIsnad));
       pushWrapped(arabicText);
-    } else pushWrapped(result.arabicIsnad ? `${result.arabicIsnad} ${arabicText}` : arabicText);
+    } else pushWrapped(result.arabicIsnad ? `${markSanad(result.arabicIsnad)} ${arabicText}` : arabicText);
   }
   if (options.english) {
     if (options.arabic) lines.push(separator);
     if (separateIsnad) {
-      if (result.englishIsnad) pushWrapped(result.englishIsnad);
+      if (result.englishIsnad) pushWrapped(markSanad(result.englishIsnad));
       pushWrapped(englishText);
-    } else pushWrapped(result.englishIsnad ? `${result.englishIsnad} ${englishText}` : englishText);
+    } else pushWrapped(result.englishIsnad ? `${markSanad(result.englishIsnad)} ${englishText}` : englishText);
   }
   if (options.grading) {
     if (lines.length) lines.push(separator);
@@ -265,6 +266,6 @@ export function formatHadith(result: HadithResult, cfg: FormattingConfig, option
  * formatter must treat the supplied array as already ordered by hadith number.
  * Keeping ordering out of this layer avoids silently changing provider semantics.
  */
-export function formatHadithRange(results: readonly HadithResult[], cfg: FormattingConfig, options: FormatOptions & { hadithSeparateIsnad?: boolean }): string {
+export function formatHadithRange(results: readonly HadithResult[], cfg: FormattingConfig, options: FormatOptions & { hadithSeparateIsnad?: boolean; hadithMarkSanad?: boolean }): string {
   return results.map(result => formatHadith(result, cfg, options)).join('\n\n');
 }

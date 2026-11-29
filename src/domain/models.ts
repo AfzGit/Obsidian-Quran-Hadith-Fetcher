@@ -104,6 +104,7 @@ export interface OutputOptions {
   quranRangeMode: QuranRangeMode;
   quranFootnotes: boolean;
   hadithSeparateIsnad: boolean;
+  hadithMarkSanad: boolean;
 }
 
 export interface TranslationDefinition {

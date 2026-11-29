@@ -435,9 +435,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     }
     new CollectionModal(this.app, collections, collection => {
       const isMuslim = collection.id.toLowerCase() === 'muslim';
+      const isHadithJson = provider.metadata.id === 'hadith-json';
       const supportsProviderReferences=isMuslim && ['hadith-api','hadith-json'].includes(provider.metadata.id);
-      const warning=provider.metadata.id==='hadith-json' && collection.id.toLowerCase()==='ibnmajah'
-        ? 'Hadith JSON has corrupted Ibn Majah numbering. Use hadith-api or Hadith Unlocked for Ibn Majah references.'
+      const warning=isHadithJson
+        ? collection.id.toLowerCase()==='ibnmajah'
+          ? 'HadithJSON collection is incomplete, and its Ibn Majah numbering is corrupted. Use hadith-api or Hadith Unlocked for reliable references.'
+          : 'HadithJSON collection is incomplete. Some Hadith may be missing or use incorrect numbering; use hadith-api or Hadith Unlocked for reliable references.'
         : undefined;
       const placeholder = isMuslim ? 'e.g. 202, 204a or 202-205,204' : 'e.g. 1, 5, 10-15';
       new InputModal(this.app, `${collection.name} — Hadith`, placeholder, '', async (value,useProviderReference) => {
@@ -450,7 +453,14 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           const refs=parseHadithReferences(`${collection.id}:${normalized}`)?.map(ref=>useProviderReference ? {...ref,referenceSystem:'provider' as const} : ref);
           if(!refs) return 'Enter numbers, ranges, or comma-separated references (e.g. 1-5,10).';
           return refs.map(ref=>validateHadithReference(ref,collections)).find((value): value is string => value !== null) ?? null;
-        }, 'text','text',{allowProviderReference:supportsProviderReferences,warning}).open();
+        }, 'text','text',{
+          allowProviderReference:supportsProviderReferences,
+          providerReferenceDefault:provider.metadata.id==='hadith-json',
+          providerReferenceDescription:provider.metadata.id==='hadith-json'
+            ? 'Use HadithJSON\'s internal Sahih Muslim numbering. Canonical Sahih Muslim numbering is not properly supported by HadithJSON.'
+            : undefined,
+          warning,
+        }).open();
     }, offlineCollectionIds).open();
   }
 
@@ -488,6 +498,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         // Keep that fallback user-controlled even for providers without grade metadata.
         grading:provider.capabilities.grading || refs.some(ref=>['bukhari','muslim'].includes(ref.collectionId.toLowerCase())),
         isnad:provider.metadata.id === 'hadith-unlocked' || provider.metadata.id === 'hadith-api',
+        sanad:provider.metadata.id === 'hadith-unlocked',
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
       },
       async options => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections); },

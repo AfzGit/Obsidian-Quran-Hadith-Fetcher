@@ -8,7 +8,10 @@ import { setPersistentCacheBestEffort, type PersistentJsonStore } from '../../co
 
 const BASE='https://raw.githubusercontent.com/AhmedBaset/hadith-json/v1.2.0';
 const DATASET_VERSION='v1.2.0';
-const HADITH_API_MUSLIM_EDITION='https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-muslim.min.json';
+const HADITH_API_CANONICAL_EDITIONS:Readonly<Record<string,string>>={
+  bukhari:'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-bukhari.min.json',
+  muslim:'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-muslim.min.json',
+};
 const TRANSLATION:TranslationDefinition={id:'en',language:'en',name:'English',providerId:'hadith-json'};
 const COLLECTIONS:readonly CollectionDefinition[]=[
   {id:'bukhari',name:'Sahih Al-Bukhari',providerId:'hadith-json',author:'Imam Muhammad Ibn Ismail Al-Bukhari'},
@@ -46,19 +49,30 @@ function cleanText(value:string):string{
   });
 }
 function asText(value:unknown):string|undefined{if(typeof value!=='string')return undefined;const cleaned=cleanText(value);return cleaned||undefined;}
+/** Normalize Sunnah canonical numbers (including 204a/204.01 forms) for crosswalks. */
+function normalizeCanonicalReference(value:unknown):string|undefined{
+  if(typeof value!=='string'&&typeof value!=='number')return undefined;
+  const text=String(value).trim().toLowerCase();
+  if(!text)return undefined;
+  const match=/^(\d+)(?:\.(\d+))?$/u.exec(text);
+  if(!match)return /^\d+[a-z]$/u.test(text)?text:undefined;
+  const suffix=match[2]?String.fromCharCode(96+Number(match[2])):'';
+  if(suffix&&(suffix<'a'||suffix>'z'))return undefined;
+  return `${match[1]}${suffix}`;
+}
 function pickBookData(raw:unknown):unknown[]{if(Array.isArray(raw))return raw;const r=asRecord(raw);if(!r)return [];for(const key of ['data','hadiths','items'])if(Array.isArray(r[key]))return r[key] as unknown[];return [];}
 // This provider deliberately caches the complete downloaded book. The source format
 // is book-oriented, so caching only one extracted Hadith would force an expensive
 // whole-book download again for the next number. Book caching also naturally makes
 // range extraction local once the initial book download succeeds.
 export class HadithJsonProvider implements HadithProvider{
-  readonly metadata:ProviderMetadata={id:'hadith-json',name:'Hadith JSON',kind:'hadith',baseUrl:BASE,projectUrl:'https://github.com/AhmedBaset/hadith-json'};
+  readonly metadata:ProviderMetadata={id:'hadith-json',name:'HadithJSON (not recommended)',kind:'hadith',baseUrl:BASE,projectUrl:'https://github.com/AhmedBaset/hadith-json'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
   private readonly bookMemoryCache=new Map<string,unknown>();
   private readonly bookIndexCache=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   private readonly maxMemoryBooks=3;
   private readonly bookLoads=new Map<string,Promise<unknown>>();
-  private muslimCanonicalIndex:Promise<Map<string,number>>|null=null;
+  private readonly canonicalIndexes=new Map<string,Promise<Map<string,string>>>();
   constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore){}
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{return COLLECTIONS.map(x=>normalizeHadithCollectionMetadata(x));}
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
@@ -68,7 +82,7 @@ export class HadithJsonProvider implements HadithProvider{
     const collection=this.getCollection(reference.collectionId);
     this.validateTranslation(translation);
     const data=await this.loadBook(collection.id,ctx);
-    const providerNumber=await this.resolveMuslimReference(reference,data,ctx);
+    const providerNumber=await this.resolveProviderReference(reference,data,ctx);
     return this.parseFromBook(reference,collection,translation,data,providerNumber);
   }
   async fetchHadithRange(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult[]>{
@@ -77,7 +91,7 @@ export class HadithJsonProvider implements HadithProvider{
     const end=reference.endHadithNumber??reference.hadithNumber;
     if(end===reference.hadithNumber){
       const data=await this.loadBook(collection.id,ctx);
-      const providerNumber=await this.resolveMuslimReference(reference,data,ctx);
+      const providerNumber=await this.resolveProviderReference(reference,data,ctx);
       return [this.parseFromBook(reference,collection,translation,data,providerNumber)];
     }
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number')throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
@@ -86,7 +100,7 @@ export class HadithJsonProvider implements HadithProvider{
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){
       const item={kind:'hadith',collectionId:collection.id,hadithNumber:number} as HadithReference;
-      const providerNumber=await this.resolveMuslimReference(item,data,ctx);
+      const providerNumber=await this.resolveProviderReference(item,data,ctx);
       results.push(this.parseFromBook(item,collection,translation,data,providerNumber));
     }
     return results;
@@ -124,6 +138,7 @@ export class HadithJsonProvider implements HadithProvider{
     }
     const index=new Map<string,unknown>();
     const items=pickBookData(data);
+    const chapterOrdinals=new Map<string,number>();
     items.forEach((value,position)=>{
       // The one-based array position remains the stable fallback for numeric
       // references. When the source record exposes an explicit Hadith identifier,
@@ -131,6 +146,15 @@ export class HadithJsonProvider implements HadithProvider{
       const positionKey=String(position+1);
       if(!index.has(positionKey)) index.set(positionKey,value);
       const record=asRecord(value);
+      if(typeof record?.chapterId==='string'||typeof record?.chapterId==='number'){
+        const chapterKey=String(record.chapterId);
+        const ordinal=(chapterOrdinals.get(chapterKey)??0)+1;
+        chapterOrdinals.set(chapterKey,ordinal);
+        // Canonical crosswalks resolve to a chapter/position pair rather than the
+        // dataset's continuous idInBook sequence. Both providers number chapters
+        // the same way, but Hadith JSON's idInBook is offset by omitted narrations.
+        index.set(`chapter:${chapterKey}:${ordinal}`,value);
+      }
       for(const candidate of [record?.idInBook,record?.hadithnumber,record?.hadithNumber,record?.num,record?.ref]){
         if(typeof candidate!=='string'&&typeof candidate!=='number') continue;
         const raw=String(candidate).trim();
@@ -149,34 +173,51 @@ export class HadithJsonProvider implements HadithProvider{
     return index;
   }
 
-  private async resolveMuslimReference(reference:HadithReference,data:unknown,ctx:FetchContext):Promise<HadithReference['hadithNumber']>{
-    // Hadith JSON's Muslim IDs are its in-book sequence, not the canonical
-    // sunnah.com-style number. This is true for bare references (203) too.
-    if(reference.collectionId!=='muslim' || reference.referenceSystem==='provider') return reference.hadithNumber;
-    if(!this.muslimCanonicalIndex) this.muslimCanonicalIndex=this.loadMuslimCanonicalIndex(ctx);
-    const canonical=String(reference.hadithNumber).toLowerCase();
-    const providerId=(await this.muslimCanonicalIndex).get(canonical);
-    if(providerId===undefined) throw new AppError(`Canonical Sahih Muslim reference ${reference.hadithNumber} was not found.`,'parse');
-    if(!this.indexBook('muslim',data).has(String(providerId))) throw new AppError(`Hadith JSON has no verified crosswalk for Sahih Muslim ${reference.hadithNumber}.`,'parse');
-    return providerId;
+  private async resolveProviderReference(reference:HadithReference,data:unknown,ctx:FetchContext):Promise<HadithReference['hadithNumber']>{
+    // Explicit in-book references always use Hadith JSON's own numbering. Bare
+    // references are canonical sunnah.com numbers, which do not match Hadith JSON's
+    // continuous idInBook sequence for Bukhari or Muslim.
+    if(reference.referenceSystem==='provider') return reference.hadithNumber;
+    if(!HADITH_API_CANONICAL_EDITIONS[reference.collectionId]) return reference.hadithNumber;
+    const canonical=normalizeCanonicalReference(reference.hadithNumber);
+    if(!canonical) return reference.hadithNumber;
+    // Crosswalks are an optional correction layer. Offline users may not be able
+    // to download the metadata edition, in which case the direct number remains
+    // the only available fallback.
+    const crosswalk=await this.getCanonicalIndex(reference.collectionId,ctx).catch(()=>null);
+    if(!crosswalk||!crosswalk.size) return reference.hadithNumber;
+    const providerKey=crosswalk.get(canonical);
+    if(providerKey&&this.indexBook(reference.collectionId,data).has(providerKey)) return providerKey;
+    return reference.hadithNumber;
   }
 
-  private async loadMuslimCanonicalIndex(ctx:FetchContext):Promise<Map<string,number>>{
-    const raw=(await this.http.getJson<unknown>(HADITH_API_MUSLIM_EDITION,ctx.signal)).json;
+  private getCanonicalIndex(collectionId:string,ctx:FetchContext):Promise<Map<string,string>>{
+    let index=this.canonicalIndexes.get(collectionId);
+    if(!index){
+      index=this.loadCanonicalIndex(collectionId,ctx);
+      this.canonicalIndexes.set(collectionId,index);
+      void index.catch(()=>{ if(this.canonicalIndexes.get(collectionId)===index) this.canonicalIndexes.delete(collectionId); });
+    }
+    return index;
+  }
+
+  private async loadCanonicalIndex(collectionId:string,ctx:FetchContext):Promise<Map<string,string>>{
+    const url=HADITH_API_CANONICAL_EDITIONS[collectionId];
+    if(!url) return new Map();
+    const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
     const hadiths=raw&&typeof raw==='object'&&Array.isArray((raw as {hadiths?:unknown[]}).hadiths) ? (raw as {hadiths:unknown[]}).hadiths : [];
-    const index=new Map<string,number>();
+    const index=new Map<string,string>();
     for(const value of hadiths){
       if(!value||typeof value!=='object')continue;
-      const item=value as {arabicnumber?:unknown;reference?:{hadith?:unknown}};
-      if(typeof item.reference?.hadith!=='number'||typeof item.arabicnumber!=='string')continue;
-      const match=/^(\d+)(?:\.(\d+))?$/u.exec(item.arabicnumber.trim());
-      if(!match)continue;
-      const suffix=match[2]?String.fromCharCode(96+Number(match[2])):'';
-      if(suffix&&(suffix<'a'||suffix>'z'))continue;
-      // Fawaz's `reference.hadith` is the Sunnah/Hadith-JSON in-book ID.
-      // Its top-level `hadithnumber` is a different sequence and must not be
-      // used with Hadith JSON (204a is 407, whereas its Fawaz ID is 501).
-      index.set(`${match[1]}${suffix}`,item.reference.hadith);
+      const item=value as {arabicnumber?:unknown;reference?:{book?:unknown;hadith?:unknown}};
+      const canonical=normalizeCanonicalReference(item.arabicnumber);
+      const book=Number(item.reference?.book);
+      const hadith=Number(item.reference?.hadith);
+      if(!canonical||!Number.isInteger(book)||!Number.isInteger(hadith))continue;
+      // Fawaz's book/hadith pair is the stable crosswalk. Hadith JSON uses the
+      // same chapter identifiers, so a chapter/position key avoids relying on
+      // its offset idInBook sequence.
+      if(!index.has(canonical)) index.set(canonical,`chapter:${book}:${hadith}`);
     }
     return index;
   }

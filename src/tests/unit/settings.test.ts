@@ -50,6 +50,7 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],false);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
+  assert.equal(DEFAULT_SETTINGS.lastHadithOptions.hadithMarkSanad,false);
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberOpen,'⟪');
   assert.equal(DEFAULT_SETTINGS.formatting.ayahNumberClose,'⟫');
   assert.equal(DEFAULT_SETTINGS.formatting.arabicAyahNumbers,true);
@@ -63,6 +64,13 @@ test('defaults are stable',()=>{
 test('migration preserves the Mushaf-like merged Quran range mode',()=>{
   const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:'merged-mushaf'}});
   assert.equal(migrated.lastQuranOptions.quranRangeMode,'merged-mushaf');
+});
+
+test('migration validates the Sanad marking option',()=>{
+  const migrated=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:true}});
+  assert.equal(migrated.lastHadithOptions.hadithMarkSanad,true);
+  const invalid=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:'yes' as unknown as boolean}});
+  assert.equal(invalid.lastHadithOptions.hadithMarkSanad,false);
 });
 
 test('migration keeps legacy output preferences in separate last-used options',()=>{
@@ -97,7 +105,7 @@ test('language codes use proper display names',()=>{
 
 test('default replacement rules include all requested text conversions',()=>{
   const ids=DEFAULT_SETTINGS.replacementRules.map(r=>r.id);
-  assert.deepEqual(ids,['lord-to-rabb','verse-to-ayat','verses-to-ayat','ayat-to-ayah','quran-apostrophe','ayesha-backtick','apostle-to-messenger','apostles-to-messengers']);
+  assert.deepEqual(ids,['lord-to-rabb','verse-to-ayat','verses-to-ayat','ayat-to-ayah','quran-apostrophe','ayesha-backtick','apostle-to-messenger','apostles-to-messengers','b-to-ibn']);
   assert.equal(DEFAULT_SETTINGS.formatting.callout,'quote');
 });
 
@@ -165,6 +173,15 @@ test('default replacement rules target standard Ayah spelling',()=>{
   assert.equal(rules.find(r=>r.id==='verses-to-ayat')?.to,'Ayah');
   assert.equal(rules.find(r=>r.id==='ayat-to-ayah')?.to,'Ayah');
   assert.equal(rules.find(r=>r.id==='quran-apostrophe')?.to,'Quran');
+  assert.equal(rules.find(r=>r.id==='b-to-ibn')?.from,'b.');
+  assert.equal(rules.find(r=>r.id==='b-to-ibn')?.to,'Ibn');
+});
+
+test('only the requested text conversions are enabled by default',()=>{
+  assert.deepEqual(
+    DEFAULT_SETTINGS.replacementRules.filter(rule=>rule.enabled).map(rule=>rule.id),
+    ['lord-to-rabb','verse-to-ayat','verses-to-ayat','apostle-to-messenger','apostles-to-messengers','b-to-ibn'],
+  );
 });
 
 

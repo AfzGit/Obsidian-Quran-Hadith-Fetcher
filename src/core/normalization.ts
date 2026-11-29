@@ -205,12 +205,80 @@ export const DEFAULT_REPLACEMENT_RULES: ReplacementRule[] = [
   { id: 'lord-to-rabb', language: 'en', title: 'Fix Inaccurate translation of Rabb', description: 'Lord is an inaccurate and restrictive translation of the word Rabb. The word Rabb is more detailed in meaning and has no alternative in the english language', from: 'Lord', to: 'Rabb', enabled: true, caseSensitive: false },
   { id: 'verse-to-ayat', language: 'en', title: 'Fix Mistranslation of Ayah', description: 'Verse means a part of a poem or Bible, and this is a grave mistranslation of the word Ayah.', from: 'Verse', to: 'Ayah', enabled: true, caseSensitive: false },
   { id: 'verses-to-ayat', language: 'en', title: 'Fix Mistranslation of Ayah', description: '', from: 'Verses', to: 'Ayah', enabled: true, caseSensitive: false },
-  { id: 'ayat-to-ayah', language: 'en', title: 'Use Standard English letters for Ayah', description: '', from: 'Ayât', to: 'Ayah', enabled: true, caseSensitive: false },
-  { id: 'quran-apostrophe', language: 'en', title: 'Use Standard English spelling for Quran', description: '', from: "Qur'an", to: 'Quran', enabled: true, caseSensitive: false },
-  { id: 'ayesha-backtick', language: 'en', title: 'Use Standard English spelling for Ayesha', description: '', from: '`Ayesha', to: 'Ayesha', enabled: true, caseSensitive: false },
+  { id: 'ayat-to-ayah', language: 'en', title: 'Use Standard English letters for Ayah', description: '', from: 'Ayât', to: 'Ayah', enabled: false, caseSensitive: false },
+  { id: 'quran-apostrophe', language: 'en', title: 'Use Standard English spelling for Quran', description: '', from: "Qur'an", to: 'Quran', enabled: false, caseSensitive: false },
+  { id: 'ayesha-backtick', language: 'en', title: 'Use Standard English spelling for Ayesha', description: '', from: '`Ayesha', to: 'Ayesha', enabled: false, caseSensitive: false },
   { id: 'apostle-to-messenger', language: 'en', title: 'Apostle To more well known Messenger', description: '', from: 'Apostle', to: 'Messenger', enabled: true, caseSensitive: false },
   { id: 'apostles-to-messengers', language: 'en', title: 'Apostles To more well known Messengers', description: '', from: 'Apostles', to: 'Messengers', enabled: true, caseSensitive: false },
+  { id: 'b-to-ibn', language: 'en', title: 'Expand abbreviated Ibn', description: '', from: 'b.', to: 'Ibn', enabled: true, caseSensitive: false },
 ];
+
+/** JSON backup format for user-created text conversions. */
+export interface ReplacementRuleExport {
+  version: 1;
+  type: 'quran-hadith-fetcher-conversions';
+  conversions: ReplacementRule[];
+}
+
+/** Export only user-created conversions; built-in rules travel with the plugin. */
+export function serializeCustomReplacementRules(rules: readonly ReplacementRule[]): string {
+  const conversions = rules
+    .filter(rule => rule.id.startsWith('custom-'))
+    .map(rule => ({
+      id: rule.id,
+      language: 'en' as const,
+      title: rule.title,
+      description: rule.description,
+      from: rule.from,
+      to: rule.to,
+      enabled: rule.enabled,
+      caseSensitive: false,
+    }));
+  const payload: ReplacementRuleExport = { version: 1, type: 'quran-hadith-fetcher-conversions', conversions };
+  return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * Parse an exported conversion file. Both the versioned backup shape and a bare
+ * array are accepted so users can hand-edit or share a simple list. Invalid rows
+ * are skipped rather than partially importing broken settings.
+ */
+export function parseCustomReplacementRulesJson(raw: string): ReplacementRule[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('The selected file is not valid JSON.');
+  }
+  const candidates = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { conversions?: unknown }).conversions)
+      ? (parsed as { conversions: unknown[] }).conversions
+      : null;
+  if (!candidates) throw new Error('The JSON file does not contain a conversions list.');
+
+  const rules: ReplacementRule[] = [];
+  candidates.forEach((value, index) => {
+    if (!value || typeof value !== 'object') return;
+    const rule = value as Partial<ReplacementRule>;
+    const from = typeof rule.from === 'string' ? rule.from.trim() : '';
+    const to = typeof rule.to === 'string' ? rule.to.trim() : '';
+    if (!from || !to) return;
+    const id = typeof rule.id === 'string' && rule.id.trim() ? rule.id.trim() : `custom-import-${index + 1}`;
+    rules.push({
+      id: id.startsWith('custom-') ? id : `custom-${id}`,
+      language: 'en',
+      title: typeof rule.title === 'string' && rule.title.trim() ? rule.title.trim() : 'Custom conversion',
+      description: typeof rule.description === 'string' ? rule.description : '',
+      from,
+      to,
+      enabled: rule.enabled !== false,
+      caseSensitive: false,
+    });
+  });
+  if (!rules.length) throw new Error('No valid custom conversions were found in the JSON file.');
+  return rules;
+}
 
 function isWordCharacter(value: string | undefined): boolean {
   return value !== undefined && /[\p{L}\p{N}_]/u.test(value);

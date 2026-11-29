@@ -2,7 +2,7 @@ import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import type { Settings } from '../settings/model';
-import type { ReplacementRule } from '../core/normalization';
+import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TranslationDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import { languageName } from '../core/languages';
@@ -12,7 +12,19 @@ import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } fr
 import { COMMAND_DEFINITIONS } from '../core/commands';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'Hadith JSON'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)'};
+
+function setDescriptionWithLink(setting:Setting,text:string,linkText:string,url:string,suffix=''):void {
+  const fragment=document.createDocumentFragment();
+  fragment.append(text);
+  const link=document.createElement('a');
+  link.href=url;
+  link.textContent=linkText;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  fragment.append(link,suffix);
+  setting.setDesc(fragment);
+}
 
 // Declarative settings require the Obsidian 1.13 API; minAppVersion is 1.9.0, so
 // the imperative display() path remains the single source of truth for now.
@@ -186,7 +198,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Offline databases')
-      .setDesc('Install Quran or Hadith datasets for offline fetching.')
+      .setDesc('Download Databases for offline-only use.')
       .addButton(b=>b.setButtonText('Manage').onClick(async()=>{
         b.setDisabled(true);
         try {
@@ -569,21 +581,33 @@ export class FetcherSettingTab extends PluginSettingTab {
     controls=containerEl.createDiv({cls:`qhf-text-conversion-controls${conversionsEnabled ? '' : ' qhf-text-conversions-disabled'}`,attr:{'aria-disabled':String(!conversionsEnabled)}});
 
     const blessingSetting=new Setting(controls)
-      .setName('Normalize salutations to ﷺ')
-      .setDesc('Convert common salutation variants to ﷺ. Examples: SAW, S.A.W., S.A.W.S., and P.B.U.H. → ﷺ; (O Muhammad SAW) → (O Muhammad ﷺ); may peace and blessings be upon him → ﷺ; Prophet, may Allah bless him and grant him peace → Prophet ﷺ; صلى الله عليه وسلم → ﷺ. Only the salutation words are replaced, so source parentheses and other enclosures are preserved and no new parentheses are added.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.blessingNormalization).onChange(async v=>{
-        this.plugin.pluginSettings.blessingNormalization=v;
-        await this.plugin.saveSettings();
-      }));
+      .setName('Normalize salutations to ﷺ');
+    setDescriptionWithLink(
+      blessingSetting,
+      'Convert common salutation variants to ﷺ. Examples: SAW, S.A.W., S.A.W.S., and P.B.U.H. Becomes ﷺ. See more ',
+      'here',
+      'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/blob/main/salutation-conversions.md',
+      '.',
+    );
+    blessingSetting.addToggle(t=>t.setValue(this.plugin.pluginSettings.blessingNormalization).onChange(async v=>{
+      this.plugin.pluginSettings.blessingNormalization=v;
+      await this.plugin.saveSettings();
+    }));
     blessingSetting.settingEl.addClass('qhf-setting-ltr');
 
-    new Setting(controls)
-      .setName('Convert Variants of RA used for the Sahaba to رَضِيَ اللهُ عَنْهُ')
-      .setDesc('Convert English and abbreviated variants of the Sahaba honorific to Arabic. Examples: RA, R.A., R.A. → رَضِيَ ٱللَّٰهُ عَنْهُ; (May Allah be pleased with Him) → (رضي اللّه عنه); (May Allah be pleased with Her) → (رضي اللّه عنها); (May Allah be pleased with them) → (رضي اللّه عنهم); may Allah be pleased with them → رضي اللّه عنهم; and comma forms such as “Jabir, may Allah be pleased with them,” → “Jabir رضي اللّه عنهم”. Only the RA words are replaced, so source parentheses and other enclosures are preserved and no new parentheses are added.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.raNormalization).onChange(async v=>{
-        this.plugin.pluginSettings.raNormalization=v;
-        await this.plugin.saveSettings();
-      }));
+    const raSetting=new Setting(controls)
+      .setName('Convert Variants of RA used for the Sahaba to رَضِيَ اللهُ عَنْهُ');
+    setDescriptionWithLink(
+      raSetting,
+      'Convert English and abbreviated variants of the Sahaba honorific to Arabic. Examples: RA, R.A., R.A. → رَضِيَ ٱللَّٰهُ عَنْهُ; (May Allah be pleased with Him) → (رضي اللّه عنه). See more ',
+      'here',
+      'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/blob/main/ra-conversions.md',
+      '.',
+    );
+    raSetting.addToggle(t=>t.setValue(this.plugin.pluginSettings.raNormalization).onChange(async v=>{
+      this.plugin.pluginSettings.raNormalization=v;
+      await this.plugin.saveSettings();
+    }));
 
     new Setting(controls).setName('Use standard English transliteration').setDesc('Replace selected transliteration marks with simpler English spellings in fetched text, including Hadith gradings. Example: Ayât → Ayat.')
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.romanEnglish).onChange(async v=>{
@@ -593,6 +617,12 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     const list=controls.createDiv({cls:'qhf-replacement-list'});
     for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule,conversionsEnabled);
+
+    new Setting(controls)
+      .setName('Custom conversion backup')
+      .setDesc('Export your custom conversions as JSON, or import a previously exported JSON file.')
+      .addButton(b=>b.setButtonText('Export JSON').onClick(()=>this.exportCustomConversions()))
+      .addButton(b=>b.setButtonText('Import JSON').onClick(()=>this.importCustomConversions()));
 
     new Setting(controls)
       .addButton(b=>b.setButtonText('Add conversion').setCta().onClick(()=>{
@@ -618,6 +648,56 @@ export class FetcherSettingTab extends PluginSettingTab {
           true,
         ).open();
       }));
+  }
+
+  private exportCustomConversions():void {
+    const custom=this.plugin.pluginSettings.replacementRules.filter(rule=>rule.id.startsWith('custom-'));
+    if(!custom.length){ new Notice('There are no custom conversions to export.'); return; }
+    try {
+      const blob=new Blob([serializeCustomReplacementRules(custom)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const anchor=document.createElement('a');
+      anchor.href=url;
+      anchor.download='quran-hadith-fetcher-custom-conversions.json';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),0);
+      new Notice(`Exported ${custom.length} custom conversion${custom.length===1?'':'s'}.`);
+    } catch(error) {
+      new Notice(error instanceof Error ? error.message : 'Could not export custom conversions.');
+    }
+  }
+
+  private importCustomConversions():void {
+    const input=document.createElement('input');
+    input.type='file';
+    input.accept='application/json,.json';
+    input.addEventListener('change',()=>{ void this.applyImportedConversions(input); });
+    input.click();
+  }
+
+  private async applyImportedConversions(input:HTMLInputElement):Promise<void> {
+    const file=input.files?.[0];
+    if(!file) return;
+    try {
+      const imported=parseCustomReplacementRulesJson(await file.text());
+      const seen=new Set(this.plugin.pluginSettings.replacementRules.map(rule=>`${rule.from.trim().toLocaleLowerCase('en-US')}\u0000${rule.to.trim().toLocaleLowerCase('en-US')}`));
+      const additions:ReplacementRule[]=[];
+      for(const rule of imported){
+        const key=`${rule.from.toLocaleLowerCase('en-US')}\u0000${rule.to.toLocaleLowerCase('en-US')}`;
+        if(seen.has(key)) continue;
+        seen.add(key);
+        additions.push({...rule,id:`custom-${Date.now()}-${Math.random().toString(36).slice(2,8)}`});
+      }
+      if(!additions.length){ new Notice('No new custom conversions were imported.'); return; }
+      this.plugin.pluginSettings.replacementRules.push(...additions);
+      await this.plugin.saveSettings();
+      this.refreshAfterRuleChange();
+      new Notice(`Imported ${additions.length} custom conversion${additions.length===1?'':'s'}.`);
+    } catch(error) {
+      new Notice(error instanceof Error ? error.message : 'Could not import custom conversions.');
+    }
   }
 
   private renderReplacementRule(containerEl:HTMLElement,rule:ReplacementRule,conversionsEnabled=true):void{

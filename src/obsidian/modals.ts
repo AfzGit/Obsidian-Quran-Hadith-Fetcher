@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App } from 'obsidian';
+import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult } from 'obsidian';
 import type { CollectionDefinition, OutputOptions, ProviderKind } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -16,6 +16,34 @@ interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
  * behavior deterministic across devices with different locale settings.
  */
 export function normalizeChoiceText(value:string):string { return value.normalize('NFKC').trim().toLocaleLowerCase('en-US'); }
+
+const alphanumericCollator=new Intl.Collator('en-US',{numeric:true,sensitivity:'base'});
+
+/**
+ * Keep list search deterministic and ordered. Unlike Obsidian's fuzzy ranking,
+ * matches are returned in the same alphanumeric order as the underlying list, so
+ * a query such as "4" puts "004" before "040" instead of letting fuzzy scoring
+ * reorder the options.
+ */
+function searchableSuggestions<T>(items:readonly T[],query:string,getText:(item:T)=>string):FuzzyMatch<T>[]{
+  const tokens=normalizeChoiceText(query).split(/\s+/u).filter(Boolean);
+  const matches:Array<{item:T;match:SearchResult}>=[];
+  for(const item of items){
+    const text=normalizeChoiceText(getText(item));
+    if(tokens.length && !tokens.every(token=>text.includes(token))) continue;
+    const ranges:SearchResult['matches']=[];
+    for(const token of tokens){
+      let index=text.indexOf(token);
+      while(index>=0){
+        ranges.push([index,index+token.length]);
+        index=text.indexOf(token,index+token.length);
+      }
+    }
+    matches.push({item,match:{score:0,matches:ranges}});
+  }
+  matches.sort((a,b)=>alphanumericCollator.compare(getText(a.item),getText(b.item)));
+  return matches;
+}
 
 function decodeHtmlEntities(value:string):string {
   return value
@@ -35,12 +63,18 @@ export class InputModal extends Modal {
   private input!: HTMLInputElement;
   private errorEl!: HTMLElement;
   private useProviderReference=false;
-  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;warning?:string}){ super(app); }
+  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceDescription?:string;warning?:string}){ super(app); }
   override onOpen():void {
     this.contentEl.empty();
     this.titleEl.setText(this.title);
     if(this.options?.warning) this.contentEl.createDiv({text:this.options.warning,cls:'qhf-input-warning mod-warning',attr:{role:'alert'}});
-    if(this.options?.allowProviderReference) new Setting(this.contentEl).setName('Use in-book reference').setDesc('Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.').addToggle(t=>t.setValue(false).onChange(v=>{this.useProviderReference=v;}));
+    if(this.options?.allowProviderReference){
+      this.useProviderReference=this.options.providerReferenceDefault === true;
+      new Setting(this.contentEl)
+        .setName('Use in-book reference')
+        .setDesc(this.options.providerReferenceDescription ?? 'Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.')
+        .addToggle(t=>t.setValue(this.useProviderReference).onChange(v=>{this.useProviderReference=v;}));
+    }
     const referenceSetting=new Setting(this.contentEl).setName('Reference');
     referenceSetting.settingEl.addClass('qhf-reference-input-setting');
     referenceSetting.addText(t=>{this.input=t.inputEl;t.setPlaceholder(this.placeholder).setValue(this.initial);this.input.type=this.inputType;this.input.inputMode=this.inputMode;this.input.autocomplete='off';this.input.spellcheck=false;});
@@ -104,6 +138,7 @@ export class QuranSurahModal extends FuzzySuggestModal<{number:number;name:strin
   constructor(app:App, private readonly onChoose:(surah:number)=>void|Promise<void>){ super(app); this.setPlaceholder('Search surah…'); }
   override getItems(){return SURAH_NAMES.map((name,i)=>({number:i+1,name}));}
   override getItemText(item:{number:number;name:string}){return `${String(item.number).padStart(3,'0')} ${item.name}`;}
+  override getSuggestions(query:string):FuzzyMatch<{number:number;name:string}>[]{return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item));}
   override onChooseItem(item:{number:number;name:string}){this.close();void this.onChoose(item.number);}
 }
 
@@ -130,6 +165,7 @@ export class CollectionModal extends FuzzySuggestModal<CollectionDefinition> {
     const base=author ? `${name} — ${author}` : name;
     return this.offlineCollectionIds.has(item.id) ? `${base} ⬇️` : base;
   }
+  override getSuggestions(query:string):FuzzyMatch<CollectionDefinition>[]{return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item));}
   override onChooseItem(item:CollectionDefinition){this.close();this.onChoose(item);}
 }
 
@@ -137,7 +173,7 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;isnad?:boolean;traditionalHadithTerms?:boolean},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;isnad?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
     private readonly onSubmit:(options:OutputOptions)=>void|Promise<void>,
     private readonly onCancel:()=>void,
   ){super(app);}
@@ -146,8 +182,9 @@ export class OptionsModal extends Modal {
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
-    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'hadithSeparateIsnad',label:string,enabled:boolean)=>{
+    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'hadithSeparateIsnad'|'hadithMarkSanad',label:string,enabled:boolean,description?:string)=>{
       const setting=new Setting(this.contentEl).setName(label);
+      if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
       setting.addToggle(t=>t.setValue(enabled && opts[name]).onChange(v=>{opts[name]=v;}));
     };
@@ -175,6 +212,8 @@ export class OptionsModal extends Modal {
     }
 
     if(this.capabilities.isnad) make('hadithSeparateIsnad',this.capabilities.traditionalHadithTerms === false ? 'Chain of Narration' : 'Isnaad',true);
+    if(this.capabilities.sanad) make('hadithMarkSanad','Mark Sanad',true,'Prefix the chain of narration with “Sanad:”.');
+    else opts.hadithMarkSanad=false;
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
     const cancel=row.createEl('button',{text:'Cancel'});

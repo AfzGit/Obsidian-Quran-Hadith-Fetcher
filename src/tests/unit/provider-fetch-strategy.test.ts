@@ -163,11 +163,12 @@ test('Hadith JSON keeps only a bounded number of full books in memory',async()=>
   const provider=new HadithJsonProvider(http,()=>true,undefined,persistent);
   const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
   for(const id of ['bukhari','muslim','abudawud','tirmidhi']) await provider.fetchHadith({kind:'hadith',collectionId:id,hadithNumber:1},translation,{signal:signal()});
-  assert.equal(calls,5);
+  assert.equal(calls,6);
   await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
   // Bukhari is the least-recently-used book after four distinct books, so it is read from
-  // the persistent cache rather than forcing another network download.
-  assert.equal(calls,5);
+  // the persistent cache rather than forcing another network download. The canonical
+  // crosswalk is already cached in memory.
+  assert.equal(calls,6);
 });
 
 test('Hadith JSON persistent book cache survives provider recreation',async()=>{
@@ -180,10 +181,12 @@ test('Hadith JSON persistent book cache survives provider recreation',async()=>{
   const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
   const first=new HadithJsonProvider(makeHttp(),()=>true,undefined,persistent);
   await first.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
-  assert.equal(calls,1);
+  assert.equal(calls,2);
   const second=new HadithJsonProvider(makeHttp(),()=>true,undefined,persistent);
   await second.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
-  assert.equal(calls,1);
+  // The book is reused from persistent storage; the new provider instance loads
+  // the canonical crosswalk once.
+  assert.equal(calls,3);
 });
 
 test('Hadith JSON uses installed database before persistent cache',async()=>{
