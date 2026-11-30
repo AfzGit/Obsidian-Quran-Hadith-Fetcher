@@ -15,6 +15,14 @@ import { COMMAND_DEFINITIONS } from '../core/commands';
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
 const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)'};
 
+type SettingsTabId='providers'|'formatting'|'text'|'general';
+const SETTINGS_TABS:ReadonlyArray<{id:SettingsTabId;label:string}>=[
+  {id:'providers',label:'Providers'},
+  {id:'formatting',label:'Formatting'},
+  {id:'text',label:'Text Conversions'},
+  {id:'general',label:'General'},
+];
+
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
   link.href=url;
@@ -83,6 +91,7 @@ function setDescriptionWithLink(setting:Setting,text:string,linkText:string,url:
 // the imperative display() path remains the single source of truth for now.
 export class FetcherSettingTab extends PluginSettingTab {
   private displayToken=0;
+  private activeTab:SettingsTabId='providers';
   private pendingScrollPosition:{top:number;left:number}|undefined;
   private readonly translationCache=new Map<string,TranslationDefinition[]>();
 
@@ -132,15 +141,12 @@ export class FetcherSettingTab extends PluginSettingTab {
     const token=++this.displayToken;
     const {containerEl}=this;
     containerEl.empty();
+    containerEl.addClass('qhf-settings-root');
     new Setting(containerEl).setName('Quran & Hadith Fetcher').setHeading();
-    this.renderSectionHeading(containerEl,'Provider Settings for Quran & Hadith','');
-    this.renderProvidersSection(containerEl,token);
+    this.renderSettingsTabs(containerEl);
 
-    this.renderSectionHeading(containerEl,'Auto-Formatting Settings','Control exactly how fetched Quran and Hadith content is displayed and inserted, including links, numbering, callouts, and punctuation handling.');
-    this.renderFormattingSection(containerEl);
-
-    this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.');
-    this.renderTextConversionSection(containerEl);
+    const content=containerEl.createDiv({cls:'qhf-settings-tab-content',attr:{role:'tabpanel'}});
+    this.renderActiveTab(content,token);
     linkifySettingDescriptions(containerEl);
 
     const pending=this.pendingScrollPosition;
@@ -161,13 +167,64 @@ export class FetcherSettingTab extends PluginSettingTab {
     }
   }
 
+  private renderSettingsTabs(containerEl:HTMLElement):void {
+    const tabs=containerEl.createDiv({cls:'qhf-settings-tabs',attr:{role:'tablist','aria-label':'Settings sections'}});
+    for(const tab of SETTINGS_TABS){
+      const active=tab.id===this.activeTab;
+      const button=tabs.createEl('button',{
+        text:tab.label,
+        cls:'qhf-settings-tab',
+        attr:{type:'button',role:'tab','aria-selected':String(active),tabindex:active?'0':'-1'},
+      });
+      button.toggleClass('qhf-settings-tab-active',active);
+      button.onclick=()=>this.switchSettingsTab(tab.id);
+    }
+  }
+
+  private renderActiveTab(containerEl:HTMLElement,token:number):void {
+    switch(this.activeTab){
+      case 'providers':
+        this.renderSectionHeading(containerEl,'Provider Settings for Quran & Hadith','Choose Quran, Hadith, and Tafsir sources, translations, and link destinations.');
+        this.renderProviderSettings(containerEl,token);
+        break;
+      case 'formatting':
+        this.renderSectionHeading(containerEl,'Auto-Formatting Settings','Control exactly how fetched Quran and Hadith content is displayed and inserted, including links, numbering, callouts, and punctuation handling.');
+        this.renderFormattingSection(containerEl);
+        break;
+      case 'text':
+        this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.');
+        this.renderTextConversionSection(containerEl);
+        break;
+      case 'general':
+        this.renderSectionHeading(containerEl,'General Settings','Cache, fetch limits, offline databases, provider health, and command visibility.');
+        this.renderGeneralSettings(containerEl);
+        break;
+    }
+  }
+
+  private switchSettingsTab(tab:SettingsTabId):void {
+    if(tab===this.activeTab) return;
+    this.activeTab=tab;
+    this.pendingScrollPosition=undefined;
+    this.renderAll();
+    const host=this.getSettingsScrollHost();
+    const resetScroll=()=>{
+      host.scrollTop=0;
+      host.scrollLeft=0;
+    };
+    window.requestAnimationFrame(()=>{
+      resetScroll();
+      window.requestAnimationFrame(resetScroll);
+    });
+  }
+
   private renderSectionHeading(containerEl:HTMLElement,text:string,description:string):void {
     const heading=containerEl.createDiv({cls:'qhf-settings-section-heading'});
     new Setting(heading).setName(text).setHeading();
     if(description) heading.createDiv({text:description,cls:'qhf-settings-section-description'});
   }
 
-  private renderProvidersSection(containerEl:HTMLElement,token:number):void {
+  private renderProviderSettings(containerEl:HTMLElement,token:number):void {
     new Setting(containerEl)
       .setName('Quran content provider')
       .setDesc("Choose the online project used to retrieve Quran Arabic text and translations. The provider project URL is shown for reference. URL: " + (this.plugin.getQuranProviderSummaries().find(p=>p.id===this.plugin.pluginSettings.quranProvider)?.url ?? 'Unknown'))
@@ -249,7 +306,9 @@ export class FetcherSettingTab extends PluginSettingTab {
       .addDropdown(dropdown=>dropdown.addOptions({provider:'Original provider URL',sunnah:'Sunnah.com',hadithhub:'Hadith Hub'})
         .setValue(this.plugin.pluginSettings.hadithLinkDestination)
         .onChange(async value=>{ this.plugin.pluginSettings.hadithLinkDestination=value as Settings['hadithLinkDestination']; await this.plugin.saveSettings(); }));
+  }
 
+  private renderGeneralSettings(containerEl:HTMLElement):void {
     new Setting(containerEl)
       .setName('Cache fetched content')
       .setDesc('Reuse previously fetched content before making a network request.')

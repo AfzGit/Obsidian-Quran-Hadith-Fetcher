@@ -95,7 +95,7 @@ These commands can be enabled from the settings
 
 # Settings and commands
 
-Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility.
+Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs; the active tab and scroll position are preserved while changing options.
 
 The two fetch commands, both All-in-one fetcher commands, and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
 
