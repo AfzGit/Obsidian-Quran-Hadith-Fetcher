@@ -13,7 +13,7 @@ import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } fr
 import { COMMAND_DEFINITIONS } from '../core/commands';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)','sahih-al-bukhari':'Sahih al-Bukhari API'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)'};
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
   const link=document.createElement('a');
@@ -256,9 +256,6 @@ export class FetcherSettingTab extends PluginSettingTab {
           } else if(v==='hadith-json' || v==='hadith-pages'){
             this.plugin.pluginSettings.hadithLanguage='en';
             this.plugin.pluginSettings.hadithTranslation='en';
-          } else if(v==='sahih-al-bukhari'){
-            this.plugin.pluginSettings.hadithLanguage='ar';
-            this.plugin.pluginSettings.hadithTranslation='ar';
           }
           await this.plugin.saveSettings();
           this.refreshAfterSettingsChange();

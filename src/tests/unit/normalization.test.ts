@@ -72,7 +72,7 @@ test('blessing normalization preserves existing ﷺ and converts new English ble
 test('unrelated text remains unchanged',()=>{const s='This is sawmill, SAWs are not the same as a blessing.';assert.equal(normalizeBlessing(s),s);});
 test('Arabic is not altered by English replacements',()=>{const arabic='قُلْ هُوَ ٱللَّهُ أَحَدٌ';assert.equal(applyEnglishReplacements(arabic,DEFAULT_REPLACEMENT_RULES),arabic);});
 test('English replacements are deterministic',()=>{assert.equal(applyEnglishReplacements('Lord said Verse 1',ALL_RULES),'Rabb said Ayah 1');
-  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',ALL_RULES),'Ayah and Ayah and Ayah and Ayah and Ayaat');});
+  assert.equal(applyEnglishReplacements('Ayât and AYÂT and Ayat and AYAT and Verses',ALL_RULES),'Ayât and AYÂT and Ayat and AYAT and Ayaat');});
 
 
 test('common Arabic transliteration symbols convert when enabled',()=>{
@@ -191,7 +191,7 @@ test('new Allah blessing variants normalize correctly',()=>{
 
 test('default text conversions normalize Verse to Ayah and Verses to Ayaat',()=>{
   assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',DEFAULT_REPLACEMENT_RULES),'Ayah Ayaat Ayat Ayât');
-  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',ALL_RULES),'Ayah Ayaat Ayah Ayah');
+  assert.equal(applyEnglishReplacements('Verse Verses Ayat Ayât',ALL_RULES),'Ayah Ayaat Ayat Ayât');
 });
 
 test('default conversions keep only the requested rules enabled',()=>{
@@ -199,7 +199,7 @@ test('default conversions keep only the requested rules enabled',()=>{
     DEFAULT_REPLACEMENT_RULES.filter(rule=>rule.enabled).map(rule=>rule.id),
     ['lord-to-rabb','verse-to-ayat','verses-to-ayat','apostle-to-messenger','apostles-to-messengers','b-to-ibn'],
   );
-  assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='ayat-to-ayah')?.enabled,false);
+  assert.equal(DEFAULT_REPLACEMENT_RULES.some(rule=>rule.id==='ayat-to-ayah'),false);
   assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='quran-apostrophe')?.enabled,false);
   assert.equal(DEFAULT_REPLACEMENT_RULES.find(rule=>rule.id==='ayesha-backtick')?.enabled,false);
 });

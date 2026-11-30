@@ -72,6 +72,7 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
       caseSensitive:false,
     });
   }
+  byId.delete('ayat-to-ayah');
   for (const rule of defaults) {
     if (!byId.has(rule.id)) byId.set(rule.id, rule);
   }

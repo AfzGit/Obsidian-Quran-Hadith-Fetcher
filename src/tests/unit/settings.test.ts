@@ -110,7 +110,7 @@ test('language codes use proper display names',()=>{
 
 test('default replacement rules include all requested text conversions',()=>{
   const ids=DEFAULT_SETTINGS.replacementRules.map(r=>r.id);
-  assert.deepEqual(ids,['lord-to-rabb','verse-to-ayat','verses-to-ayat','ayat-to-ayah','quran-apostrophe','ayesha-backtick','apostle-to-messenger','apostles-to-messengers','b-to-ibn']);
+  assert.deepEqual(ids,['lord-to-rabb','verse-to-ayat','verses-to-ayat','quran-apostrophe','ayesha-backtick','apostle-to-messenger','apostles-to-messengers','b-to-ibn']);
   assert.equal(DEFAULT_SETTINGS.formatting.callout,'quote');
 });
 
@@ -120,10 +120,8 @@ test('text conversion titles do not end with unnecessary colons',()=>{
 
 
 
-test('default replacement rules convert Ayât to Ayah',()=>{
-  const rule=DEFAULT_SETTINGS.replacementRules.find(r=>r.id==='ayat-to-ayah');
-  assert.equal(rule?.from,'Ayât');
-  assert.equal(rule?.to,'Ayah');
+test('default replacement rules remove the old Ayât conversion',()=>{
+  assert.equal(DEFAULT_SETTINGS.replacementRules.some(r=>r.id==='ayat-to-ayah'),false);
   const quranRule=DEFAULT_SETTINGS.replacementRules.find(r=>r.id==='quran-apostrophe');
   assert.equal(quranRule?.from,"Qur'an");
   assert.equal(quranRule?.to,'Quran');
@@ -177,7 +175,7 @@ test('default replacement rules target standard Ayah spelling',()=>{
   const rules=DEFAULT_SETTINGS.replacementRules;
   assert.equal(rules.find(r=>r.id==='verse-to-ayat')?.to,'Ayah');
   assert.equal(rules.find(r=>r.id==='verses-to-ayat')?.to,'Ayaat');
-  assert.equal(rules.find(r=>r.id==='ayat-to-ayah')?.to,'Ayah');
+  assert.equal(rules.some(r=>r.id==='ayat-to-ayah'),false);
   assert.equal(rules.find(r=>r.id==='quran-apostrophe')?.to,'Quran');
   assert.equal(rules.find(r=>r.id==='b-to-ibn')?.from,'b.');
   assert.equal(rules.find(r=>r.id==='b-to-ibn')?.to,'Ibn');

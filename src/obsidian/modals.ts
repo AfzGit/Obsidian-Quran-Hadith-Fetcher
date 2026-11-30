@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { FuzzySuggestModal, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult, type ToggleComponent } from 'obsidian';
+import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -482,13 +482,19 @@ export class PreviewModal extends Modal {
   private decreaseRangeButton?:HTMLButtonElement;
   private increaseRangeButton?:HTMLButtonElement;
   private rangeActions?:HTMLElement;
+  private goToRow?:HTMLElement;
+  private goToInput?:HTMLInputElement;
+  private renderedEl?:HTMLElement;
+  private renderedView=false;
+  private readonly renderComponent=new Component();
   private markdown:string;
   private onBack?:()=>void;
   private onPrevious?:()=>void;
   private onNext?:()=>void;
   private onDecreaseRange?:()=>void;
   private onIncreaseRange?:()=>void;
-  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void){
+  private onGoTo?:(reference:string)=>void;
+  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
     super(app);
     this.markdown=markdown;
     this.onBack=onBack;
@@ -496,17 +502,31 @@ export class PreviewModal extends Modal {
     this.onNext=onNext;
     this.onDecreaseRange=onDecreaseRange;
     this.onIncreaseRange=onIncreaseRange;
+    this.onGoTo=onGoTo;
   }
   setMarkdown(markdown:string):void{
     this.markdown=markdown;
     if(this.textarea) this.textarea.value=markdown;
+    if(this.renderedView) void this.renderMarkdown();
   }
-  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void;onDecreaseRange?:()=>void;onIncreaseRange?:()=>void}):void{
+  private async renderMarkdown():Promise<void>{
+    if(!this.renderedEl) return;
+    this.renderedEl.empty();
+    await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+  }
+  private async setRenderedView(value:boolean):Promise<void>{
+    this.renderedView=value;
+    this.textarea?.toggleClass('qhf-hidden',value);
+    this.renderedEl?.toggleClass('qhf-hidden',!value);
+    if(value) await this.renderMarkdown();
+  }
+  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void;onDecreaseRange?:()=>void;onIncreaseRange?:()=>void;onGoTo?:(reference:string)=>void}):void{
     this.onBack=navigation.onBack;
     this.onPrevious=navigation.onPrevious;
     this.onNext=navigation.onNext;
     this.onDecreaseRange=navigation.onDecreaseRange;
     this.onIncreaseRange=navigation.onIncreaseRange;
+    this.onGoTo=navigation.onGoTo;
     this.syncNavigation();
   }
   private syncNavigation():void{
@@ -515,8 +535,10 @@ export class PreviewModal extends Modal {
     this.rangeActions?.toggleClass('qhf-hidden',!this.onDecreaseRange&&!this.onIncreaseRange);
     this.decreaseRangeButton?.toggleClass('qhf-hidden',!this.onDecreaseRange);
     this.increaseRangeButton?.toggleClass('qhf-hidden',!this.onIncreaseRange);
+    this.goToRow?.toggleClass('qhf-hidden',!this.onGoTo);
   }
   override onOpen(){
+    this.renderComponent.load();
     this.contentEl.empty();
     this.modalEl.addClass('qhf-preview-modal');
     this.titleEl.setText('Preview');
@@ -525,6 +547,21 @@ export class PreviewModal extends Modal {
     this.textarea.readOnly=false;
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
+    new Setting(this.contentEl).setName('Rendered view').setDesc('Show the Markdown as it will appear in Obsidian.').addToggle(toggle=>toggle.setValue(this.renderedView).onChange(value=>{void this.setRenderedView(value);}));
+    this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
+    this.goToRow=this.contentEl.createDiv({cls:'qhf-preview-goto'});
+    this.goToRow.createSpan({text:'Go to:'});
+    this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
+    this.goToInput.placeholder='e.g. 2:255 or 255';
+    const go=this.goToRow.createEl('button',{text:'Go'});
+    const submitGo=()=>{
+      const value=this.goToInput?.value.trim();
+      if(value) this.onGoTo?.(value);
+    };
+    go.onclick=submitGo;
+    this.goToInput.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();submitGo();}
+    });
     this.rangeActions=this.contentEl.createDiv({cls:'qhf-preview-range-actions'});
     this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.decreaseRangeButton,'minus');
@@ -579,7 +616,7 @@ export class PreviewModal extends Modal {
     });
     window.setTimeout(focusInsertButton,50);
   }
-  override onClose(){this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
+  override onClose(){this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
 }
 
 
