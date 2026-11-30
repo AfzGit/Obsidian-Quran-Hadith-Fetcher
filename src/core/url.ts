@@ -33,14 +33,14 @@ export type HadithLinkDestination = 'provider'|'sunnah'|'hadithhub';
 const HADITH_SLUGS: Readonly<Record<string, string>> = { abudawud:'abudawud', ibnmajah:'ibnmajah', nasai:'nasai', tirmidhi:'tirmidhi', bukhari:'bukhari', muslim:'muslim', malik:'malik' };
 
 /**
- * hadith-api and Hadith JSON use a different internal sequence for Sahih Muslim.
- * Canonical references need a public site URL even when ordinary Hadith links are
- * configured to retain provider URLs. Explicit in-book references retain the
- * provider URL unless the user has selected another destination.
+ * Chosen destinations override the provider URL for every Hadith provider.
+ * When the destination is the provider itself, hadith-api and Hadith JSON need a
+ * public Sunnah.com link for canonical Muslim references because their internal
+ * sequence differs. Explicit in-book references retain the provider URL.
  */
 export function hadithLinkDestinationForReference(configured:HadithLinkDestination, providerId:string, collectionId:string, isInBookReference:boolean):Exclude<HadithLinkDestination,'provider'>|undefined {
-  if (providerId !== 'hadith-api' && providerId !== 'hadith-json') return undefined;
   if (configured !== 'provider') return configured;
+  if (providerId !== 'hadith-api' && providerId !== 'hadith-json') return undefined;
   return collectionId.toLowerCase() === 'muslim' && !isInBookReference ? 'sunnah' : undefined;
 }
 

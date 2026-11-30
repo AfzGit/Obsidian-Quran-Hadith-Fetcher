@@ -19,6 +19,7 @@ import { UmmahApiQuranProvider } from './providers/ummahapi/provider';
 import { QuranpediaProvider } from './providers/quranpedia/provider';
 import { QuranEncProvider } from './providers/quranenc/provider';
 import { HadithJsonProvider } from './providers/hadith-json/provider';
+import { HadithDatasetsProvider } from './providers/hadith-datasets/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
@@ -160,6 +161,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private readonly http = new ObsidianHttpClient();
   private offlineStore!: ObsidianOfflineDatabaseStore;
   private hadithJsonBookCache!: ObsidianPersistentJsonStore;
+  private hadithDatasetBookCache!: ObsidianPersistentJsonStore;
   /** The last Markdown editor keeps insert-from-tab working while the fetcher tab is focused. */
   private lastActiveEditor:Editor|null=null;
   /** Serialize settings writes so rapid UI changes cannot race saveData(). */
@@ -168,6 +170,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
+    this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');
     this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new AlQuranCloudProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
@@ -178,6 +181,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
+    this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
