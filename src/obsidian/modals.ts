@@ -474,7 +474,23 @@ export class ReplacementRuleModal extends Modal {
   }
 }
 
-export class PreviewModal extends Modal {
+export interface PreviewNavigation {
+  onBack?:()=>void;
+  onPrevious?:()=>void;
+  onNext?:()=>void;
+  onDecreaseRange?:()=>void;
+  onIncreaseRange?:()=>void;
+  onGoTo?:(reference:string)=>void;
+}
+
+/** A destination that can display fetched Markdown and update its navigation. */
+export interface PreviewTarget {
+  setMarkdown(markdown:string):void;
+  setNavigation(navigation:PreviewNavigation):void;
+  open?():void;
+}
+
+export class PreviewModal extends Modal implements PreviewTarget {
   private textarea!: HTMLTextAreaElement;
   private insertButton!: HTMLButtonElement;
   private previousButton?:HTMLButtonElement;
@@ -520,7 +536,7 @@ export class PreviewModal extends Modal {
     this.renderedEl?.toggleClass('qhf-hidden',!value);
     if(value) await this.renderMarkdown();
   }
-  setNavigation(navigation:{onBack?:()=>void;onPrevious?:()=>void;onNext?:()=>void;onDecreaseRange?:()=>void;onIncreaseRange?:()=>void;onGoTo?:(reference:string)=>void}):void{
+  setNavigation(navigation:PreviewNavigation):void{
     this.onBack=navigation.onBack;
     this.onPrevious=navigation.onPrevious;
     this.onNext=navigation.onNext;
@@ -542,13 +558,13 @@ export class PreviewModal extends Modal {
     this.contentEl.empty();
     this.modalEl.addClass('qhf-preview-modal');
     this.titleEl.setText('Preview');
-    this.textarea=this.contentEl.createEl('textarea',{cls:'qhf-preview'});
+    this.textarea=this.contentEl.createEl('textarea',{cls:'qhf-preview qhf-preview-scroll'});
     this.textarea.value=this.markdown;
     this.textarea.readOnly=false;
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
     new Setting(this.contentEl).setName('Rendered view').setDesc('Show the Markdown as it will appear in Obsidian.').addToggle(toggle=>toggle.setValue(this.renderedView).onChange(value=>{void this.setRenderedView(value);}));
-    this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
+    this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-preview-scroll qhf-hidden'});
     this.goToRow=this.contentEl.createDiv({cls:'qhf-preview-goto'});
     this.goToRow.createSpan({text:'Go to:'});
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});

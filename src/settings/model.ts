@@ -139,6 +139,7 @@ export function migrateSettings(raw:unknown):Settings {
   const rawSource=raw as Partial<Settings> & {schemaVersion?:number;arabicEnabled?:boolean;englishEnabled?:boolean;hadithGradingEnabled?:boolean;linkInsertion?:boolean;quranMergeAyahs?:boolean;quranRangeMode?:QuranRangeMode;rabbConversion?:boolean;romanEnglish?:boolean;romanEnglishAyat?:boolean;disableAllTextConversions?:boolean;};
   const {arabicEnabled:_arabicEnabled,englishEnabled:_englishEnabled,hadithGradingEnabled:_hadithGradingEnabled,linkInsertion:_linkInsertion,rabbConversion:_legacyRabbConversion,romanEnglish:_sourceRomanEnglish,romanEnglishAyat:_legacyRomanEnglishAyat,disableAllTextConversions:_legacyDisableAllTextConversions, ...source}=rawSource;
   const legacyApiHadithDefault=source.schemaVersion !== undefined && source.schemaVersion < 8 && source.hadithProvider === 'hadith-api';
+  const removedHadithProvider=source.hadithProvider === 'kafela' || source.hadithProvider === 'sahih-al-bukhari';
   const legacyProviderDefaults=source.schemaVersion !== undefined && source.schemaVersion < 11;
   const legacyQuran={...DEFAULT_QURAN_OPTIONS,
     arabic:_arabicEnabled ?? DEFAULT_QURAN_OPTIONS.arabic,
@@ -170,13 +171,14 @@ export function migrateSettings(raw:unknown):Settings {
     : { ...knownDefaults, ...normalizedCommandVisibility };
   return {
     ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:15, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
+    hadithProvider:removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : (typeof source.hadithProvider==='string' && source.hadithProvider.trim() ? source.hadithProvider : DEFAULT_SETTINGS.hadithProvider),
     hadithLinkDestination:source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion),
     formatting:normalizeFormatting({...DEFAULT_FORMATTING,...source.formatting}),
     quranLanguage:typeof source.quranLanguage==='string'&&source.quranLanguage.trim()?source.quranLanguage:'en',
     quranTranslation:typeof source.quranTranslation==='string'&&source.quranTranslation.trim()?source.quranTranslation:'hilali-khan',
-    hadithLanguage:legacyApiHadithDefault?'en':(typeof source.hadithLanguage==='string'&&source.hadithLanguage.trim()?source.hadithLanguage:'en'),
-    hadithTranslation:legacyApiHadithDefault?'eng':(typeof source.hadithTranslation==='string'&&source.hadithTranslation.trim()?source.hadithTranslation:'eng'),
+    hadithLanguage:legacyApiHadithDefault||removedHadithProvider?'en':(typeof source.hadithLanguage==='string'&&source.hadithLanguage.trim()?source.hadithLanguage:'en'),
+    hadithTranslation:legacyApiHadithDefault||removedHadithProvider?'eng':(typeof source.hadithTranslation==='string'&&source.hadithTranslation.trim()?source.hadithTranslation:'eng'),
     tafsirProvider:typeof source.tafsirProvider==='string'&&source.tafsirProvider.trim()?source.tafsirProvider:DEFAULT_SETTINGS.tafsirProvider,
     tafsirId:typeof source.tafsirId==='string'&&source.tafsirId.trim()?source.tafsirId:DEFAULT_SETTINGS.tafsirId,
     tafsirLanguage:typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage,

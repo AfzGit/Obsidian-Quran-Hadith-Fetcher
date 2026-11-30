@@ -8,7 +8,7 @@ import { COMMAND_DEFINITIONS } from '../../core/commands';
 
 test('command palette defaults expose only fetch, normalization, and health commands',()=>{
   const enabled=COMMAND_DEFINITIONS.filter(command=>command.defaultEnabled).map(command=>command.id);
-  assert.deepEqual(enabled,['fetch-quran','fetch-hadith','all-in-one','check-provider-health','normalize-salutations']);
+  assert.deepEqual(enabled,['fetch-quran','fetch-hadith','all-in-one','all-in-one-tab','check-provider-health','normalize-salutations']);
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-quran')?.name,'Fetch Quran');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-hadith')?.name,'Fetch Hadith');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-quran-provider')?.name,'Set Quran content provider');
@@ -149,6 +149,15 @@ test('Standard English defaults on and migrates safely',()=>{
 test('legacy provider defaults migrate to Al Quran Cloud',()=>{
   const migrated=migrateSettings({schemaVersion:10,quranProvider:'quran-unlocked'});
   assert.equal(migrated.quranProvider,'alquran-cloud');
+});
+
+test('removed Hadith providers migrate to the default provider',()=>{
+  for(const hadithProvider of ['kafela','sahih-al-bukhari']){
+    const migrated=migrateSettings({schemaVersion:15,hadithProvider,hadithLanguage:'ar',hadithTranslation:'ar'});
+    assert.equal(migrated.hadithProvider,'hadith-api');
+    assert.equal(migrated.hadithLanguage,'en');
+    assert.equal(migrated.hadithTranslation,'eng');
+  }
 });
 
 test('RA normalization defaults off and persists',()=>{

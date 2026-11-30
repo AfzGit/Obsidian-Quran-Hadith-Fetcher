@@ -36,9 +36,7 @@ function providerLabelForUrl(url:string):string {
     if(host.endsWith('alquran.cloud')) return 'Al Quran Cloud';
     if(host.endsWith('ummahapi.com')) return 'UmmahAPI';
     if(host.endsWith('hadithapi.pages.dev')) return 'Hadith API (pages.dev)';
-    if(host.endsWith('sahih-al-bukhari.com')) return 'Sahih al-Bukhari API';
     if(host.endsWith('quranpedia.net')) return 'Quranpedia';
-    if(host.endsWith('kafela.net')) return 'Kafela API';
     return host;
   } catch {
     return 'provider';

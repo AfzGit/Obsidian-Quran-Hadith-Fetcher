@@ -1,0 +1,452 @@
+import { Component, ItemView, MarkdownRenderer, Notice, Setting, setIcon, type ToggleComponent, type WorkspaceLeaf } from 'obsidian';
+import { SURAH_NAMES } from '../core/quran';
+import { formatHadithCollectionLabel, hadithCollectionOrder } from '../core/catalog';
+import { parseHadithReferences, parseQuranReference } from '../parsing/references';
+import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference } from '../domain/models';
+import type { PreviewNavigation, PreviewTarget } from './modals';
+
+export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
+
+export interface AllInOneViewState {
+  tab:'quran'|'hadith';
+  surah:number;
+  ayah:string;
+  book:string;
+  reference:string;
+}
+
+export interface AllInOneHadithCapabilities {
+  grading:boolean;
+  sanad:boolean;
+  providerReference:boolean;
+  providerReferenceDefault:boolean;
+}
+
+export interface AllInOneViewHost {
+  getState():AllInOneViewState;
+  saveState(state:AllInOneViewState):Promise<void>;
+  quranOptions():OutputOptions;
+  hadithOptions():OutputOptions;
+  saveQuranOptions(options:OutputOptions):Promise<void>;
+  saveHadithOptions(options:OutputOptions):Promise<void>;
+  listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>;
+  hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
+  fetchQuran(reference:QuranReference, options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
+  fetchHadith(collection:CollectionDefinition, references:HadithReference[], collections:CollectionDefinition[], options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
+  insertMarkdown(markdown:string):void;
+}
+
+/**
+ * Workspace-tab version of the all-in-one fetcher. The controls and the live
+ * preview occupy the same view so users can navigate, adjust ranges, and insert
+ * without leaving the tab. Fetching is delegated to the host so provider,
+ * formatting, and navigation behavior stays identical to the modal flow.
+ */
+export class AllInOneView extends ItemView {
+  private readonly initialState:AllInOneViewState;
+  private tab:'quran'|'hadith';
+  private readonly quranOptions:OutputOptions;
+  private readonly hadithOptions:OutputOptions;
+  private collections:CollectionDefinition[]=[];
+  private collectionsLoaded=false;
+  private collectionsAbort?:AbortController;
+
+  private quranPane?:HTMLElement;
+  private hadithPane?:HTMLElement;
+  private surahSelect?:HTMLSelectElement;
+  private ayahInput?:HTMLInputElement;
+  private collectionSelect?:HTMLSelectElement;
+  private referenceInput?:HTMLInputElement;
+  private providerReferenceToggle=false;
+  private providerReferenceSetting?:Setting;
+  private providerReferenceToggleComponent?:ToggleComponent;
+  private providerReferenceUserChanged=false;
+  private errorEl?:HTMLElement;
+  private fetchButton?:HTMLButtonElement;
+
+  private previewText?:HTMLTextAreaElement;
+  private renderedEl?:HTMLElement;
+  private renderedView=false;
+  private readonly renderComponent=new Component();
+  private markdown='';
+  private previewNavigation:PreviewNavigation={};
+  private goToRow?:HTMLElement;
+  private goToInput?:HTMLInputElement;
+  private rangeActions?:HTMLElement;
+  private backButton?:HTMLButtonElement;
+  private previousButton?:HTMLButtonElement;
+  private nextButton?:HTMLButtonElement;
+  private decreaseRangeButton?:HTMLButtonElement;
+  private increaseRangeButton?:HTMLButtonElement;
+  private copyButton?:HTMLButtonElement;
+  private insertButton?:HTMLButtonElement;
+  private readonly target:PreviewTarget;
+
+  constructor(leaf:WorkspaceLeaf, private readonly host:AllInOneViewHost){
+    super(leaf);
+    this.initialState=host.getState();
+    this.tab=this.initialState.tab;
+    this.quranOptions={...host.quranOptions()};
+    this.hadithOptions={...host.hadithOptions()};
+    this.target={
+      setMarkdown:markdown=>this.applyMarkdown(markdown),
+      setNavigation:navigation=>this.applyNavigation(navigation),
+    };
+  }
+
+  override getViewType():string { return ALL_IN_ONE_VIEW_TYPE; }
+  override getDisplayText():string { return 'Quran & Hadith Fetcher'; }
+  override getIcon(){ return 'book-open'; }
+
+  protected override async onOpen():Promise<void>{
+    this.renderComponent.load();
+    this.contentEl.empty();
+    this.contentEl.addClass('qhf-aio-view');
+    this.renderShell();
+    await this.loadCollections();
+  }
+
+  protected override async onClose():Promise<void>{
+    this.collectionsAbort?.abort();
+    this.renderComponent.unload();
+    this.contentEl.empty();
+  }
+
+  private renderShell():void{
+    const controls=this.contentEl.createDiv({cls:'qhf-aio-controls'});
+    const tabs=controls.createDiv({cls:'qhf-tabs'});
+    const quranTab=tabs.createEl('button',{text:'Quran',cls:'qhf-tab'});
+    const hadithTab=tabs.createEl('button',{text:'Hadith',cls:'qhf-tab'});
+    this.quranPane=controls.createDiv({cls:'qhf-tab-pane'});
+    this.hadithPane=controls.createDiv({cls:'qhf-tab-pane'});
+    this.renderQuranPane();
+    this.renderHadithPane();
+    this.errorEl=controls.createDiv({cls:'qhf-input-error'});
+    const actions=controls.createDiv({cls:'qhf-aio-fetch-actions'});
+    this.fetchButton=actions.createEl('button',{text:'Fetch',cls:'mod-cta'});
+    this.fetchButton.onclick=()=>{void this.fetchCurrent();};
+
+    const syncTabs=()=>{
+      quranTab.toggleClass('qhf-tab-active',this.tab==='quran');
+      hadithTab.toggleClass('qhf-tab-active',this.tab==='hadith');
+      this.quranPane?.toggleClass('qhf-tab-pane-hidden',this.tab!=='quran');
+      this.hadithPane?.toggleClass('qhf-tab-pane-hidden',this.tab!=='hadith');
+    };
+    quranTab.onclick=()=>{
+      if(this.tab==='quran')return;
+      this.tab='quran';
+      syncTabs();
+      this.clearPreview();
+      void this.persistState();
+    };
+    hadithTab.onclick=()=>{
+      if(this.tab==='hadith')return;
+      this.tab='hadith';
+      syncTabs();
+      this.clearPreview();
+      void this.persistState();
+    };
+    syncTabs();
+
+    const preview=this.contentEl.createDiv({cls:'qhf-aio-preview'});
+    this.renderPreview(preview);
+  }
+
+  private renderQuranPane():void{
+    if(!this.quranPane)return;
+    this.quranPane.empty();
+    new Setting(this.quranPane).setName('Surah').addDropdown(dropdown=>{
+      this.surahSelect=dropdown.selectEl;
+      SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
+      dropdown.setValue(String(this.initialState.surah));
+    });
+    new Setting(this.quranPane).setName('Ayah').addText(input=>{
+      this.ayahInput=input.inputEl;
+      input.setPlaceholder('e.g. 1 or 1-5').setValue(this.initialState.ayah);
+      this.ayahInput.inputMode='text';
+    });
+    this.toggle(this.quranPane,'Arabic text',()=>this.quranOptions.arabic,value=>{this.quranOptions.arabic=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,'English text',()=>this.quranOptions.english,value=>{this.quranOptions.english=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;},()=>this.saveQuranOptions());
+    new Setting(this.quranPane).setName('Ayah formatting').addDropdown(dropdown=>dropdown
+      .addOptions({
+        'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
+        'alternate':'Alternate Arabic / English','numbered':'Line by line with numbering',
+      })
+      .setValue(this.quranOptions.quranRangeMode)
+      .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];void this.saveQuranOptions();}));
+  }
+
+  private renderHadithPane():void{
+    if(!this.hadithPane)return;
+    const previousBook=this.collectionSelect?.value || this.initialState.book;
+    const previousReference=this.referenceInput?.value || this.initialState.reference;
+    this.hadithPane.empty();
+    if(!this.collections.length){
+      this.hadithPane.createDiv({
+        cls:'qhf-aio-empty',
+        text:this.collectionsLoaded ? 'No Hadith books are available for the current provider.' : 'Loading Hadith books…',
+      });
+      return;
+    }
+    const capabilities=this.host.hadithCapabilities(this.collections);
+    new Setting(this.hadithPane).setName('Hadith book').addDropdown(dropdown=>{
+      this.collectionSelect=dropdown.selectEl;
+      const sorted=[...this.collections].sort((a,b)=>hadithCollectionOrder(a.id)-hadithCollectionOrder(b.id)||a.name.localeCompare(b.name));
+      for(const collection of sorted) dropdown.addOption(collection.id,formatHadithCollectionLabel(collection));
+      const initialBook=sorted.find(collection=>collection.id===previousBook)?.id ?? sorted[0]?.id;
+      if(initialBook) dropdown.setValue(initialBook);
+    });
+    new Setting(this.hadithPane).setName('Reference').addText(input=>{
+      this.referenceInput=input.inputEl;
+      input.setPlaceholder('e.g. 1, 5, 10-15').setValue(previousReference);
+      this.referenceInput.inputMode='text';
+    });
+    if(capabilities.providerReference){
+      this.providerReferenceUserChanged=false;
+      this.providerReferenceToggle=capabilities.providerReferenceDefault;
+      this.providerReferenceSetting=new Setting(this.hadithPane).setName('Use in-book reference').setDesc('Use the provider\'s internal Sahih Muslim numbering.');
+      this.providerReferenceSetting.addToggle(toggle=>{
+        this.providerReferenceToggleComponent=toggle;
+        toggle.setValue(this.providerReferenceToggle).onChange(value=>{this.providerReferenceToggle=value;this.providerReferenceUserChanged=true;});
+      });
+      const select=this.collectionSelect;
+      if(select) select.onchange=()=>this.syncProviderReferenceVisibility();
+      this.syncProviderReferenceVisibility();
+    }
+    this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;},()=>this.saveHadithOptions());
+    this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
+    if(capabilities.grading) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;},()=>this.saveHadithOptions());
+    this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;},()=>this.saveHadithOptions());
+    if(capabilities.sanad) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;},()=>this.saveHadithOptions());
+  }
+
+  private syncProviderReferenceVisibility():void{
+    const isMuslim=this.collectionSelect?.value.toLowerCase()==='muslim';
+    this.providerReferenceSetting?.settingEl.toggleClass('qhf-hidden',!isMuslim);
+    if(!isMuslim){
+      this.providerReferenceToggle=false;
+      this.providerReferenceToggleComponent?.setValue(false);
+    } else if(!this.providerReferenceUserChanged){
+      const capabilities=this.host.hadithCapabilities(this.collections);
+      this.providerReferenceToggle=capabilities.providerReferenceDefault;
+      this.providerReferenceToggleComponent?.setValue(this.providerReferenceToggle);
+    }
+  }
+
+  private toggle(parent:HTMLElement,name:string,get:()=>boolean,set:(value:boolean)=>void,persist:()=>void):void{
+    new Setting(parent).setName(name).addToggle(toggle=>toggle.setValue(get()).onChange(value=>{set(value);persist();}));
+  }
+
+  private renderPreview(parent:HTMLElement):void{
+    const header=parent.createDiv({cls:'qhf-aio-preview-header'});
+    header.createEl('strong',{text:'Preview'});
+    const renderedLabel=header.createEl('label',{cls:'qhf-aio-rendered-toggle'});
+    const renderedCheckbox=renderedLabel.createEl('input',{type:'checkbox'});
+    renderedCheckbox.checked=this.renderedView;
+    renderedCheckbox.onchange=()=>{void this.setRenderedView(renderedCheckbox.checked);};
+    renderedLabel.createSpan({text:'Rendered view'});
+
+    this.previewText=parent.createEl('textarea',{cls:'qhf-preview qhf-preview-scroll'});
+    this.previewText.value=this.markdown;
+    this.previewText.placeholder='Fetch a reference to see the preview.';
+    this.previewText.readOnly=false;
+    this.previewText.rows=24;
+    this.previewText.spellcheck=false;
+    this.renderedEl=parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-preview-scroll qhf-hidden'});
+
+    this.goToRow=parent.createDiv({cls:'qhf-preview-goto'});
+    this.goToRow.createSpan({text:'Go to:'});
+    this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
+    this.goToInput.placeholder='e.g. 2:255';
+    const go=this.goToRow.createEl('button',{text:'Go'});
+    const submitGo=()=>{
+      const value=this.goToInput?.value.trim();
+      if(value) this.previewNavigation.onGoTo?.(value);
+    };
+    go.onclick=submitGo;
+    this.goToInput.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();submitGo();}
+    });
+
+    this.rangeActions=parent.createDiv({cls:'qhf-preview-range-actions'});
+    this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
+    setIcon(this.decreaseRangeButton,'minus');
+    this.decreaseRangeButton.createSpan({text:'Decrease Range'});
+    this.decreaseRangeButton.onclick=()=>this.previewNavigation.onDecreaseRange?.();
+    this.increaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
+    setIcon(this.increaseRangeButton,'plus');
+    this.increaseRangeButton.createSpan({text:'Increase Range'});
+    this.increaseRangeButton.onclick=()=>this.previewNavigation.onIncreaseRange?.();
+
+    const row=parent.createDiv({cls:'qhf-modal-actions qhf-aio-preview-actions'});
+    const nav=row.createDiv({cls:'qhf-preview-nav'});
+    this.previousButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
+    setIcon(this.previousButton,'chevron-left');
+    this.previousButton.createSpan({text:'Previous'});
+    this.previousButton.onclick=()=>this.previewNavigation.onPrevious?.();
+    this.nextButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
+    setIcon(this.nextButton,'chevron-right');
+    this.nextButton.createSpan({text:'Next'});
+    this.nextButton.onclick=()=>this.previewNavigation.onNext?.();
+    this.backButton=row.createEl('button',{text:'Back'});
+    this.backButton.onclick=()=>this.previewNavigation.onBack?.();
+    this.copyButton=row.createEl('button',{text:'Copy'});
+    this.copyButton.onclick=()=>{void this.copyMarkdown();};
+    this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
+    this.insertButton.onclick=()=>{if(this.markdown)this.host.insertMarkdown(this.markdown);};
+
+    this.syncNavigation();
+    this.updatePreviewActions();
+    if(this.renderedView) void this.setRenderedView(true);
+  }
+
+  private applyMarkdown(markdown:string):void{
+    this.markdown=markdown;
+    if(this.previewText){
+      this.previewText.value=markdown;
+      this.previewText.scrollTop=0;
+    }
+    if(this.renderedView) void this.renderRendered();
+    this.updatePreviewActions();
+  }
+
+  private applyNavigation(navigation:PreviewNavigation):void{
+    this.previewNavigation=navigation;
+    this.syncNavigation();
+  }
+
+  private syncNavigation():void{
+    this.backButton?.toggleClass('qhf-hidden',!this.previewNavigation.onBack);
+    this.previousButton?.toggleClass('qhf-hidden',!this.previewNavigation.onPrevious);
+    this.nextButton?.toggleClass('qhf-hidden',!this.previewNavigation.onNext);
+    this.rangeActions?.toggleClass('qhf-hidden',!this.previewNavigation.onDecreaseRange&&!this.previewNavigation.onIncreaseRange);
+    this.decreaseRangeButton?.toggleClass('qhf-hidden',!this.previewNavigation.onDecreaseRange);
+    this.increaseRangeButton?.toggleClass('qhf-hidden',!this.previewNavigation.onIncreaseRange);
+    this.goToRow?.toggleClass('qhf-hidden',!this.previewNavigation.onGoTo);
+  }
+
+  private updatePreviewActions():void{
+    const enabled=this.markdown.length>0;
+    if(this.insertButton) this.insertButton.disabled=!enabled;
+    if(this.copyButton) this.copyButton.disabled=!enabled;
+  }
+
+  private clearPreview():void{
+    this.markdown='';
+    if(this.previewText) this.previewText.value='';
+    this.renderedEl?.empty();
+    this.previewNavigation={};
+    this.syncNavigation();
+    this.updatePreviewActions();
+    if(this.tab==='quran') this.ayahInput?.focus();
+    else this.referenceInput?.focus();
+  }
+
+  private async setRenderedView(value:boolean):Promise<void>{
+    this.renderedView=value;
+    this.previewText?.toggleClass('qhf-hidden',value);
+    this.renderedEl?.toggleClass('qhf-hidden',!value);
+    if(value) await this.renderRendered();
+  }
+
+  private async renderRendered():Promise<void>{
+    if(!this.renderedEl) return;
+    this.renderedEl.empty();
+    await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+  }
+
+  private async copyMarkdown():Promise<void>{
+    try{
+      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+      await navigator.clipboard.writeText(this.markdown);
+      new Notice('Copied to clipboard.');
+    }catch{
+      new Notice('Could not copy to clipboard.');
+    }
+  }
+
+  private async fetchCurrent():Promise<void>{
+    if(!this.errorEl) return;
+    this.errorEl.empty();
+    if(this.tab==='quran'){
+      if(!this.surahSelect||!this.ayahInput) return;
+      const reference=parseQuranReference(`${this.surahSelect.value}:${normalizeRange(this.ayahInput.value)}`);
+      if(!reference){this.errorEl.setText('Enter a valid Ayah number or range.');return;}
+      this.setBusy(true);
+      try{
+        await this.persistState();
+        await this.host.fetchQuran(reference,{...this.quranOptions},this.target,()=>this.clearPreview());
+      }finally{
+        this.setBusy(false);
+      }
+      return;
+    }
+    if(!this.collectionSelect||!this.referenceInput) return;
+    const collection=this.collections.find(item=>item.id===this.collectionSelect?.value);
+    if(!collection){this.errorEl.setText('Select a Hadith book.');return;}
+    const normalized=normalizeRange(this.referenceInput.value).toLowerCase();
+    const references=parseHadithReferences(`${collection.id}:${normalized}`)?.map(reference=>this.providerReferenceToggle ? {...reference,referenceSystem:'provider' as const} : reference);
+    if(!references){this.errorEl.setText('Enter a valid Hadith reference or range.');return;}
+    this.setBusy(true);
+    try{
+      await this.persistState();
+      await this.host.fetchHadith(collection,references,this.collections,{...this.hadithOptions},this.target,()=>this.clearPreview());
+    }finally{
+      this.setBusy(false);
+    }
+  }
+
+  private setBusy(busy:boolean):void{
+    if(!this.fetchButton) return;
+    this.fetchButton.disabled=busy;
+    this.fetchButton.setText(busy ? 'Fetching…' : 'Fetch');
+  }
+
+  private currentState():AllInOneViewState{
+    return {
+      tab:this.tab,
+      surah:Number(this.surahSelect?.value ?? this.initialState.surah),
+      ayah:this.ayahInput?.value ?? this.initialState.ayah,
+      book:this.collectionSelect?.value ?? this.initialState.book,
+      reference:this.referenceInput?.value ?? this.initialState.reference,
+    };
+  }
+
+  private async persistState():Promise<void>{
+    await this.host.saveState(this.currentState());
+  }
+
+  private saveQuranOptions():void{
+    void this.host.saveQuranOptions({...this.quranOptions});
+  }
+
+  private saveHadithOptions():void{
+    void this.host.saveHadithOptions({...this.hadithOptions});
+  }
+
+  private async loadCollections():Promise<void>{
+    this.collectionsAbort?.abort();
+    const controller=new AbortController();
+    this.collectionsAbort=controller;
+    try{
+      const collections=await this.host.listCollections(controller.signal);
+      if(controller.signal.aborted) return;
+      this.collections=collections;
+      this.collectionsLoaded=true;
+      this.renderHadithPane();
+    }catch(error){
+      if(controller.signal.aborted) return;
+      this.collectionsLoaded=true;
+      this.collections=[];
+      this.renderHadithPane();
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not load Hadith books.');
+    }
+  }
+}
+
+function normalizeRange(value:string):string{
+  return value.replace(/\s*[-–—]\s*/u,'-').trim();
+}
