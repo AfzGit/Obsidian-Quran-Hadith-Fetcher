@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Added SVG icons to settings tabs and headings, All-in-one tabs and form labels, preview controls, and action buttons for clearer navigation.
 - Reorganized the settings page into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs. The tab bar wraps on narrow screens, and changing a setting keeps both the active tab and the scroll position.
