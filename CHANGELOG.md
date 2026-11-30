@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added SVG icons to settings tabs and headings, All-in-one tabs and form labels, preview controls, and action buttons for clearer navigation.
 - Reorganized the settings page into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs. The tab bar wraps on narrow screens, and changing a setting keeps both the active tab and the scroll position.
 - Added a workspace-tab **All-in-one fetcher** with inline Quran/Hadith provider selectors, reference controls, live preview, range navigation, rendered Markdown, and insertion into the active note.
 - Added Quran and Hadith provider selectors as the first controls in the All-in-one fetcher dialog and tab. Changing a provider updates its default translation and reloads the available Hadith books.

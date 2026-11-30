@@ -1,11 +1,12 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type SearchResult, type ToggleComponent } from 'obsidian';
+import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
+import { setButtonIcon, setSettingNameIcon } from './icons';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 
@@ -81,9 +82,16 @@ export class InputModal extends Modal {
     referenceSetting.addText(t=>{this.input=t.inputEl;t.setPlaceholder(this.placeholder).setValue(this.initial);this.input.type=this.inputType;this.input.inputMode=this.inputMode;this.input.autocomplete='off';this.input.spellcheck=false;});
     this.errorEl=this.contentEl.createDiv({cls:'qhf-input-error'});
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    if(this.options?.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.options?.onBack?.();};
-    row.createEl('button',{text:'Cancel'}).onclick=()=>{this.close();this.onCancel();};
+    if(this.options?.onBack){
+      const back=row.createEl('button',{text:'Back'});
+      setButtonIcon(back,'arrow-left');
+      back.onclick=()=>{this.close();this.options?.onBack?.();};
+    }
+    const cancel=row.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
+    cancel.onclick=()=>{this.close();this.onCancel();};
     const submit=row.createEl('button',{text:'Continue',cls:'mod-cta'});
+    setButtonIcon(submit,'check');
     const submitValue=()=>{
       const value=this.input.value.trim();
       const error=this.validateInput?.(value,this.useProviderReference) ?? null;
@@ -130,8 +138,12 @@ export class CommandVisibilityModal extends Modal {
       new Setting(this.contentEl).setName(item.name).addToggle(t=>t.setValue(item.enabled).onChange(v=>{draft[item.id]=v;}));
     }
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    row.createEl('button',{text:'Cancel'}).onclick=()=>this.close();
-    row.createEl('button',{text:'Save',cls:'mod-cta'}).onclick=()=>{this.close();void this.onSave(draft);};
+    const cancel=row.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
+    cancel.onclick=()=>this.close();
+    const save=row.createEl('button',{text:'Save',cls:'mod-cta'});
+    setButtonIcon(save,'save');
+    save.onclick=()=>{this.close();void this.onSave(draft);};
   }
   override onClose():void{ this.contentEl.empty(); }
 }
@@ -221,10 +233,16 @@ export class OptionsModal extends Modal {
     }
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    if(this.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.onBack?.();};
+    if(this.onBack){
+      const back=row.createEl('button',{text:'Back'});
+      setButtonIcon(back,'arrow-left');
+      back.onclick=()=>{this.close();this.onBack?.();};
+    }
     const cancel=row.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
     cancel.onclick=()=>{this.close();this.onCancel();};
     const submit=row.createEl('button',{text:'Fetch',cls:'mod-cta'});
+    setButtonIcon(submit,'download');
     let fetching=false;
     const submitOptions=async()=>{
       if(fetching)return;
@@ -333,6 +351,8 @@ export class AllInOneModal extends Modal {
     const tabs=this.contentEl.createDiv({cls:'qhf-tabs'});
     const quranTab=tabs.createEl('button',{text:'Quran',cls:'qhf-tab'});
     const hadithTab=tabs.createEl('button',{text:'Hadith',cls:'qhf-tab'});
+    setButtonIcon(quranTab,'book-open');
+    setButtonIcon(hadithTab,'library');
     this.quranPane=this.contentEl.createDiv({cls:'qhf-tab-pane'});
     this.hadithPane=this.contentEl.createDiv({cls:'qhf-tab-pane'});
     this.renderQuranPane();
@@ -349,8 +369,11 @@ export class AllInOneModal extends Modal {
 
     this.errorEl=this.contentEl.createDiv({cls:'qhf-input-error'});
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    row.createEl('button',{text:'Cancel'}).onclick=()=>{this.close();this.config.onCancel();};
+    const cancel=row.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
+    cancel.onclick=()=>{this.close();this.config.onCancel();};
     const submit=row.createEl('button',{text:'Fetch',cls:'mod-cta'});
+    setButtonIcon(submit,'download');
     submit.onclick=()=>{void this.submit(submit);};
     this.contentEl.addEventListener('keydown',(event)=>{
       if(event.key==='Enter'){event.preventDefault();event.stopPropagation();void this.submit(submit);}
@@ -362,16 +385,22 @@ export class AllInOneModal extends Modal {
     const previousSurah=this.surahSelect?.value ?? String(this.config.initialSurah ?? 1);
     const previousAyah=this.ayahInput?.value ?? this.config.initialAyah ?? '1';
     this.quranPane.empty();
-    new Setting(this.quranPane).setName('Quran provider').addDropdown(dropdown=>{
+    const quranProviderSetting=new Setting(this.quranPane).setName('Quran provider');
+    setSettingNameIcon(quranProviderSetting,'cloud');
+    quranProviderSetting.addDropdown(dropdown=>{
       for(const provider of this.config.quranProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.quranProvider).onChange(value=>{void this.changeProvider('quran',value);});
     });
-    new Setting(this.quranPane).setName('Surah').addDropdown(dropdown=>{
+    const surahSetting=new Setting(this.quranPane).setName('Surah');
+    setSettingNameIcon(surahSetting,'book-open');
+    surahSetting.addDropdown(dropdown=>{
       this.surahSelect=dropdown.selectEl;
       SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
       dropdown.setValue(previousSurah);
     });
-    new Setting(this.quranPane).setName('Ayah').addText(input=>{
+    const ayahSetting=new Setting(this.quranPane).setName('Ayah');
+    setSettingNameIcon(ayahSetting,'hash');
+    ayahSetting.addText(input=>{
       this.ayahInput=input.inputEl;
       input.setPlaceholder('e.g. 1 or 1-5').setValue(previousAyah);
       this.ayahInput.inputMode='text';
@@ -382,7 +411,9 @@ export class AllInOneModal extends Modal {
     if(this.quranFootnotesAvailable) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;});
     else this.quranOptions.quranFootnotes=false;
     this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;});
-    new Setting(this.quranPane).setName('Ayah formatting').addDropdown(dropdown=>dropdown
+    const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
+    setSettingNameIcon(formattingSetting,'text');
+    formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','numbered':'Line by line with numbering',
@@ -395,18 +426,24 @@ export class AllInOneModal extends Modal {
     const previousBook=this.collectionSelect?.value ?? this.config.initialBook;
     const previousReference=this.referenceInput?.value ?? this.config.initialReference ?? '1';
     this.hadithPane.empty();
-    new Setting(this.hadithPane).setName('Hadith provider').addDropdown(dropdown=>{
+    const hadithProviderSetting=new Setting(this.hadithPane).setName('Hadith provider');
+    setSettingNameIcon(hadithProviderSetting,'library');
+    hadithProviderSetting.addDropdown(dropdown=>{
       for(const provider of this.config.hadithProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.hadithProvider).onChange(value=>{void this.changeProvider('hadith',value);});
     });
-    new Setting(this.hadithPane).setName('Hadith book').addDropdown(dropdown=>{
+    const bookSetting=new Setting(this.hadithPane).setName('Hadith book');
+    setSettingNameIcon(bookSetting,'book');
+    bookSetting.addDropdown(dropdown=>{
       this.collectionSelect=dropdown.selectEl;
       const sorted=[...this.collections].sort((a,b)=>hadithCollectionOrder(a.id)-hadithCollectionOrder(b.id)||a.name.localeCompare(b.name));
       for(const collection of sorted) dropdown.addOption(collection.id,formatHadithCollectionLabel(collection));
       const initialBook=sorted.find(collection=>collection.id===previousBook)?.id ?? sorted[0]?.id;
       if(initialBook) dropdown.setValue(initialBook);
     });
-    new Setting(this.hadithPane).setName('Reference').addText(input=>{
+    const referenceSetting=new Setting(this.hadithPane).setName('Reference');
+    setSettingNameIcon(referenceSetting,'hash');
+    referenceSetting.addText(input=>{
       this.referenceInput=input.inputEl;
       input.setPlaceholder('e.g. 1, 5, 10-15').setValue(previousReference);
       this.referenceInput.inputMode='text';
@@ -536,9 +573,14 @@ export class ReplacementRuleModal extends Modal {
     const isValid=()=>draft.from.trim().length>0 && draft.to.trim().length>0;
     const updateValidation=()=>{validation.setText(isValid() ? '' : 'Preconversion and postconversion are required.');saveButton.disabled=!isValid();};
     const actions=this.contentEl.createDiv({cls:'qhf-modal-actions'});
-    actions.createEl('button',{text:'Cancel'}).onclick=()=>{this.close();this.onCancel();};
-    actions.createEl('button',{text:'Delete'}).onclick=()=>{this.close();void this.onDelete();};
+    const cancel=actions.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
+    cancel.onclick=()=>{this.close();this.onCancel();};
+    const deleteButton=actions.createEl('button',{text:'Delete'});
+    setButtonIcon(deleteButton,'trash-2');
+    deleteButton.onclick=()=>{this.close();void this.onDelete();};
     const saveButton=actions.createEl('button',{text:'Save',cls:'mod-cta'});
+    setButtonIcon(saveButton,'save');
     saveButton.onclick=()=>{if(!isValid()){updateValidation();return;}Object.assign(this.rule,draft);this.close();void this.onSave(draft);};
     updateValidation();
   }
@@ -633,6 +675,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
     const renderedCheckbox=renderedLabel.createEl('input',{type:'checkbox'});
     renderedCheckbox.checked=this.renderedView;
     renderedCheckbox.onchange=()=>{void this.setRenderedView(renderedCheckbox.checked);};
+    const renderedIcon=renderedLabel.createSpan({cls:'qhf-inline-icon'});
+    setIcon(renderedIcon,'eye');
     renderedLabel.createSpan({text:'Rendered view'});
     this.textarea=this.contentEl.createEl('textarea',{cls:'qhf-preview qhf-preview-scroll'});
     this.textarea.value=this.markdown;
@@ -646,6 +690,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
     this.goToInput.placeholder='e.g. 2:255 or 255';
     const go=this.goToRow.createEl('button',{text:'Go'});
+    setButtonIcon(go,'arrow-right');
     const submitGo=()=>{
       const value=this.goToInput?.value.trim();
       if(value) this.onGoTo?.(value);
@@ -676,9 +721,17 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.nextButton.createSpan({text:'Next'});
     this.nextButton.onclick=()=>this.onNext?.();
     this.syncNavigation();
-    if(this.onBack) row.createEl('button',{text:'Back'}).onclick=()=>{this.close();this.onBack?.();};
-    row.createEl('button',{text:'Cancel'}).onclick=()=>this.close();
-    row.createEl('button',{text:'Copy'}).onclick=()=>{
+    if(this.onBack){
+      const back=row.createEl('button',{text:'Back'});
+      setButtonIcon(back,'arrow-left');
+      back.onclick=()=>{this.close();this.onBack?.();};
+    }
+    const cancel=row.createEl('button',{text:'Cancel'});
+    setButtonIcon(cancel,'x');
+    cancel.onclick=()=>this.close();
+    const copy=row.createEl('button',{text:'Copy'});
+    setButtonIcon(copy,'copy');
+    copy.onclick=()=>{
       void (async()=>{
         try{
           // Clipboard.writeText is the cross-platform Web API recommended by
@@ -694,6 +747,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
       })();
     };
     this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
+    setButtonIcon(this.insertButton,'check');
     this.insertButton.onclick=()=>{const value=this.textarea.value;this.close();this.onInsert(value);};
 
     // Obsidian may restore focus to the preview textarea while the modal is
@@ -763,23 +817,23 @@ export class OfflineDatabaseModal extends Modal {
     this.createFilterButton(filterRow,'Downloaded',()=>{
       this.showDownloadedOnly=!this.showDownloadedOnly;
       this.render();
-    },()=>this.showDownloadedOnly);
+    },()=>this.showDownloadedOnly,'download');
     this.createFilterButton(filterRow,'Quran',()=>{
       this.showQuran=!this.showQuran;
       this.render();
-    },()=>this.showQuran);
+    },()=>this.showQuran,'book-open');
     this.createFilterButton(filterRow,'Quran Translation',()=>{
       this.showQuranTranslation=!this.showQuranTranslation;
       this.render();
-    },()=>this.showQuranTranslation);
+    },()=>this.showQuranTranslation,'languages');
     this.createFilterButton(filterRow,'Hadith',()=>{
       this.showHadith=!this.showHadith;
       this.render();
-    },()=>this.showHadith);
+    },()=>this.showHadith,'library');
     this.createFilterButton(filterRow,'Tafsir',()=>{
       this.showTafsir=!this.showTafsir;
       this.render();
-    },()=>this.showTafsir);
+    },()=>this.showTafsir,'book');
 
     this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'});
     this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
@@ -787,8 +841,9 @@ export class OfflineDatabaseModal extends Modal {
     window.setTimeout(()=>this.searchInput.focus(),0);
   }
 
-  private createFilterButton(parent:HTMLElement,label:string,onClick:()=>void,isActive:()=>boolean):HTMLButtonElement {
+  private createFilterButton(parent:HTMLElement,label:string,onClick:()=>void,isActive:()=>boolean,icon:IconName):HTMLButtonElement {
     const button=parent.createEl('button',{text:label,cls:'qhf-filter-button'});
+    setButtonIcon(button,icon);
     button.type='button';
     const sync=()=>{
       const active=isActive();
@@ -861,12 +916,15 @@ export class OfflineDatabaseModal extends Modal {
       if(this.states.has(definition.id)){
         if(definition.parts.length){
           const reinstall=row.createEl('button',{text:'Reinstall'});
+          setButtonIcon(reinstall,'refresh-cw');
           reinstall.onclick=()=>void this.install(definition,reinstall);
         }
         const remove=row.createEl('button',{text:'Remove'});
+        setButtonIcon(remove,'trash-2');
         remove.onclick=()=>void this.remove(definition,remove);
       }else{
         const install=row.createEl('button',{text:'Install'});
+        setButtonIcon(install,'download');
         install.onclick=()=>void this.install(definition,install);
       }
     }

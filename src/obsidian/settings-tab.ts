@@ -1,5 +1,5 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
-import type { SettingDefinitionItem } from 'obsidian';
+import type { IconName, SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import type { Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
@@ -11,16 +11,17 @@ import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
+import { setButtonIcon, setSettingNameIcon } from './icons';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
 const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-pages':'Hadith API (pages.dev)'};
 
 type SettingsTabId='providers'|'formatting'|'text'|'general';
-const SETTINGS_TABS:ReadonlyArray<{id:SettingsTabId;label:string}>=[
-  {id:'providers',label:'Providers'},
-  {id:'formatting',label:'Formatting'},
-  {id:'text',label:'Text Conversions'},
-  {id:'general',label:'General'},
+const SETTINGS_TABS:ReadonlyArray<{id:SettingsTabId;label:string;icon:IconName}>=[
+  {id:'providers',label:'Providers',icon:'cloud'},
+  {id:'formatting',label:'Formatting',icon:'sliders-horizontal'},
+  {id:'text',label:'Text Conversions',icon:'languages'},
+  {id:'general',label:'General',icon:'settings'},
 ];
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
@@ -142,7 +143,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     const {containerEl}=this;
     containerEl.empty();
     containerEl.addClass('qhf-settings-root');
-    new Setting(containerEl).setName('Quran & Hadith Fetcher').setHeading();
+    const title=new Setting(containerEl).setName('Quran & Hadith Fetcher').setHeading();
+    setSettingNameIcon(title,'book-open');
     this.renderSettingsTabs(containerEl);
 
     const content=containerEl.createDiv({cls:'qhf-settings-tab-content',attr:{role:'tabpanel'}});
@@ -177,6 +179,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         attr:{type:'button',role:'tab','aria-selected':String(active),tabindex:active?'0':'-1'},
       });
       button.toggleClass('qhf-settings-tab-active',active);
+      setButtonIcon(button,tab.icon);
       button.onclick=()=>this.switchSettingsTab(tab.id);
     }
   }
@@ -184,19 +187,19 @@ export class FetcherSettingTab extends PluginSettingTab {
   private renderActiveTab(containerEl:HTMLElement,token:number):void {
     switch(this.activeTab){
       case 'providers':
-        this.renderSectionHeading(containerEl,'Provider Settings for Quran & Hadith','Choose Quran, Hadith, and Tafsir sources, translations, and link destinations.');
+        this.renderSectionHeading(containerEl,'Provider Settings for Quran & Hadith','Choose Quran, Hadith, and Tafsir sources, translations, and link destinations.','cloud');
         this.renderProviderSettings(containerEl,token);
         break;
       case 'formatting':
-        this.renderSectionHeading(containerEl,'Auto-Formatting Settings','Control exactly how fetched Quran and Hadith content is displayed and inserted, including links, numbering, callouts, and punctuation handling.');
+        this.renderSectionHeading(containerEl,'Auto-Formatting Settings','Control exactly how fetched Quran and Hadith content is displayed and inserted, including links, numbering, callouts, and punctuation handling.','sliders-horizontal');
         this.renderFormattingSection(containerEl);
         break;
       case 'text':
-        this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.');
+        this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.','languages');
         this.renderTextConversionSection(containerEl);
         break;
       case 'general':
-        this.renderSectionHeading(containerEl,'General Settings','Cache, fetch limits, offline databases, provider health, and command visibility.');
+        this.renderSectionHeading(containerEl,'General Settings','Cache, fetch limits, offline databases, provider health, and command visibility.','settings');
         this.renderGeneralSettings(containerEl);
         break;
     }
@@ -218,9 +221,10 @@ export class FetcherSettingTab extends PluginSettingTab {
     });
   }
 
-  private renderSectionHeading(containerEl:HTMLElement,text:string,description:string):void {
+  private renderSectionHeading(containerEl:HTMLElement,text:string,description:string,icon:IconName):void {
     const heading=containerEl.createDiv({cls:'qhf-settings-section-heading'});
-    new Setting(heading).setName(text).setHeading();
+    const setting=new Setting(heading).setName(text).setHeading();
+    setSettingNameIcon(setting,icon);
     if(description) heading.createDiv({text:description,cls:'qhf-settings-section-description'});
   }
 
@@ -324,7 +328,10 @@ export class FetcherSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Offline databases')
       .setDesc('Download Databases for offline-only use.')
-      .addButton(b=>b.setButtonText('Manage').onClick(async()=>{
+      .addButton(b=>{
+        b.setButtonText('Manage');
+        setButtonIcon(b.buttonEl,'database');
+        b.onClick(async()=>{
         b.setDisabled(true);
         try {
           const [definitions,installed]=await Promise.all([this.plugin.listOfflineDatabases(),this.plugin.listInstalledOfflineDatabases()]);
@@ -339,12 +346,16 @@ export class FetcherSettingTab extends PluginSettingTab {
           ).open();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }
-      }));
+        });
+      });
 
     new Setting(containerEl)
       .setName('Check provider health')
       .setDesc('Test whether the configured providers are reachable.')
-      .addButton(b=>b.setButtonText('Check now').onClick(async()=>{
+      .addButton(b=>{
+        b.setButtonText('Check now');
+        setButtonIcon(b.buttonEl,'activity');
+        b.onClick(async()=>{
         b.setDisabled(true);
         new Notice('Checking provider health…');
         try{
@@ -354,18 +365,23 @@ export class FetcherSettingTab extends PluginSettingTab {
               : `ERROR: ${result.message ?? `HTTP Code ${result.status ?? 'unknown'}`}`);
           }
         } finally { b.setDisabled(false); }
-      }));
+        });
+      });
 
     new Setting(containerEl)
       .setName('Command palette commands')
       .setDesc('Choose which plugin commands appear in Obsidian’s command palette.')
-      .addButton(b=>b.setButtonText('Configure').onClick(()=>{
+      .addButton(b=>{
+        b.setButtonText('Configure');
+        setButtonIcon(b.buttonEl,'command');
+        b.onClick(()=>{
         const items=COMMAND_DEFINITIONS.map(command=>({id:command.id,name:command.name,enabled:this.plugin.pluginSettings.commandVisibility[command.id] !== false}));
         new CommandVisibilityModal(this.app,items,async enabled=>{
           this.plugin.pluginSettings.commandVisibility={...this.plugin.pluginSettings.commandVisibility,...enabled};
           await this.plugin.saveSettings();
         }).open();
-      }));
+        });
+      });
   }
 
   private renderFetchLimitSetting(containerEl:HTMLElement,name:string,description:string,key:'quranFetchLimit'|'hadithFetchLimit'|'tafsirFetchLimit'):void {
@@ -823,11 +839,11 @@ export class FetcherSettingTab extends PluginSettingTab {
     new Setting(controls)
       .setName('Custom conversion backup')
       .setDesc('Export your custom conversions as JSON, or import a previously exported JSON file.')
-      .addButton(b=>b.setButtonText('Export JSON').onClick(()=>this.exportCustomConversions()))
-      .addButton(b=>b.setButtonText('Import JSON').onClick(()=>this.importCustomConversions()));
+      .addButton(b=>{ b.setButtonText('Export JSON'); setButtonIcon(b.buttonEl,'download'); b.onClick(()=>this.exportCustomConversions()); })
+      .addButton(b=>{ b.setButtonText('Import JSON'); setButtonIcon(b.buttonEl,'upload'); b.onClick(()=>this.importCustomConversions()); });
 
     new Setting(controls)
-      .addButton(b=>b.setButtonText('Add conversion').setCta().onClick(()=>{
+      .addButton(b=>{ b.setButtonText('Add conversion'); b.setCta(); setButtonIcon(b.buttonEl,'plus'); b.onClick(()=>{
         const rule:ReplacementRule={
           id:`custom-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
           language:'en',title:'Custom conversion',description:'',from:'',to:'',enabled:true,caseSensitive:false,
@@ -849,7 +865,7 @@ export class FetcherSettingTab extends PluginSettingTab {
           ()=>this.plugin.pluginSettings.textConversionsEnabled === true,
           true,
         ).open();
-      }));
+      }); });
 
     const list=controls.createDiv({cls:'qhf-replacement-list'});
     for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule,conversionsEnabled);
@@ -919,6 +935,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       'aria-label':'Edit conversion',
       title:'Edit conversion',
     }});
+    setButtonIcon(edit,'pencil');
     edit.addEventListener('click',()=>{
       void new ReplacementRuleModal(
       this.app,

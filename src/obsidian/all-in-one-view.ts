@@ -4,6 +4,7 @@ import { formatHadithCollectionLabel, hadithCollectionOrder } from '../core/cata
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference } from '../domain/models';
 import type { PreviewNavigation, PreviewTarget } from './modals';
+import { setButtonIcon, setSettingNameIcon } from './icons';
 
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 
@@ -124,6 +125,8 @@ export class AllInOneView extends ItemView {
     const tabs=controls.createDiv({cls:'qhf-tabs'});
     const quranTab=tabs.createEl('button',{text:'Quran',cls:'qhf-tab'});
     const hadithTab=tabs.createEl('button',{text:'Hadith',cls:'qhf-tab'});
+    setButtonIcon(quranTab,'book-open');
+    setButtonIcon(hadithTab,'library');
     this.quranPane=controls.createDiv({cls:'qhf-tab-pane'});
     this.hadithPane=controls.createDiv({cls:'qhf-tab-pane'});
     this.renderQuranPane();
@@ -131,6 +134,7 @@ export class AllInOneView extends ItemView {
     this.errorEl=controls.createDiv({cls:'qhf-input-error'});
     const actions=controls.createDiv({cls:'qhf-aio-fetch-actions'});
     this.fetchButton=actions.createEl('button',{text:'Fetch',cls:'mod-cta'});
+    setButtonIcon(this.fetchButton,'download');
     this.fetchButton.onclick=()=>{void this.fetchCurrent();};
 
     const syncTabs=()=>{
@@ -164,16 +168,22 @@ export class AllInOneView extends ItemView {
     const previousSurah=this.surahSelect?.value ?? String(this.initialState.surah);
     const previousAyah=this.ayahInput?.value ?? this.initialState.ayah;
     this.quranPane.empty();
-    new Setting(this.quranPane).setName('Quran provider').addDropdown(dropdown=>{
+    const providerSetting=new Setting(this.quranPane).setName('Quran provider');
+    setSettingNameIcon(providerSetting,'cloud');
+    providerSetting.addDropdown(dropdown=>{
       for(const provider of this.host.quranProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.quranProviderId()).onChange(value=>{void this.changeProvider('quran',value);});
     });
-    new Setting(this.quranPane).setName('Surah').addDropdown(dropdown=>{
+    const surahSetting=new Setting(this.quranPane).setName('Surah');
+    setSettingNameIcon(surahSetting,'book-open');
+    surahSetting.addDropdown(dropdown=>{
       this.surahSelect=dropdown.selectEl;
       SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
       dropdown.setValue(previousSurah);
     });
-    new Setting(this.quranPane).setName('Ayah').addText(input=>{
+    const ayahSetting=new Setting(this.quranPane).setName('Ayah');
+    setSettingNameIcon(ayahSetting,'hash');
+    ayahSetting.addText(input=>{
       this.ayahInput=input.inputEl;
       input.setPlaceholder('e.g. 1 or 1-5').setValue(previousAyah);
       this.ayahInput.inputMode='text';
@@ -184,7 +194,9 @@ export class AllInOneView extends ItemView {
     if(this.host.quranFootnotesSupported()) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
     else this.quranOptions.quranFootnotes=false;
     this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;},()=>this.saveQuranOptions());
-    new Setting(this.quranPane).setName('Ayah formatting').addDropdown(dropdown=>dropdown
+    const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
+    setSettingNameIcon(formattingSetting,'text');
+    formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','numbered':'Line by line with numbering',
@@ -198,7 +210,9 @@ export class AllInOneView extends ItemView {
     const previousBook=this.collectionSelect?.value || this.initialState.book;
     const previousReference=this.referenceInput?.value || this.initialState.reference;
     this.hadithPane.empty();
-    new Setting(this.hadithPane).setName('Hadith provider').addDropdown(dropdown=>{
+    const hadithProviderSetting=new Setting(this.hadithPane).setName('Hadith provider');
+    setSettingNameIcon(hadithProviderSetting,'library');
+    hadithProviderSetting.addDropdown(dropdown=>{
       for(const provider of this.host.hadithProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.hadithProviderId()).onChange(value=>{void this.changeProvider('hadith',value);});
     });
@@ -210,14 +224,18 @@ export class AllInOneView extends ItemView {
       return;
     }
     const capabilities=this.host.hadithCapabilities(this.collections);
-    new Setting(this.hadithPane).setName('Hadith book').addDropdown(dropdown=>{
+    const bookSetting=new Setting(this.hadithPane).setName('Hadith book');
+    setSettingNameIcon(bookSetting,'book');
+    bookSetting.addDropdown(dropdown=>{
       this.collectionSelect=dropdown.selectEl;
       const sorted=[...this.collections].sort((a,b)=>hadithCollectionOrder(a.id)-hadithCollectionOrder(b.id)||a.name.localeCompare(b.name));
       for(const collection of sorted) dropdown.addOption(collection.id,formatHadithCollectionLabel(collection));
       const initialBook=sorted.find(collection=>collection.id===previousBook)?.id ?? sorted[0]?.id;
       if(initialBook) dropdown.setValue(initialBook);
     });
-    new Setting(this.hadithPane).setName('Reference').addText(input=>{
+    const referenceSetting=new Setting(this.hadithPane).setName('Reference');
+    setSettingNameIcon(referenceSetting,'hash');
+    referenceSetting.addText(input=>{
       this.referenceInput=input.inputEl;
       input.setPlaceholder('e.g. 1, 5, 10-15').setValue(previousReference);
       this.referenceInput.inputMode='text';
@@ -283,6 +301,8 @@ export class AllInOneView extends ItemView {
     const renderedCheckbox=renderedLabel.createEl('input',{type:'checkbox'});
     renderedCheckbox.checked=this.renderedView;
     renderedCheckbox.onchange=()=>{void this.setRenderedView(renderedCheckbox.checked);};
+    const renderedIcon=renderedLabel.createSpan({cls:'qhf-inline-icon'});
+    setIcon(renderedIcon,'eye');
     renderedLabel.createSpan({text:'Rendered view'});
 
     this.previewText=parent.createEl('textarea',{cls:'qhf-preview qhf-preview-scroll'});
@@ -299,6 +319,7 @@ export class AllInOneView extends ItemView {
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
     this.goToInput.placeholder='e.g. 2:255';
     const go=this.goToRow.createEl('button',{text:'Go'});
+    setButtonIcon(go,'arrow-right');
     const submitGo=()=>{
       const value=this.goToInput?.value.trim();
       if(value) this.previewNavigation.onGoTo?.(value);
@@ -329,10 +350,13 @@ export class AllInOneView extends ItemView {
     this.nextButton.createSpan({text:'Next'});
     this.nextButton.onclick=()=>this.previewNavigation.onNext?.();
     this.backButton=row.createEl('button',{text:'Back'});
+    setButtonIcon(this.backButton,'arrow-left');
     this.backButton.onclick=()=>this.previewNavigation.onBack?.();
     this.copyButton=row.createEl('button',{text:'Copy'});
+    setButtonIcon(this.copyButton,'copy');
     this.copyButton.onclick=()=>{void this.copyMarkdown();};
     this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
+    setButtonIcon(this.insertButton,'check');
     this.insertButton.onclick=()=>{if(this.markdown)this.host.insertMarkdown(this.markdown);};
 
     this.syncNavigation();
@@ -439,7 +463,8 @@ export class AllInOneView extends ItemView {
   private setBusy(busy:boolean):void{
     if(!this.fetchButton) return;
     this.fetchButton.disabled=busy;
-    this.fetchButton.setText(busy ? 'Fetching…' : 'Fetch');
+    setButtonIcon(this.fetchButton,busy?'loader-circle':'download',busy?'Fetching…':'Fetch');
+    if(busy) this.fetchButton.querySelector('svg')?.addClass('qhf-loading-icon');
   }
 
   private currentState():AllInOneViewState{
