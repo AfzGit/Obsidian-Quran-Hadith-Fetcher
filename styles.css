@@ -74,6 +74,9 @@
   .qhf-aio-controls { flex:0 0 auto; max-width:none; overflow:visible; }
   .qhf-aio-preview { min-height:55vh; }
 }
+@media (min-width:721px) {
+  .qhf-aio-view { padding-bottom:calc(1rem + 3rem + env(safe-area-inset-bottom, 0px)); }
+}
 .qhf-preview-rendered { max-height:60vh; overflow:auto; border:1px solid var(--background-modifier-border); border-radius:var(--radius-s); padding:0.75rem; margin-bottom:0.75rem; }
 .qhf-preview-toggle-row { display:flex; align-items:center; margin:0 0 0.6rem; }
 .qhf-preview-controls { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin:0 0 0.6rem; flex-wrap:wrap; }

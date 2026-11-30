@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- Increased desktop bottom spacing in the All-in-one fetcher so its action buttons sit comfortably clear of the status bar.
+
 ## 1.1.2
 
 - Removed the redundant **Cancel** button from the preview modal; use the modal close button instead.
