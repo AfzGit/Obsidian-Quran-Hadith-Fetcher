@@ -192,14 +192,21 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
   } else if (result.reference.startAyah !== result.reference.endAyah && mode === 'numbered') {
     const byNumber = new Map(ayahs.map(ayah => [ayah.reference.startAyah, ayah]));
     const last = result.reference.endAyah;
+    const arabicLines: string[] = [];
+    const englishLines: string[] = [];
     for (let number = result.reference.startAyah; number <= last; number++) {
       const ayah = byNumber.get(number);
       if (!ayah) continue;
-      if (options.arabic && ayah.arabic) lines.push(wrapLine(`${formatAyahDigits(number, cfg.arabicAyahNumbers)}: ${cfg.quranAyahOpen}${ayah.arabic}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
-      if (options.arabic && options.english && ayah.arabic && ayah.translation) lines.push(separator);
-      if (options.english && ayah.translation) lines.push(wrapLine(`${number}: ${cfg.quranAyahOpen}${quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
-      if (number < last && (options.arabic || options.english)) lines.push(separator);
+      if (options.arabic && ayah.arabic) {
+        arabicLines.push(wrapLine(`${formatAyahDigits(number, cfg.arabicAyahNumbers)}: ${cfg.quranAyahOpen}${ayah.arabic}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
+      }
+      if (options.english && ayah.translation) {
+        englishLines.push(wrapLine(`${number}: ${cfg.quranAyahOpen}${quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
+      }
     }
+    lines.push(...arabicLines);
+    if (arabicLines.length && englishLines.length) lines.push(separator);
+    lines.push(...englishLines);
   } else {
     for (const ayah of ayahs) if (options.arabic && ayah.arabic) lines.push(wrapLine(`${cfg.quranAyahOpen}${ayah.arabic}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
     if (options.arabic && options.english && arabic.length && english.length) lines.push(separator);

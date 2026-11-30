@@ -117,7 +117,7 @@ test('Quran ranged output supports alternating Arabic and English with numbering
 
 test('Quran ranged output supports numbered line-by-line blocks',()=>{
   const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'numbered'});
-  assert.match(out,/> ٢٥٥: \{AR1\}\n>\n> 255: \{EN1\}\n>\n> ٢٥٦: \{AR2\}\n>\n> 256: \{EN2\}/);
+  assert.match(out,/> ٢٥٥: \{AR1\}\n> ٢٥٦: \{AR2\}\n> ٢٥٧: \{AR3\}\n>\n> 255: \{EN1\}\n> 256: \{EN2\}\n> 257: \{EN3\}/);
 });
 test('Quran ranged output supports line-by-line Arabic then English blocks',()=>{
   const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line'});
