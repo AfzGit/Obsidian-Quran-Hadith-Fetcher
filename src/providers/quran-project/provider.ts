@@ -10,9 +10,9 @@ import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch
 
 const BASE = 'https://quranapi.pages.dev/api';
 const TRANSLATIONS: readonly TranslationDefinition[] = [
-  {id:'en', language:'en', name:'English', providerId:'quran-project'},
-  {id:'bn', language:'bn', name:'Bengali', providerId:'quran-project'},
-  {id:'ur', language:'ur', name:'Urdu', providerId:'quran-project'},
+  {id:'en', language:'en', name:'The Clear Quran', author:'Dr. Mustafa Khattab', providerId:'quran-project'},
+  {id:'bn', language:'bn', name:'Rawai Al-bayan', author:'Bayaan Foundation', providerId:'quran-project'},
+  {id:'ur', language:'ur', name:'Fatah Muhammad Jalandhari', author:'Fatah Muhammad Jalandhari', providerId:'quran-project'},
 ];
 interface CachedAyah { surahName:string; ayah:Ayah; }
 

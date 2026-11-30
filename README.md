@@ -110,7 +110,7 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Quran  | [Al Quran Cloud](https://alquran.cloud)                             | Arabic Quran text and translations discovered from its edition catalog.                                           |
 | Quran  | [Quran Unlocked](https://quran.islamunlocked.com/quran)             | Arabic text and English translations listed by the provider adapter, including translation footnotes.              |
 | Quran  | [Quran API](https://github.com/fawazahmed0/quran-api)               | Arabic text and translations discovered from its edition catalog.                                                 |
-| Quran  | [Quran Project API](https://github.com/The-Quran-Project/Quran-API) | Arabic text and English, Bengali, and Urdu translations.                                                          |
+| Quran  | [Quran Project API](https://github.com/The-Quran-Project/Quran-API) | Arabic text and English, Bengali, and Urdu translations by The Clear Quran (Dr. Mustafa Khattab), Rawai Al-bayan (Bayaan Foundation), and Fatah Muhammad Jalandhari. |
 | Quran  | [UmmahAPI](https://ummahapi.com/api/docs)                           | Arabic text and translations listed by the provider adapter.                                                      |
 | Quran  | [Quranpedia](https://api.quranpedia.net/)                           | Arabic text and translations from its translation catalogue, including translation footnotes.                     |
 | Quran  | [QuranEnc](https://quranenc.com/en/home)                            | Arabic text and English translations, including translation footnotes.                                           |

@@ -11,6 +11,7 @@
 - Stopped printing `Grading: Not found` when a provider or collection has no grade data; the grading line is omitted instead.
 - Added a **Hadith Datasets (Hugging Face)** provider backed by the pinned `meeAtif/hadith_datasets` snapshot. It provides Arabic, English, grading, the dataset's own Sunnah.com reference link, and downloadable offline databases for six major collections.
 - Changed the Quran **Line by line with numbering** range format to show all numbered Arabic Ayahs first, followed by all numbered English translations, matching the line-by-line layout instead of alternating languages per Ayah.
+- Quran Project API translations now show their translator or work name instead of the language code: **The Clear Quran** (Dr. Mustafa Khattab), **Rawai Al-bayan** (Bayaan Foundation), and **Fatah Muhammad Jalandhari**.
 - Added Quran footnotes for QuranEnc and Quranpedia, in addition to Quran Unlocked. The footnotes option is hidden when the selected provider does not provide footnotes.
 - Removed the Kafela and Sahih al-Bukhari providers. Saved settings for either provider migrate to hadith-api.
 - Removed the obsolete `Use Standard English letters for Ayah` text conversion.

@@ -116,14 +116,14 @@ test('Hadith Unlocked parser preserves the Arabic isnad separately from the matn
 });
 
 
-test('Quran Project labels translations by language rather than falsely using Quran.com as translator',async()=>{
+test('Quran Project labels translations by their translators instead of language codes',async()=>{
   const { QuranProjectProvider } = await import('../../providers/quran-project/provider.js');
   const provider=new QuranProjectProvider({} as any);
   const translations=await provider.listTranslations({signal:new AbortController().signal});
   assert.deepEqual(translations.map(t=>({id:t.id,name:t.name,author:t.author})),[
-    {id:'en',name:'English',author:undefined},
-    {id:'bn',name:'Bengali',author:undefined},
-    {id:'ur',name:'Urdu',author:undefined},
+    {id:'en',name:'The Clear Quran',author:'Mustafa Khattab'},
+    {id:'bn',name:'Rawai Al-bayan',author:'Bayaan Foundation'},
+    {id:'ur',name:'Fatah Muhammad Jalandhari',author:'Fatah Muhammad Jalandhari'},
   ]);
 });
 
