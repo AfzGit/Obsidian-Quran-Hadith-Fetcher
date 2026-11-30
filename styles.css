@@ -9,6 +9,12 @@
  * inside the corresponding modal.
  */
 .qhf-modal-actions { display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem; }
+.qhf-icon-button { display:inline-flex; align-items:center; gap:0.35rem; }
+.qhf-icon-button svg { width:1em; height:1em; flex:0 0 auto; }
+.qhf-setting-icon { display:inline-flex; align-items:center; vertical-align:middle; margin-inline-end:0.35rem; }
+.qhf-setting-icon svg { width:1em; height:1em; }
+.qhf-inline-icon { display:inline-flex; align-items:center; }
+.qhf-inline-icon svg { width:1em; height:1em; }
 .qhf-reference-input-setting { flex-wrap:wrap; }
 .qhf-reference-input-setting .setting-item-info { flex:0 0 100%; padding:0 0 0.45rem; }
 .qhf-reference-input-setting .setting-item-control { flex:1 1 100%; }
