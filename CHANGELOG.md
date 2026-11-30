@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Added a workspace-tab **All-in-one fetcher** with inline Quran/Hadith provider selectors, reference controls, live preview, range navigation, rendered Markdown, and insertion into the active note.
+- Added Quran and Hadith provider selectors as the first controls in the All-in-one fetcher dialog and tab. Changing a provider updates its default translation and reloads the available Hadith books.
+- Added a `Go to` reference jump to preview windows and placed it on the same row as the range controls.
+- Added a rendered Markdown toggle to the preview window.
+- Added Quran footnotes for QuranEnc and Quranpedia, in addition to Quran Unlocked. The footnotes option is hidden when the selected provider does not provide footnotes.
+- Removed the Kafela and Sahih al-Bukhari providers. Saved settings for either provider migrate to hadith-api.
+- Removed the obsolete `Use Standard English letters for Ayah` text conversion.
+- Reduced settings refreshes to a single provider-switch implementation shared by settings and commands.
+
 ## 1.0.17
 
 - Added a Mushaf-like merged Quran range format that places each Ayah number after its Ayah text.

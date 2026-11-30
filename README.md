@@ -23,6 +23,8 @@ Run these commands in the command palette (`Ctrl-p`)
 | ------------ | ---------------------------------------------- |
 | Fetch Quran  | Get Quranic Ayaat. Supports ranges like 10-15. |
 | Fetch Hadith | Get Ahadith. Supports numbers, ranges, and comma-separated references. |
+| All-in-one fetcher | Open the combined Quran/Hadith fetcher dialog. Quran and Hadith providers can be changed directly above the reference controls. |
+| Open All-in-one fetcher in a new tab | Open the combined fetcher as a workspace tab, with the book/reference controls and live preview shown together. |
 
 > Fetching is limited to 30 Ayaat and 15 Ahadith to prevent accidental fetches and resource usage. These can easily be modified in the settings.
 
@@ -53,7 +55,7 @@ Run these commands in the command palette (`Ctrl-p`)
 
 - **Select a Surah**: Choose from a conveniently sorted list.
 - **Fetch Specific Ayat**: Input a single Ayah (e.g., 10) or a custom range (e.g., 10-15).
-- **Customize Content**: Toggle Arabic text, English translation, embedded links, and footnotes.
+- **Customize Content**: Toggle Arabic text, English translation, embedded links, and footnotes. The footnotes option is only shown for providers that supply footnote text.
 - **Adjust Layout**: Format the final output to display merged into a paragraph or separated line-by-line.
 
 > Tip: Use root words to get your Surah/Hadith Book more easily, like `frq` to get `025 Al-Furqaan`
@@ -67,7 +69,7 @@ Run these commands in the command palette (`Ctrl-p`)
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. Here you can either modify the text to your liking before inserting it in current note or copying it.
+After choosing output options for both the above commands, the plugin opens an editable preview. Use **Rendered view** above the text area to switch between raw Markdown and the same rendered output you will see in Obsidian. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
 
 ## Other Commands
 
@@ -86,29 +88,36 @@ These commands can be enabled from the settings
 | `Set Quran link website`                                               | Configure the website used when embedding website link in fetched Ayaat                                                                         |
 | `Set Hadith translation`                                               | Set the default translation for Hadith text.                                                                                                    |
 | `Set Hadith link website`                                              | Keep the original provider URL, or choose Sunnah.com or Hadith Hub for hadith-api and Hadith JSON links.                                     |
+| `Set Tafsir provider`                                                  | Choose the source used for Tafsir explanations.                                                                                                |
+| `Set Tafsir book`                                                      | Choose the Tafsir work used by the selected provider.                                                                                          |
+| `Set Tafsir language`                                                  | Choose the language edition of the selected Tafsir work.                                                                                       |
 | `Set Quran translation language`                                       | Select the primary language for Quran translations.                                                                                             |
 
 # Settings and commands
 
 Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility.
 
-The two fetch commands and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
+The two fetch commands, both All-in-one fetcher commands, and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
 
 ## Providers
 
-Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. Available translations and collections depend on the selected provider.
+Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change either provider directly from the Quran or Hadith tab. Available translations and collections depend on the selected provider.
 
 **Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body.
 
 | Type   | Provider                                                            | Available data                                                                                                    |
 | ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Quran  | [Al Quran Cloud](https://alquran.cloud)                             | Arabic Quran text and translations discovered from its edition catalog.                                           |
-| Quran  | [Quran Unlocked](https://quran.islamunlocked.com/quran)             | Arabic text and English translations listed by the provider adapter.                                              |
+| Quran  | [Quran Unlocked](https://quran.islamunlocked.com/quran)             | Arabic text and English translations listed by the provider adapter, including translation footnotes.              |
 | Quran  | [Quran API](https://github.com/fawazahmed0/quran-api)               | Arabic text and translations discovered from its edition catalog.                                                 |
 | Quran  | [Quran Project API](https://github.com/The-Quran-Project/Quran-API) | Arabic text and English, Bengali, and Urdu translations.                                                          |
+| Quran  | [UmmahAPI](https://ummahapi.com/api/docs)                           | Arabic text and translations listed by the provider adapter.                                                      |
+| Quran  | [Quranpedia](https://api.quranpedia.net/)                           | Arabic text and translations from its translation catalogue, including translation footnotes.                     |
+| Quran  | [QuranEnc](https://quranenc.com/en/home)                            | Arabic text and English translations, including translation footnotes.                                           |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api)             | Collections and translations from its edition catalog, with Arabic and translation editions retrieved separately. |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim)                              |
+| Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |
 
 Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah.
 
@@ -132,7 +141,7 @@ Most provider result caches are bounded, in-memory caches and can be disabled in
 
 ## Output and text conversions
 
-Each fetch lets you choose Arabic text, English text, links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default “Sahih” grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, or as numbered lines; Quran footnotes can also be included (Quran Unlocked only). Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
+Each fetch lets you choose Arabic text, English text, links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default "Sahih" grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, or as numbered lines. Quran footnotes can be included for providers that expose them: Quran Unlocked, QuranEnc, and Quranpedia. The footnotes toggle is hidden when the selected provider has no footnote data. Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
 
 Text conversions run on fetched text before formatting. Settings can normalize common ﷺ salutations, convert variants of the Sahaba honorific, simplify selected transliteration marks, and apply enabled English replacement rules in their configured order. The Quran Arabic text path only applies the Arabic salutation normalization; English replacement rules are not applied to Arabic text. Conversions can be disabled with the master **Toggle Text Conversions** setting or command.
 
@@ -182,10 +191,11 @@ The plugin uses Obsidian's APIs for HTTP and vault storage.
 # Roadmap
 
 - [ ] Add option to change provider in output options
-- [x] Display better error messages if Hadith is not found
 - [ ] Make Database Installations async
 - [ ] Add Tafsir support in output modal
 - [ ] make the search in Hadith list and Surah list more rigid. when searching `4` in Surah list, the first option should match `004`. right now it matches `040`. in summary, make the filtering maintain the order.
+- [ ] BUG: HadithJSON does not properly map Sahih Muslim. for example, 2858 returns different hadith for the other two sources.
+- [ ] BUG: HadithJSON returns other hadith for bukhari:3098. Conclusion: mark HadithJSON unreliable to the end user.
 
 # License
 

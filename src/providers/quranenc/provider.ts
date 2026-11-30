@@ -1,6 +1,6 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
-import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
+import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
@@ -16,10 +16,21 @@ const TRANSLATIONS:Array<{id:string;language:string;name:string}>=[
 interface EncAyah { aya?:unknown; arabic_text?:unknown; translation?:unknown; footnotes?:unknown; }
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function clean(value:string):string { return value.replace(/<br\s*\/?>/giu,' ').replace(/<[^>]+>/gu,' ').replace(/\s+/gu,' ').trim(); }
+function parseFootnotes(value:unknown):QuranFootnote[] {
+  const text=str(value);
+  if(!text) return [];
+  const notes:QuranFootnote[]=[];
+  for(const match of text.matchAll(/\[(\d+)\]\s*([\s\S]*?)(?=\n?\s*\[\d+\]|$)/gu)){
+    const number=Number(match[1]);
+    const body=clean(match[2] ?? '');
+    if(Number.isInteger(number)&&body) notes.push({number,text:body});
+  }
+  return notes;
+}
 
 export class QuranEncProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranenc',name:'QuranEnc',kind:'quran',baseUrl:BASE,projectUrl:'https://quranenc.com/en/home'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
   private readonly cache=new MemoryCacheStore();
   private readonly loads=new SingleFlight<QuranResult>();
 
@@ -47,10 +58,12 @@ export class QuranEncProvider implements QuranProvider {
         if(!Number.isInteger(number)) continue;
         const arabic=str(row.arabic_text);
         const text=str(row.translation);
+        const footnotes=parseFootnotes(row.footnotes);
         ayahs.push({
           reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
           ...(arabic?{arabic}:{}),
           ...(text?{translation:{id:translation.id,language:translation.language,name:translation.name,text:clean(text),providerId:this.metadata.id}}:{}),
+          ...(footnotes.length?{footnotes}:{}),
         });
       }
       if(!ayahs.length) throw new AppError(`Surah ${reference.surah} was not found in QuranEnc.`,'parse');

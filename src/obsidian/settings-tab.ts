@@ -91,6 +91,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     private readonly plugin:Plugin & {
       pluginSettings:Settings;
       saveSettings():Promise<void>;
+      setQuranProvider(id:string):Promise<void>;
+      setHadithProvider(id:string):Promise<void>;
       listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
       listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
       listTafsirs(providerId:string, signal?:AbortSignal):Promise<TafsirDefinition[]>;
@@ -173,15 +175,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         .addOptions(QURAN_PROVIDERS)
         .setValue(this.plugin.pluginSettings.quranProvider)
         .onChange(async v=>{
-          this.plugin.pluginSettings.quranProvider=v;
-          if(v==='alquran-cloud'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='en.hilali'; }
-          else if(v==='quran-unlocked'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='hilali-khan'; }
-          else if(v==='quran-api'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='eng-muhammadtaqiudd'; }
-          else if(v==='quran-project'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='en'; }
-          else if(v==='ummahapi'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='sahih_international'; }
-          else if(v==='quranpedia'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='1948'; }
-          else if(v==='quranenc'){ this.plugin.pluginSettings.quranLanguage='en'; this.plugin.pluginSettings.quranTranslation='english_hilali_khan'; }
-          await this.plugin.saveSettings();
+          await this.plugin.setQuranProvider(v);
           this.refreshAfterSettingsChange();
         }));
     void this.renderQuranTranslationSelectors(containerEl,this.plugin.pluginSettings.quranProvider,token);
@@ -245,19 +239,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         .addOptions(HADITH_PROVIDERS)
         .setValue(this.plugin.pluginSettings.hadithProvider)
         .onChange(async v=>{
-          this.plugin.pluginSettings.hadithProvider=v;
-          // Provider switches should always land on a valid English default.
-          if(v==='hadith-api'){
-            this.plugin.pluginSettings.hadithLanguage='en';
-            this.plugin.pluginSettings.hadithTranslation='eng';
-          } else if(v==='hadith-unlocked'){
-            this.plugin.pluginSettings.hadithLanguage='en';
-            this.plugin.pluginSettings.hadithTranslation='en';
-          } else if(v==='hadith-json' || v==='hadith-pages'){
-            this.plugin.pluginSettings.hadithLanguage='en';
-            this.plugin.pluginSettings.hadithTranslation='en';
-          }
-          await this.plugin.saveSettings();
+          await this.plugin.setHadithProvider(v);
           this.refreshAfterSettingsChange();
         }));
     void this.renderHadithTranslationSelector(containerEl,this.plugin.pluginSettings.hadithProvider,token);

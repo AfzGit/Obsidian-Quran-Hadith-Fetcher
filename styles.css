@@ -51,7 +51,10 @@
 .qhf-aio-preview .qhf-preview { flex:1 1 0; min-height:12rem; height:auto; resize:none; }
 .qhf-aio-preview .qhf-preview-rendered { flex:1 1 0; min-height:12rem; max-height:none; }
 .qhf-aio-preview-actions { margin-top:0.75rem; }
-.qhf-aio-fetch-actions { display:flex; justify-content:flex-end; margin-top:0.75rem; }
+.qhf-aio-fetch-actions { display:flex; justify-content:flex-start; margin-top:0.75rem; }
+.qhf-aio-view .qhf-modal-actions,
+.qhf-all-in-one-modal .qhf-modal-actions { justify-content:flex-start; }
+.qhf-aio-view .qhf-preview-nav { margin-inline-end:0; }
 .qhf-aio-empty { color:var(--text-muted); padding:1rem 0; }
 @media (max-width:720px) {
   .qhf-aio-view { flex-direction:column; }
@@ -59,9 +62,11 @@
   .qhf-aio-preview { min-height:55vh; }
 }
 .qhf-preview-rendered { max-height:60vh; overflow:auto; border:1px solid var(--background-modifier-border); border-radius:var(--radius-s); padding:0.75rem; }
-.qhf-preview-goto { display:flex; align-items:center; justify-content:flex-start; gap:0.4rem; margin:0 0 0.6rem; }
-.qhf-preview-goto-input { flex:0 0 auto; width:5.5rem; min-width:0; max-width:5.5rem; }
-.qhf-preview-range-actions { display:flex; justify-content:flex-end; align-items:center; gap:0.4rem; margin:0 0 0.6rem; }
+.qhf-preview-toggle-row { display:flex; align-items:center; margin:0 0 0.6rem; }
+.qhf-preview-controls { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin:0 0 0.6rem; flex-wrap:wrap; }
+.qhf-preview-goto { display:flex; align-items:center; justify-content:flex-start; gap:0.4rem; margin:0; }
+.qhf-preview-goto-input { flex:0 0 auto; width:8.25rem; min-width:0; max-width:8.25rem; }
+.qhf-preview-range-actions { display:flex; justify-content:flex-end; align-items:center; gap:0.4rem; margin:0; }
 .qhf-preview-range-button { display:inline-flex; align-items:center; gap:0.25rem; }
 .qhf-preview-nav { display:flex; align-items:center; gap:0.35rem; margin-inline-end:auto; }
 .qhf-preview-nav-button { display:inline-flex; align-items:center; gap:0.25rem; }

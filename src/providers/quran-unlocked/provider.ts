@@ -42,7 +42,7 @@ interface CachedAyah { surahName:string; ayah:Ayah; }
  */
 export class QuranUnlockedProvider implements QuranProvider {
   readonly metadata: ProviderMetadata = { id: 'quran-unlocked', name: 'Quran Unlocked', kind: 'quran', baseUrl: 'https://quran.islamunlocked.com', projectUrl: 'https://quran.islamunlocked.com/quran' };
-  readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: false, rangeRetrieval: true, grading: false, metadata: true, directSourceUrls: true, search: false };
+  readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: false, rangeRetrieval: true, grading: false, metadata: true, directSourceUrls: true, search: false, quranFootnotes: true };
   private readonly cache = new MemoryCacheStore();
   private readonly rangeLoads = new SingleFlight<QuranResult>();
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true) {}

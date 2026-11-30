@@ -29,6 +29,13 @@ export interface AllInOneViewHost {
   hadithOptions():OutputOptions;
   saveQuranOptions(options:OutputOptions):Promise<void>;
   saveHadithOptions(options:OutputOptions):Promise<void>;
+  quranProviders():ReadonlyArray<{id:string;name:string}>;
+  hadithProviders():ReadonlyArray<{id:string;name:string}>;
+  quranProviderId():string;
+  hadithProviderId():string;
+  quranFootnotesSupported():boolean;
+  setQuranProvider(id:string):Promise<void>;
+  setHadithProvider(id:string):Promise<void>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>;
   hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
   fetchQuran(reference:QuranReference, options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
@@ -154,21 +161,28 @@ export class AllInOneView extends ItemView {
 
   private renderQuranPane():void{
     if(!this.quranPane)return;
+    const previousSurah=this.surahSelect?.value ?? String(this.initialState.surah);
+    const previousAyah=this.ayahInput?.value ?? this.initialState.ayah;
     this.quranPane.empty();
+    new Setting(this.quranPane).setName('Quran provider').addDropdown(dropdown=>{
+      for(const provider of this.host.quranProviders()) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.host.quranProviderId()).onChange(value=>{void this.changeProvider('quran',value);});
+    });
     new Setting(this.quranPane).setName('Surah').addDropdown(dropdown=>{
       this.surahSelect=dropdown.selectEl;
       SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
-      dropdown.setValue(String(this.initialState.surah));
+      dropdown.setValue(previousSurah);
     });
     new Setting(this.quranPane).setName('Ayah').addText(input=>{
       this.ayahInput=input.inputEl;
-      input.setPlaceholder('e.g. 1 or 1-5').setValue(this.initialState.ayah);
+      input.setPlaceholder('e.g. 1 or 1-5').setValue(previousAyah);
       this.ayahInput.inputMode='text';
     });
     this.toggle(this.quranPane,'Arabic text',()=>this.quranOptions.arabic,value=>{this.quranOptions.arabic=value;},()=>this.saveQuranOptions());
     this.toggle(this.quranPane,'English text',()=>this.quranOptions.english,value=>{this.quranOptions.english=value;},()=>this.saveQuranOptions());
     this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;},()=>this.saveQuranOptions());
-    this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
+    if(this.host.quranFootnotesSupported()) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
+    else this.quranOptions.quranFootnotes=false;
     this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;},()=>this.saveQuranOptions());
     new Setting(this.quranPane).setName('Ayah formatting').addDropdown(dropdown=>dropdown
       .addOptions({
@@ -184,6 +198,10 @@ export class AllInOneView extends ItemView {
     const previousBook=this.collectionSelect?.value || this.initialState.book;
     const previousReference=this.referenceInput?.value || this.initialState.reference;
     this.hadithPane.empty();
+    new Setting(this.hadithPane).setName('Hadith provider').addDropdown(dropdown=>{
+      for(const provider of this.host.hadithProviders()) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.host.hadithProviderId()).onChange(value=>{void this.changeProvider('hadith',value);});
+    });
     if(!this.collections.length){
       this.hadithPane.createDiv({
         cls:'qhf-aio-empty',
@@ -236,6 +254,24 @@ export class AllInOneView extends ItemView {
     }
   }
 
+  private async changeProvider(kind:'quran'|'hadith',id:string):Promise<void>{
+    this.errorEl?.empty();
+    try{
+      if(kind==='quran'){
+        await this.host.setQuranProvider(id);
+        if(!this.host.quranFootnotesSupported()) this.quranOptions.quranFootnotes=false;
+        this.clearPreview();
+        this.renderQuranPane();
+      }else{
+        await this.host.setHadithProvider(id);
+        this.clearPreview();
+        await this.loadCollections();
+      }
+    }catch(error){
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the provider.');
+    }
+  }
+
   private toggle(parent:HTMLElement,name:string,get:()=>boolean,set:(value:boolean)=>void,persist:()=>void):void{
     new Setting(parent).setName(name).addToggle(toggle=>toggle.setValue(get()).onChange(value=>{set(value);persist();}));
   }
@@ -257,7 +293,8 @@ export class AllInOneView extends ItemView {
     this.previewText.spellcheck=false;
     this.renderedEl=parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-preview-scroll qhf-hidden'});
 
-    this.goToRow=parent.createDiv({cls:'qhf-preview-goto'});
+    const controlsRow=parent.createDiv({cls:'qhf-preview-controls'});
+    this.goToRow=controlsRow.createDiv({cls:'qhf-preview-goto'});
     this.goToRow.createSpan({text:'Go to:'});
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
     this.goToInput.placeholder='e.g. 2:255';
@@ -271,7 +308,7 @@ export class AllInOneView extends ItemView {
       if(event.key==='Enter'){event.preventDefault();submitGo();}
     });
 
-    this.rangeActions=parent.createDiv({cls:'qhf-preview-range-actions'});
+    this.rangeActions=controlsRow.createDiv({cls:'qhf-preview-range-actions'});
     this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.decreaseRangeButton,'minus');
     this.decreaseRangeButton.createSpan({text:'Decrease Range'});

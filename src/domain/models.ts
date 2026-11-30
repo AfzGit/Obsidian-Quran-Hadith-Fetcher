@@ -10,6 +10,8 @@ export interface ProviderCapabilities {
   metadata: boolean;
   directSourceUrls: boolean;
   search: boolean;
+  /** True when fetched Quran responses include translation footnotes. */
+  quranFootnotes?: boolean;
 }
 
 export interface ProviderMetadata {

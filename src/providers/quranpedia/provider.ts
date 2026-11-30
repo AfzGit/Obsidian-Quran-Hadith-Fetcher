@@ -1,6 +1,6 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
-import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
+import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
@@ -21,16 +21,41 @@ interface TranslationAyah { ayah_number?:unknown; translation_text?:unknown; }
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function cleanTranslation(value:string):string {
   return value
-    .replace(/<div[^>]*class="foot-notes"[\s\S]*$/iu,' ')
     .replace(/<br\s*\/?>/giu,' ')
     .replace(/<[^>]+>/gu,' ')
     .replace(/\s+/gu,' ')
     .trim();
 }
+function cleanFootnoteText(value:string):string {
+  return value
+    .replace(/^\(V\.\s*\d+\s*:\s*\d+\s*\)\.?\s*/iu,'')
+    .replace(/^\[?\d+\]?\s*[:.)-]\s*/u,'')
+    .replace(/^[-–—:]\s*/u,'')
+    .replace(/^[::]\s*/u,'')
+    .replace(/\s+/gu,' ')
+    .trim();
+}
+function parseFootnotes(value:string):QuranFootnote[] {
+  const text=value.replace(/<br\s*\/?>/giu,'\n').replace(/<[^>]+>/gu,' ').replace(/[ \t]+/gu,' ');
+  const notes:QuranFootnote[]=[];
+  for(const match of text.matchAll(/\[(\d+)\]\s*([\s\S]*?)(?=\n?\s*\[\d+\]|$)/gu)){
+    const number=Number(match[1]);
+    const body=cleanFootnoteText(match[2] ?? '');
+    if(Number.isInteger(number)&&body) notes.push({number,text:body});
+  }
+  return notes;
+}
+function parseTranslation(value:string):{text:string;footnotes:QuranFootnote[]} {
+  const noteBlock=/<div[^>]*class="foot-notes"[^>]*>([\s\S]*?)<\/div>/iu.exec(value);
+  return {
+    text:cleanTranslation(noteBlock ? value.slice(0,noteBlock.index) : value),
+    footnotes:noteBlock ? parseFootnotes(noteBlock[1] ?? '') : [],
+  };
+}
 
 export class QuranpediaProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranpedia',name:'Quranpedia',kind:'quran',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
   private readonly cache=new MemoryCacheStore();
   private readonly loads=new SingleFlight<QuranResult>();
   private books:Promise<TranslationDefinition[]>|null=null;
@@ -74,22 +99,23 @@ export class QuranpediaProvider implements QuranProvider {
       ]);
       const arabic=(Array.isArray(arabicRaw.json)?arabicRaw.json:[]) as ArabicAyah[];
       const translated=(Array.isArray(translationRaw.json)?translationRaw.json:[]) as TranslationAyah[];
-      const translationByAyah=new Map<number,string>();
+      const translationByAyah=new Map<number,{text:string;footnotes:QuranFootnote[]}>();
       for(const item of translated){
         const number=typeof item.ayah_number==='number'?item.ayah_number:Number(item.ayah_number);
-        const text=str(item.translation_text);
-        if(Number.isInteger(number)&&text) translationByAyah.set(number,cleanTranslation(text));
+        const raw=str(item.translation_text);
+        if(Number.isInteger(number)&&raw) translationByAyah.set(number,parseTranslation(raw));
       }
       const ayahs:Ayah[]=[];
       for(const item of arabic){
         const number=typeof item.number==='number'?item.number:Number(item.number);
         if(!Number.isInteger(number)) continue;
         const arabicText=str(item.text);
-        const text=translationByAyah.get(number);
+        const parsed=translationByAyah.get(number);
         ayahs.push({
           reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
           ...(arabicText?{arabic:arabicText}:{}),
-          ...(text?{translation:{id:translation.id,language:translation.language,name:translation.name,text,providerId:this.metadata.id}}:{}),
+          ...(parsed?{translation:{id:translation.id,language:translation.language,name:translation.name,text:parsed.text,providerId:this.metadata.id}}:{}),
+          ...(parsed?.footnotes.length?{footnotes:parsed.footnotes}:{}),
         });
       }
       const result:QuranResult={

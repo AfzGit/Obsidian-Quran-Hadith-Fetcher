@@ -424,3 +424,34 @@ test('UmmahAPI Quran provider maps surah verses and requested range',async()=>{
   assert.equal(result.ayahs[0]?.arabic,'AR2');
   assert.equal(result.ayahs[0]?.translation?.text,'EN2');
 });
+
+test('QuranEnc provider parses translation footnotes',async()=>{
+  const { QuranEncProvider } = await import('../../providers/quranenc/provider.js');
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>()=>({status:200,json:{result:[{aya:1,arabic_text:'AR1',translation:'Text [1] [2]',footnotes:'[1] First note.\n[2] Second note.'}]} as unknown as T,headers:{}}),
+  };
+  const provider=new QuranEncProvider(http,()=>false);
+  const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'english_hilali_khan',language:'en',name:'Hilali and Khan',providerId:'quranenc'},{signal:new AbortController().signal});
+  assert.equal(result.ayahs[0]?.translation?.text,'Text [1] [2]');
+  assert.deepEqual(result.ayahs[0]?.footnotes?.map(note=>note.text),['First note.','Second note.']);
+  assert.equal(provider.capabilities.quranFootnotes,true);
+});
+
+test('Quranpedia provider parses HTML footnotes',async()=>{
+  const { QuranpediaProvider } = await import('../../providers/quranpedia/provider.js');
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      const json=url.includes('/translation/')
+        ? [{ayah_number:1,translation_text:'Text [1]<br />\n<div class="foot-notes">\n[1] (V.1:1): First note.</div>'}]
+        : [{number:1,text:'AR1'}];
+      return {status:200,json:json as unknown as T,headers:{}};
+    },
+  };
+  const provider=new QuranpediaProvider(http,()=>false);
+  const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'1948',language:'en',name:'Hilali-Khan',providerId:'quranpedia'},{signal:new AbortController().signal});
+  assert.equal(result.ayahs[0]?.translation?.text,'Text [1]');
+  assert.deepEqual(result.ayahs[0]?.footnotes?.map(note=>note.text),['First note.']);
+  assert.equal(provider.capabilities.quranFootnotes,true);
+});
