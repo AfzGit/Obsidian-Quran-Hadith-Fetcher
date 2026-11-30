@@ -117,9 +117,10 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api)             | Collections and translations from its edition catalog, with Arabic and translation editions retrieved separately. |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim)                              |
+| Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |
 
-Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah.
+Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah. Hadith Datasets uses each row's own Sunnah.com reference link by default; choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides it.
 
 New installs use Al Quran Cloud and hadith-api. English is the default translation language; Hilali-Khan is preferred for Quran where available. Fetch options start with Arabic, English, and links enabled; Hadith grading is enabled by default. Output uses an Obsidian Quote callout unless changed in formatting settings.
 
@@ -134,6 +135,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 - **Hadith Unlocked:** a complete JSON database for each supported collection.
 - **hadith-api:** paired Arabic and English editions for collections that provide both.
 - **Hadith JSON:** a complete book JSON file for each of its 17 supported books. Scrapped from [Sunnah.com](https://www.sunnah.com).
+- **Hadith Datasets (Hugging Face):** a complete book JSON file for each of its six supported collections from the pinned `meeAtif/hadith_datasets` snapshot.
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy.
 

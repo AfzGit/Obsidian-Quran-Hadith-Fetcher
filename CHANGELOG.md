@@ -9,6 +9,7 @@
 - Added a `Go to` reference jump to preview windows and placed it on the same row as the range controls.
 - Added a rendered Markdown toggle to the preview window; rendered view is now enabled by default.
 - Stopped printing `Grading: Not found` when a provider or collection has no grade data; the grading line is omitted instead.
+- Added a **Hadith Datasets (Hugging Face)** provider backed by the pinned `meeAtif/hadith_datasets` snapshot. It provides Arabic, English, grading, the dataset's own Sunnah.com reference link, and downloadable offline databases for six major collections.
 - Added Quran footnotes for QuranEnc and Quranpedia, in addition to Quran Unlocked. The footnotes option is hidden when the selected provider does not provide footnotes.
 - Removed the Kafela and Sahih al-Bukhari providers. Saved settings for either provider migrate to hadith-api.
 - Removed the obsolete `Use Standard English letters for Ayah` text conversion.
