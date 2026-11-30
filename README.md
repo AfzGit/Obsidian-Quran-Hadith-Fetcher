@@ -64,12 +64,12 @@ Run these commands in the command palette (`Ctrl-p`)
 
 - **Select a Hadith Book**: Choose from a list of Ahadith books (according to the provider set in settings). The list uses stable two-digit prefixes—such as `01` Bukhari and `02` Muslim—so a collection keeps the same position across providers that offer it.
 - **Enter references**: Use a number (`202`), range (`202-205`), or a comma-separated combination (`202-205,300`). For Sahih Muslim, `204a` selects exactly that narration while a bare `204` expands consecutive lettered narrations when the selected provider exposes them. With hadith-api or Hadith JSON, canonical Muslim references use Sunnah.com by default, or Hadith Hub when it is selected as the Hadith link destination. Those providers can also use their internal Muslim numbering through **Use in-book reference** in the reference modal.
-- **Fetch Specific Ayat**: Input a single or multiple Ahadith (e.g., `5` or `5-10`)
+- **Fetch specific Ahadith**: Input a single or multiple Ahadith (e.g., `5` or `5-10`)
 - **Customize Content**: Toggle Arabic text, English translation, embedded links, and Grading.
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. Use **Rendered view** above the text area to switch between raw Markdown and the same rendered output you will see in Obsidian. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
+After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
 
 ## Other Commands
 
@@ -87,7 +87,7 @@ These commands can be enabled from the settings
 | `Manage offline databases`                                             | Open the database management modal used for downloading and removing databases for offline use.                                                 |
 | `Set Quran link website`                                               | Configure the website used when embedding website link in fetched Ayaat                                                                         |
 | `Set Hadith translation`                                               | Set the default translation for Hadith text.                                                                                                    |
-| `Set Hadith link website`                                              | Keep the original provider URL, or choose Sunnah.com or Hadith Hub for hadith-api and Hadith JSON links.                                     |
+| `Set Hadith link website`                                              | Keep the original provider URL, or choose Sunnah.com or Hadith Hub for embedded Hadith links.                                                  |
 | `Set Tafsir provider`                                                  | Choose the source used for Tafsir explanations.                                                                                                |
 | `Set Tafsir book`                                                      | Choose the Tafsir work used by the selected provider.                                                                                          |
 | `Set Tafsir language`                                                  | Choose the language edition of the selected Tafsir work.                                                                                       |
@@ -139,17 +139,17 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy.
 
-Most provider result caches are bounded, in-memory caches and can be disabled in settings. Hadith JSON is book-oriented: its first online lookup for a book downloads the complete book, then keeps a bounded set in memory and a persistent copy on disk when caching is enabled. Installing that book as an offline database avoids the online download.
+Most provider result caches are bounded, in-memory caches and can be disabled in settings. Hadith JSON and Hadith Datasets are book-oriented: their first online lookup for a book downloads the complete book, then keeps a bounded set in memory and a persistent copy on disk when caching is enabled. Installing that book as an offline database avoids the online download.
 
 ## Output and text conversions
 
-Each fetch lets you choose Arabic text, English text, links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default "Sahih" grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, or as numbered lines. Quran footnotes can be included for providers that expose them: Quran Unlocked, QuranEnc, and Quranpedia. The footnotes toggle is hidden when the selected provider has no footnote data. Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
+Each fetch lets you choose Arabic text, English text, links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default "Sahih" grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, or as numbered line-by-line blocks with all Arabic Ayahs first and the numbered English translations after. Quran footnotes can be included for providers that expose them: Quran Unlocked, QuranEnc, and Quranpedia. The footnotes toggle is hidden when the selected provider has no footnote data. Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
 
 Text conversions run on fetched text before formatting. Settings can normalize common ﷺ salutations, convert variants of the Sahaba honorific, simplify selected transliteration marks, and apply enabled English replacement rules in their configured order. The Quran Arabic text path only applies the Arabic salutation normalization; English replacement rules are not applied to Arabic text. Conversions can be disabled with the master **Toggle Text Conversions** setting or command.
 
 The **Normalize all salutations to ﷺ** and **Convert Variants of RA…** commands operate on the current editor selection, or on the current line when there is no selection. They do not process the entire note automatically.
 
-Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, or a custom template). Custom templates accept `$surah`, `$ayah`, and `$ayahlast`; `$surah` is required. Hadith links retain their provider URL by default. For hadith-api and Hadith JSON, users can instead select Sunnah.com or Hadith Hub; Hadith Unlocked retains its native source URL. When using a destination link, verify that it opens the intended Hadith before relying on it in notes or research.
+Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, or a custom template). Custom templates accept `$surah`, `$ayah`, and `$ayahlast`; `$surah` is required. Hadith links retain their provider URL by default. Choosing Sunnah.com or Hadith Hub overrides the provider URL for any Hadith provider; Hadith Datasets starts from each row's own Sunnah.com reference link. When using a destination link, verify that it opens the intended Hadith before relying on it in notes or research.
 
 > Multiple spaces are converted into a single space automatically
 
@@ -193,8 +193,6 @@ The plugin uses Obsidian's APIs for HTTP and vault storage.
 # Roadmap
 
 - [ ] Add option to change provider in output options
-- [ ] Make Database Installations async
-- [ ] Add Tafsir support in output modal
 - [ ] make the search in Hadith list and Surah list more rigid. when searching `4` in Surah list, the first option should match `004`. right now it matches `040`. in summary, make the filtering maintain the order.
 - [ ] BUG: HadithJSON does not properly map Sahih Muslim. for example, 2858 returns different hadith for the other two sources.
 - [ ] BUG: HadithJSON returns other hadith for bukhari:3098. Conclusion: mark HadithJSON unreliable to the end user.
