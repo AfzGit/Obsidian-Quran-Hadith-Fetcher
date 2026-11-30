@@ -613,7 +613,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private goToRow?:HTMLElement;
   private goToInput?:HTMLInputElement;
   private renderedEl?:HTMLElement;
-  private renderedView=false;
+  private renderedView=true;
   private readonly renderComponent=new Component();
   private markdown:string;
   private onBack?:()=>void;

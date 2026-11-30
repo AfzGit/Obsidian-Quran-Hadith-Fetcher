@@ -74,7 +74,7 @@ export class AllInOneView extends ItemView {
 
   private previewText?:HTMLTextAreaElement;
   private renderedEl?:HTMLElement;
-  private renderedView=false;
+  private renderedView=true;
   private readonly renderComponent=new Component();
   private markdown='';
   private previewNavigation:PreviewNavigation={};
