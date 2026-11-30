@@ -164,10 +164,10 @@ test('Hadith formatter decodes HTML entities in collection names',()=>{
   assert.doesNotMatch(out,/&#39;/);
 });
 
-test('Hadith Bukhari and Muslim can render the default Sahih grade',()=>{
+test('Hadith formatting omits the grading line when a provider has no grades',()=>{
   const empty={...h,grades:[]};
   const bukhari=formatHadith(empty,DEFAULT_FORMATTING,{arabic:false,english:true,grading:true});
-  assert.match(bukhari,/Grading: Not found/);
+  assert.doesNotMatch(bukhari,/Grading/);
   const defaultSahih={...empty,grades:[{id:'default-sahih',text:'Sahih'}]};
   const rendered=formatHadith(defaultSahih,DEFAULT_FORMATTING,{arabic:false,english:true,grading:true});
   assert.match(rendered,/Grading: Sahih/);

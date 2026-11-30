@@ -8,6 +8,7 @@
 - Added Quran and Hadith provider selectors as the first controls in the All-in-one fetcher dialog and tab. Changing a provider updates its default translation and reloads the available Hadith books.
 - Added a `Go to` reference jump to preview windows and placed it on the same row as the range controls.
 - Added a rendered Markdown toggle to the preview window; rendered view is now enabled by default.
+- Stopped printing `Grading: Not found` when a provider or collection has no grade data; the grading line is omitted instead.
 - Added Quran footnotes for QuranEnc and Quranpedia, in addition to Quran Unlocked. The footnotes option is hidden when the selected provider does not provide footnotes.
 - Removed the Kafela and Sahih al-Bukhari providers. Saved settings for either provider migrate to hadith-api.
 - Removed the obsolete `Use Standard English letters for Ayah` text conversion.

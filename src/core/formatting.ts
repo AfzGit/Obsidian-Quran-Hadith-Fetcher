@@ -296,10 +296,9 @@ export function formatHadith(result: HadithResult, cfg: FormattingConfig, option
       pushWrapped(englishText);
     } else pushWrapped(result.englishIsnad ? `${result.englishIsnad} ${englishText}` : englishText);
   }
-  if (options.grading) {
+  if (options.grading && result.grades.length) {
     if (lines.length) lines.push(separator);
-    if (!result.grades.length) pushWrapped('Grading: Not found');
-    else if (result.grades.length === 1) pushWrapped(`Grading: ${gradeDisplay(result.grades[0]!,cfg.traditionalHadithTerms)}`);
+    if (result.grades.length === 1) pushWrapped(`Grading: ${gradeDisplay(result.grades[0]!,cfg.traditionalHadithTerms)}`);
     else {
       pushWrapped('- Grading:');
       for (const grade of result.grades) lines.push(`${linePrefix}  - ${gradeDisplay(grade,cfg.traditionalHadithTerms)}${cfg.lineSuffix}`);
