@@ -124,7 +124,7 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
     return this.loads.run(key,async()=>{
       const raw=await this.loadSurah(reference.surah,tafsir,ctx);
-      const rows=Array.isArray(raw)?raw:[];
+      const rows:unknown[]=Array.isArray(raw)?raw as unknown[]:[];
       const ayahs=[] as TafsirResult['ayahs'];
       for(let ayah=reference.startAyah;ayah<=reference.endAyah;ayah++){
         const row=rows[ayah-1];

@@ -57,7 +57,7 @@
 .qhf-tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; box-shadow:none; padding:0.55rem 0.85rem; }
 .qhf-tab-active { border-bottom-color:var(--interactive-accent); color:var(--text-accent); font-weight:600; }
 .qhf-tab-pane-hidden { display:none; }
-.qhf-hidden { display:none !important; }
+.qhf-hidden.qhf-hidden { display:none; }
 
 .qhf-aio-view { display:flex; gap:1rem; height:100%; min-height:0; padding:1rem; box-sizing:border-box; overflow:hidden; }
 .qhf-aio-controls { flex:0 0 22rem; max-width:22rem; min-height:0; overflow-y:auto; padding-inline-end:0.25rem; }
@@ -87,7 +87,6 @@
 .qhf-settings-section-description a.qhf-setting-link {
   color:var(--link-color, #5b9bd5);
   text-decoration:underline;
-  text-decoration-line:underline;
   text-underline-offset:2px;
   cursor:pointer;
 }

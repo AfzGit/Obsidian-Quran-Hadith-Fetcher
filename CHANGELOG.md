@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed the All-in-one fetcher leaf being detached during plugin unload, which could reset a moved tab to its default location.
+- Addressed community review warnings: cleaned up dropdown callbacks, replaced native element creation with Obsidian helpers, removed unnecessary type assertions, and tightened Tafsir row typing.
+- Removed a CSS `!important` rule and a partially supported `text-decoration-line` declaration.
+
 ## 1.1.0
 
 - Added SVG icons to settings tabs and headings, All-in-one tabs and form labels, preview controls, and action buttons for clearer navigation.

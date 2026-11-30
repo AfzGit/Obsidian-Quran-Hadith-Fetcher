@@ -25,17 +25,11 @@ const SETTINGS_TABS:ReadonlyArray<{id:SettingsTabId;label:string;icon:IconName}>
 ];
 
 function createSettingLink(url:string,label=url):HTMLAnchorElement {
-  const link=document.createElement('a');
-  link.href=url;
-  link.textContent=label;
-  link.className='qhf-setting-link';
-  link.target='_blank';
-  link.rel='noopener noreferrer';
-  return link;
+  return createEl('a',{text:label,href:url,cls:'qhf-setting-link',attr:{target:'_blank',rel:'noopener noreferrer'}});
 }
 
 function linkifySettingText(text:string):DocumentFragment {
-  const fragment=document.createDocumentFragment();
+  const fragment=createFragment();
   const pattern=/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<]+)/gu;
   let cursor=0;
   for(const match of text.matchAll(pattern)){
@@ -64,13 +58,13 @@ function linkifySettingText(text:string):DocumentFragment {
  * remember to construct link elements manually.
  */
 function linkifySettingDescriptions(root:HTMLElement):void {
-  for(const description of Array.from(root.querySelectorAll('.setting-item-description, .qhf-settings-section-description')) as HTMLElement[]){
-    for(const link of Array.from(description.querySelectorAll('a')) as HTMLAnchorElement[]){
+  for(const description of Array.from(root.querySelectorAll<HTMLElement>('.setting-item-description, .qhf-settings-section-description'))){
+    for(const link of Array.from(description.querySelectorAll('a'))){
       link.classList.add('qhf-setting-link');
       link.target='_blank';
       link.rel='noopener noreferrer';
     }
-    const walker=document.createTreeWalker(description,NodeFilter.SHOW_TEXT);
+    const walker=activeDocument.createTreeWalker(description,NodeFilter.SHOW_TEXT);
     const nodes:Text[]=[];
     while(walker.nextNode()){
       const node=walker.currentNode as Text;
@@ -83,7 +77,7 @@ function linkifySettingDescriptions(root:HTMLElement):void {
 }
 
 function setDescriptionWithLink(setting:Setting,text:string,linkText:string,url:string,suffix=''):void {
-  const fragment=document.createDocumentFragment();
+  const fragment=createFragment();
   fragment.append(text,createSettingLink(url,linkText),suffix);
   setting.setDesc(fragment);
 }
@@ -877,10 +871,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     try {
       const blob=new Blob([serializeCustomReplacementRules(custom)],{type:'application/json'});
       const url=URL.createObjectURL(blob);
-      const anchor=document.createElement('a');
-      anchor.href=url;
-      anchor.download='quran-hadith-fetcher-custom-conversions.json';
-      document.body.appendChild(anchor);
+      const anchor=createEl('a',{href:url,attr:{download:'quran-hadith-fetcher-custom-conversions.json'}});
+      activeDocument.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(()=>URL.revokeObjectURL(url),0);
@@ -891,9 +883,7 @@ export class FetcherSettingTab extends PluginSettingTab {
   }
 
   private importCustomConversions():void {
-    const input=document.createElement('input');
-    input.type='file';
-    input.accept='application/json,.json';
+    const input=createEl('input',{type:'file',attr:{accept:'application/json,.json'}});
     input.addEventListener('change',()=>{ void this.applyImportedConversions(input); });
     input.click();
   }

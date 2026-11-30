@@ -178,7 +178,7 @@ export class AllInOneView extends ItemView {
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
       this.surahSelect=dropdown.selectEl;
-      SURAH_NAMES.forEach((name,index)=>dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`));
+      SURAH_NAMES.forEach((name,index)=>{dropdown.addOption(String(index+1),`${String(index+1).padStart(3,'0')} ${name}`);});
       dropdown.setValue(previousSurah);
     });
     const ayahSetting=new Setting(this.quranPane).setName('Ayah');

@@ -199,10 +199,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.addSettingTab(new FetcherSettingTab(this.app, this, () => this.runHealthChecks()));
   }
 
-  override onunload():void {
-    this.app.workspace.detachLeavesOfType(ALL_IN_ONE_VIEW_TYPE);
-  }
-
   async saveSettings() {
     // Snapshot after normalization so each queued write represents the settings state
     // at the moment the caller changed it, rather than whichever state exists later.
