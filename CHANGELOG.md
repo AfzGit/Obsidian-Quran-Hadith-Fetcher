@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+
+- Removed the redundant **Cancel** button from the preview modal; use the modal close button instead.
+- Added bottom safe-area spacing to the All-in-one fetcher tab so the status bar no longer overlaps or blocks its action buttons on desktop and mobile.
+
 ## 1.1.1
 
 - Fixed the All-in-one fetcher leaf being detached during plugin unload, which could reset a moved tab to its default location.

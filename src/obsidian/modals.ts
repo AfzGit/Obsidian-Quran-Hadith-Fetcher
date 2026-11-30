@@ -726,9 +726,6 @@ export class PreviewModal extends Modal implements PreviewTarget {
       setButtonIcon(back,'arrow-left');
       back.onclick=()=>{this.close();this.onBack?.();};
     }
-    const cancel=row.createEl('button',{text:'Cancel'});
-    setButtonIcon(cancel,'x');
-    cancel.onclick=()=>this.close();
     const copy=row.createEl('button',{text:'Copy'});
     setButtonIcon(copy,'copy');
     copy.onclick=()=>{
