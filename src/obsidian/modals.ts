@@ -277,6 +277,7 @@ export class OptionsModal extends Modal {
             'merged':'Merge Ayahs',
             'merged-mushaf':'Merge Ayahs (Mushaf-like)',
             'alternate':'Alternate Arabic / English',
+            'alternate-numbered':'Alternate Arabic / English with Numbering',
             'numbered':'Line by line with numbering',
           })
           .setValue(opts.quranRangeMode)
@@ -516,7 +517,7 @@ export class AllInOneModal extends Modal {
     formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
-        'alternate':'Alternate Arabic / English','numbered':'Line by line with numbering',
+        'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];}));

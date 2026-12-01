@@ -121,7 +121,7 @@ export interface HadithResult {
   source: SourceMetadata;
 }
 
-export type QuranRangeMode = 'line-by-line' | 'merged' | 'merged-mushaf' | 'alternate' | 'numbered';
+export type QuranRangeMode = 'line-by-line' | 'merged' | 'merged-mushaf' | 'alternate' | 'alternate-numbered' | 'numbered';
 
 export interface OutputOptions {
   arabic: boolean;

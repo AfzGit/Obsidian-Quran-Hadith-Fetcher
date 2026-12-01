@@ -110,8 +110,13 @@ test('Quran numbering uses Arabic digits by default and can be disabled',()=>{
   assert.match(englishDigits,/⟪255⟫ AR1/);
 });
 
-test('Quran ranged output supports alternating Arabic and English with numbering',()=>{
+test('Quran ranged output supports alternating Arabic and English',()=>{
   const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'alternate'});
+  assert.match(out,/> \{AR1\}\n>\n> \{EN1\}\n>\n>\n> \{AR2\}\n>\n> \{EN2\}/);
+});
+
+test('Quran ranged output supports alternating Arabic and English with numbering',()=>{
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'alternate-numbered'});
   assert.match(out,/> ٢٥٥: \{AR1\}\n>\n> 255: \{EN1\}\n>\n>\n> ٢٥٦: \{AR2\}\n>\n> 256: \{EN2\}/);
 });
 

@@ -173,18 +173,21 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       const text = english.map(a => mergeAyah(quranTranslationText(a, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(a.reference.startAyah)), formatAyahNumber(a.reference.startAyah, cfg, false))).join(' ');
       lines.push(wrapLine(`${cfg.quranAyahOpen}${text}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
     }
-  } else if (result.reference.startAyah !== result.reference.endAyah && mode === 'alternate') {
+  } else if (result.reference.startAyah !== result.reference.endAyah && (mode === 'alternate' || mode === 'alternate-numbered')) {
+    const numbered = mode === 'alternate-numbered';
     const byNumber = new Map(ayahs.map(ayah => [ayah.reference.startAyah, ayah]));
     const last = result.reference.endAyah;
     for (let number = result.reference.startAyah; number <= last; number++) {
       const ayah = byNumber.get(number);
       if (!ayah) continue;
       if (options.arabic && ayah.arabic) {
-        lines.push(wrapLine(`${formatAyahDigits(number, cfg.arabicAyahNumbers)}: ${cfg.quranAyahOpen}${ayah.arabic}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
+        const prefix = numbered ? `${formatAyahDigits(number, cfg.arabicAyahNumbers)}: ` : '';
+        lines.push(wrapLine(`${prefix}${cfg.quranAyahOpen}${ayah.arabic}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
         if (options.english && ayah.translation) lines.push(separator);
       }
       if (options.english && ayah.translation) {
-        lines.push(wrapLine(`${number}: ${cfg.quranAyahOpen}${quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
+        const prefix = numbered ? `${number}: ` : '';
+        lines.push(wrapLine(`${prefix}${cfg.quranAyahOpen}${quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
       }
       if (number < last && (options.arabic || options.english)) { lines.push(separator); lines.push(separator); }
     }

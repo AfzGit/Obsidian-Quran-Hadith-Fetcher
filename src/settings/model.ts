@@ -102,7 +102,7 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
   const rawSource=raw && typeof raw==='object' ? raw as (Partial<OutputOptions> & {quranMergeAyahs?:boolean;hadithMarkSanad?:unknown}) : {};
   const {hadithMarkSanad:_removedHadithMarkSanad, ...source}=rawSource;
   return { ...defaults, ...source,
-    quranRangeMode:(['line-by-line','merged','merged-mushaf','alternate','numbered'] as const).includes(source.quranRangeMode as QuranRangeMode)
+    quranRangeMode:(['line-by-line','merged','merged-mushaf','alternate','alternate-numbered','numbered'] as const).includes(source.quranRangeMode as QuranRangeMode)
       ? source.quranRangeMode as QuranRangeMode
       : source.quranMergeAyahs === true ? 'merged' : defaults.quranRangeMode,
     quranFootnotes:source.quranFootnotes === true,

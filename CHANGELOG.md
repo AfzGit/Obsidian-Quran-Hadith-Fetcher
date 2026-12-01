@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.7
+
+- Added the **Alternate Arabic / English with Numbering** Quran range format. It alternates numbered Arabic and English lines per Ayah.
+- The existing **Alternate Arabic / English** format is now unnumbered, matching its label.
+- Replaced `text-decoration` styling with background/border underlines to clear the Obsidian 1.7.4 CSS lint warning.
+
 ## 1.3.6
 
 - Removed unused replacement-rule CSS classes and the duplicate `test:unit` npm script.

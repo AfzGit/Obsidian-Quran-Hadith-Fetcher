@@ -32,7 +32,7 @@
 .qhf-preview-scroll::-webkit-scrollbar { width:10px; height:10px; display:block; }
 .qhf-preview-scroll::-webkit-scrollbar-track { background:transparent; }
 .qhf-preview-scroll::-webkit-scrollbar-thumb { background:var(--background-modifier-border); border-radius:999px; border:2px solid transparent; background-clip:content-box; }
-.qhf-access-keys-visible .qhf-access-key-letter { text-decoration-line:underline; text-decoration-thickness:1.5px; text-underline-offset:2px; }
+.qhf-access-keys-visible .qhf-access-key-letter { background-image:linear-gradient(currentColor, currentColor); background-repeat:no-repeat; background-position:0 100%; background-size:100% 1.5px; padding-bottom:1px; }
 .qhf-setting-ltr { direction:ltr; }
 .qhf-setting-ltr .setting-item-name { direction:ltr; text-align:left; unicode-bidi:plaintext; }
 .qhf-url-template { width:100%; min-width:0; min-height:6rem; box-sizing:border-box; resize:vertical; }
@@ -107,8 +107,7 @@
 .setting-item-description a.qhf-setting-link,
 .qhf-settings-section-description a.qhf-setting-link {
   color:var(--link-color, #5b9bd5);
-  text-decoration-line:underline;
-  text-underline-offset:2px;
+  border-bottom:1px solid currentColor;
   cursor:pointer;
 }
 .setting-item-description a.qhf-setting-link:hover,
