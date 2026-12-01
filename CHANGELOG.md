@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.5
+
+- Reverted the custom drop-down navigation changes. Access-key activation opens the native select picker again, and drop-downs use the platform arrow-key behavior.
+
 ## 1.3.4
 
 - Access-key activation now opens a floating listbox instead of the platform select picker, so Ctrl/Alt+J/K can navigate options such as the Surah list.
