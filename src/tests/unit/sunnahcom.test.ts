@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from '../../providers/sunnahcom/provider.js';
+import { parseHadithReference } from '../../parsing/references.js';
+import { validateHadithReference } from '../../parsing/validation.js';
 import { OfflineDatabaseRequiredError } from '../../domain/offline.js';
 import type { HttpClient } from '../../core/http.js';
 import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
@@ -84,6 +86,78 @@ test('Sunnah.com resolves combined and lettered canonical numbers',async()=>{
   const lettered=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:'402b'},translation,{signal:signal()});
   assert.equal(lettered.english,'LETTERED');
   assert.equal(lettered.source.sourceUrl,'https://sunnah.com/bukhari:402b');
+});
+
+test('Sunnah.com resolves the newest release snapshot for downloads',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      assert.match(url,/\/releases\?per_page=30$/u);
+      return {status:200,json:[
+        {tag_name:'1.2.2',published_at:'2026-12-02T00:00:00Z'},
+        {tag_name:'sunnahcom-2026-12-01',published_at:'2026-12-01T00:00:00Z'},
+        {tag_name:'sunnahcom-2026-12-15',published_at:'2026-12-15T00:00:00Z'},
+      ] as T,headers:{}};
+    },
+  };
+  const provider=new SunnahComProvider(new FakeOfflineStore(),http);
+  const definitions=await provider.listOfflineDatabases({signal:signal()});
+  assert.ok(definitions.every(definition=>definition.parts[0]?.url.includes('/sunnahcom-2026-12-15/')));
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()}),
+    (error:unknown)=>error instanceof OfflineDatabaseRequiredError && error.snapshotDate==='2026-12-15' && error.snapshotTag==='sunnahcom-2026-12-15',
+  );
+});
+
+test('Sunnah.com expands numeric, lettered, slash, and prefixed canonical numbers',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[
+    {...row('5709-5712'),collection:'muslim',englishText:'NUMERIC RANGE'},
+    {...row('546 b-d'),collection:'muslim',englishText:'LETTER RANGE'},
+    {...row('1697/1698a'),collection:'muslim',englishText:'SLASH ALTERNATIVE'},
+    {...row('introduction8'),collection:'muslim',englishText:'INTRODUCTION'},
+    {...row('1211aa'),collection:'muslim',englishText:'TWO LETTERS'},
+  ]]]));
+  const provider=new SunnahComProvider(offline);
+  for(const [number,expected,link] of [
+    [5710,'NUMERIC RANGE','https://sunnah.com/muslim:5709'],
+    ['546c','LETTER RANGE','https://sunnah.com/muslim:546b'],
+    ['1698a','SLASH ALTERNATIVE','https://sunnah.com/muslim:1697'],
+    ['introduction8','INTRODUCTION','https://sunnah.com/muslim:introduction8'],
+    ['1211aa','TWO LETTERS','https://sunnah.com/muslim:1211aa'],
+  ] as const){
+    const result=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:number},translation,{signal:signal()});
+    assert.equal(result.english,expected);
+    assert.equal(result.source.sourceUrl,link);
+  }
+});
+
+test('Sunnah.com accepts extended references only for its own collections',()=>{
+  assert.deepEqual(
+    parseHadithReference('muslim:introduction8'),
+    {kind:'hadith',collectionId:'muslim',hadithNumber:'introduction8'},
+  );
+  assert.deepEqual(
+    parseHadithReference('muslim:1211aa'),
+    {kind:'hadith',collectionId:'muslim',hadithNumber:'1211aa'},
+  );
+  const sunnahCollection={id:'muslim',name:'Sahih Muslim',providerId:'sunnahcom'};
+  const apiCollection={id:'muslim',name:'Sahih Muslim',providerId:'hadith-api'};
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'introduction8'},[sunnahCollection]),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'introduction8'},[apiCollection]),'Invalid Hadith reference.');
+});
+
+test('Sunnah.com health check only requires its snapshot release page',async()=>{
+  const http:HttpClient={
+    getJson:async<T>()=>({status:200,json:[] as unknown as T,headers:{}}),
+    getText:async(url:string)=>{
+      assert.match(url,/\/releases\/tag\/sunnahcom-2026-12-01$/u);
+      return {status:200,text:'',headers:{}};
+    },
+  };
+  const provider=new SunnahComProvider(new FakeOfflineStore(),http);
+  const health=await provider.healthCheck({signal:signal()});
+  assert.equal(health.ok,true);
+  assert.equal(health.status,200);
 });
 
 test('Sunnah.com caches a downloaded book and reloads it after reinstall',async()=>{

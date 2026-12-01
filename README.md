@@ -2,7 +2,7 @@
 
 بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
 
-Quran and Hadith Fetcher is an Obsidian plugin that fetches Quran Ayaat and also Ahadith from multiple online sources. It also has some additional features useful for the seeker of Islamic knowledge like: previewing the Quran/Hadith before inserting, optional offline databases, and other useful text formatting options.
+Quran and Hadith Fetcher is an Obsidian plugin that fetches Quran Ayaat and Ahadith from selectable online sources or installed offline databases. It also has additional features useful to the seeker of Islamic knowledge, such as previewing Quran/Hadith before inserting, optional offline databases, and other useful text formatting options.
 
 | **Quran** | **Hadith** |
 |---|---|
@@ -26,7 +26,7 @@ Run these commands in the command palette (`Ctrl-p`)
 | All-in-one fetcher | Open the combined Quran/Hadith fetcher dialog. Quran and Hadith providers can be changed directly above the reference controls. |
 | Open All-in-one fetcher in a new tab | Open the combined fetcher as a workspace tab, with the book/reference controls and live preview shown together. |
 
-> Fetching is limited to 30 Ayaat and 15 Ahadith to prevent accidental fetches and resource usage. These can easily be modified in the settings.
+> Fetching is limited to 30 Ayaat and 15 Ahadith to prevent accidental fetches and resource usage. These can easily be modified in the settings. The limits do not apply when the request is served from an installed offline database, or when using Sunnah.com (offline use).
 
 ## Gallery
 
@@ -69,7 +69,15 @@ Run these commands in the command palette (`Ctrl-p`)
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. Right-click **Previous** or **Next** to shift the entire selected range by one step while preserving its length. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
+After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. Both the raw text area and the rendered view support normal text selection and show their own scrollbars. Toggling **Rendered view** preserves the scroll position, so the same narration stays visible in both views. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **Go to** box is editable and always shows the reference currently displayed, such as `2:2-3` or `1000-1010`. Left-click **Next** opens the next range at its top, while left-click **Previous** opens the previous range at its bottom; **Go** jumps to the top. Right-click **Previous** or **Next** shifts the entire selected range by one step while preserving its length, then jumps to the top or bottom respectively. Right-click **Decrease Range** or **Increase Range** changes the range by five steps. Right-click **Copy** copies without closing the preview. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
+
+Lists used to choose providers, translations, Surahs, or Hadith collections support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the selection down or up.
+
+### Keyboard access keys
+
+Plugin dialogs support access-key navigation. Hold **Alt** on Windows or Linux (or **Option** on macOS) to underline the shortcut letter on buttons, fields, selects, and toggles, then press that letter to focus or activate the control. Activating a list opens its drop-down immediately. Underlines disappear when the modifier is released.
+
+On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
 
 ## Other Commands
 
@@ -82,7 +90,7 @@ These commands can be enabled from the settings
 | `Set Quran content provider`                                           | Choose the source API or data engine used for retrieving Quranic text.                                                                          |
 | `Normalize all salutations to ﷺ`                                       | Convert all Prophet honorifics/salutations in the selection to the Arabic symbol ﷺ.                                                             |
 | `Convert Variants of RA used for the Sahaba to رَضِيَ ٱللَّٰهُ عَنْهُ` | Standardize text variations of "RA" for Companions into Arabic (رَضِيَ ٱللَّٰهُ عَنْهُ). Also works on "May Allah be pleased with him/her/them" |
-| `Check provider health`                                                | Verify server status and network connectivity for active content providers.                                                                     |
+| `Check provider health`                                                | Check all configured providers concurrently and report failures with their HTTP status or error code.                                            |
 | `Toggle Text Conversions`                                              | Quickly enable or disable automatic text conversions                                                                                            |
 | `Manage offline databases`                                             | Open the database management modal used for downloading and removing databases for offline use.                                                 |
 | `Set Quran link website`                                               | Configure the website used when embedding website link in fetched Ayaat                                                                         |
@@ -95,7 +103,7 @@ These commands can be enabled from the settings
 
 # Settings and commands
 
-Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
+Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility. Fetch limits apply only to online requests; installed offline databases and Sunnah.com (offline use) are not limited. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
 
 The two fetch commands, both All-in-one fetcher commands, and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
 
@@ -118,10 +126,10 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim)                              |
 | Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
-| Hadith | [Sunnah.com (offline use)](https://sunnah.com) | 17 books from a dated Sunnah.com export with Arabic, English, grading, and direct Sunnah.com links. Each book is downloaded on demand from the plugin's GitHub release and then read entirely offline. |
+| Hadith | [Sunnah.com (offline use)](https://sunnah.com) | 17 books from the newest published Sunnah.com snapshot with Arabic, English, grading, and direct Sunnah.com links. Each book is downloaded on demand from the plugin's GitHub releases and then read entirely offline. |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |
 
-Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah. Hadith Datasets uses each row's own Sunnah.com reference link by default; choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides it.
+Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah. Hadith Datasets uses each row's own Sunnah.com reference link by default; choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides it. Sunnah.com (offline use) accepts combined and lettered Sunnah.com references, including numbers covered by numeric or lettered ranges, slash-separated alternatives, introduction-prefixed numbers, and two-letter suffixes, and always resolves the newest published snapshot when a download is requested.
 
 New installs use Al Quran Cloud and hadith-api. English is the default translation language; Hilali-Khan is preferred for Quran where available. Fetch options start with Arabic, English, and links enabled; Hadith grading is enabled by default. Output uses an Obsidian Quote callout unless changed in formatting settings.
 
@@ -137,7 +145,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 - **hadith-api:** paired Arabic and English editions for collections that provide both.
 - **Hadith JSON:** a complete book JSON file for each of its 17 supported books. Scrapped from [Sunnah.com](https://www.sunnah.com).
 - **Hadith Datasets (Hugging Face):** a complete book JSON file for each of its six supported collections from the pinned `meeAtif/hadith_datasets` snapshot.
-- **Sunnah.com (offline use):** 17 books from the dated Sunnah.com export. Fetching a book that is not installed offers to download just that book or all books; choosing **No** only postpones the decision until another missing book is requested.
+- **Sunnah.com (offline use):** 17 books from the newest published Sunnah.com snapshot. Fetching a book that is not installed offers to download just that book or all books; choosing **No** only postpones the decision until another missing book is requested.
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy.
 
@@ -161,7 +169,7 @@ Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, o
 
 ## Development
 
-Requirements: Node.js 20 or newer and npm.
+Requirements: Node.js 22 or newer and npm.
 
 ```bash
 npm ci
@@ -170,7 +178,7 @@ npm test
 npm run build
 ```
 
-`npm run build` creates the Obsidian plugin bundle, `main.js`. Unit tests use TypeScript compilation and Node's built-in test runner; they do not require live provider requests. `npm run release:prepare` runs the checks and build, verifies release metadata, and copies `main.js`, `manifest.json`, and `styles.css` into the ignored `release/` directory.
+`npm run build` creates the Obsidian plugin bundle, `main.js`. Unit tests use TypeScript compilation and Node's built-in test runner; they do not require live provider requests. `npm run release:prepare` runs the checks and build, verifies release metadata, and copies `main.js`, `manifest.json`, and `styles.css` into the ignored `release/` directory. See [docs/architecture.md](docs/architecture.md) for the codebase structure and [docs/PUBLISHING.md](docs/PUBLISHING.md) for plugin releases, Sunnah.com snapshot releases, and Obsidian Community submission.
 
 ## Project layout
 
@@ -183,19 +191,19 @@ src/
   obsidian/   Obsidian UI, settings, and Vault storage adapters
   settings/   Defaults and persisted-settings migration
   tests/      Network-free unit tests
-scripts/      Release metadata check and release packaging
+scripts/      Release metadata, packaging, and Sunnah.com snapshot staging
 ```
 
 The plugin uses Obsidian's APIs for HTTP and vault storage.
 
 # Known Bugs
 
-- Newline is remove but not replaced by space like with "Ibn Abbas:The Prophet" for Hadith-Api/Bukhari/3656. It should be turned back into newline for this specific context
+- Newlines are sometimes removed without being replaced by a space in Hadith API/Bukhari texts (for example, "Ibn Abbas:The Prophet"). They should become a space in this context.
 
 # Roadmap
 
 - [ ] Add option to change provider in output options
-- [ ] make the search in Hadith list and Surah list more rigid. when searching `4` in Surah list, the first option should match `004`. right now it matches `040`. in summary, make the filtering maintain the order.
+- [x] Make the search in Hadith list and Surah list more rigid. Searching `4` in the Surah list now preserves the list's numeric order (`004` before `040`).
 - [ ] BUG: HadithJSON does not properly map Sahih Muslim. for example, 2858 returns different hadith for the other two sources.
 - [ ] BUG: HadithJSON returns other hadith for bukhari:3098. Conclusion: mark HadithJSON unreliable to the end user.
 

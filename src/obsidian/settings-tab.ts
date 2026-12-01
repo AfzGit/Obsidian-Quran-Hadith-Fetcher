@@ -1,6 +1,7 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import type { IconName, SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
+import { formatHealthReport } from '../core/health';
 import type { Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
@@ -315,9 +316,9 @@ export class FetcherSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
       }));
 
-    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one Fetch Quran operation.', 'quranFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one Fetch Hadith operation.', 'hadithFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one Tafsir fetch.', 'tafsirFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Installed offline databases are not limited.', 'quranFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Installed offline databases and Sunnah.com (offline use) are not limited.', 'hadithFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Installed Tafsir databases are not limited.', 'tafsirFetchLimit');
 
     new Setting(containerEl)
       .setName('Offline databases')
@@ -345,7 +346,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Check provider health')
-      .setDesc('Test whether the configured providers are reachable.')
+      .setDesc('Check all configured providers concurrently and list any failures with their HTTP or error code.')
       .addButton(b=>{
         b.setButtonText('Check now');
         setButtonIcon(b.buttonEl,'activity');
@@ -353,11 +354,8 @@ export class FetcherSettingTab extends PluginSettingTab {
         b.setDisabled(true);
         new Notice('Checking provider health…');
         try{
-          for(const result of await this.healthChecks()){
-            new Notice(result.ok
-              ? `SUCCESS: ${result.providerId} is reachable!`
-              : `ERROR: ${result.message ?? `HTTP Code ${result.status ?? 'unknown'}`}`);
-          }
+          const results=await this.healthChecks();
+          new Notice(formatHealthReport(results), 15000);
         } finally { b.setDisabled(false); }
         });
       });

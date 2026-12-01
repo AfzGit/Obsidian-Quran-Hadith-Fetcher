@@ -1,6 +1,6 @@
 # Publishing and maintaining the plugin
 
-This guide covers the GitHub Actions workflows in this repository, the release assets expected by Obsidian, and the separate submission process for the Obsidian Community directory.
+This guide covers the GitHub Actions workflows in this repository, the plugin release assets expected by Obsidian, the separate Sunnah.com offline snapshot release, and the submission process for the Obsidian Community directory.
 
 ## One-time GitHub setup
 
@@ -53,7 +53,7 @@ The workflow checks out the tagged commit, installs dependencies, runs `npm run 
 - `manifest.json`
 - `styles.css`
 
-`release:prepare` runs type-checking, unit tests, build, metadata validation, and packaging. The generated `release/` directory is ignored by Git. GitHub's release notes are generated from repository history by the workflow.
+`release:prepare` runs type-checking, unit tests, build, metadata validation, and packaging. The generated `release/` directory is ignored by Git. The workflow extracts release notes from the matching `CHANGELOG.md` section.
 
 This workflow is not manually dispatched. To publish, push a new version tag after its commit is on `main`. The workflow does not submit the plugin to the Obsidian Community directory; that is a separate one-time step described below.
 
@@ -113,20 +113,7 @@ If the version commit is already on the remote `main`, the first two commands ju
 3. Open **Releases** and verify the tag and all three assets are present. Download the assets once and confirm the files are readable before announcing the release.
 4. If the workflow fails, read the failing step's logs. Fix the issue and rerun the failed job when the tag and commit are still correct. If the release or tag was partially created, inspect the Releases and Tags pages before retrying; do not blindly push a replacement tag over a published release.
 
-The `gh release create` command uses `--generate-notes`; these notes are generated from GitHub's commit and pull-request history. Keep `CHANGELOG.md` current as the project's curated user-facing record.
-
-## Publish the Sunnah.com offline snapshot
-
-The **Sunnah.com (offline use)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first:
-
-```bash
-node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
-gh release create sunnahcom-2026-12-01 release-sunnahcom/*.json \
-  --title "Sunnah.com offline snapshot 2026-12-01" \
-  --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
-```
-
-The provider constructs asset URLs from the release tag and file names recorded in `src/providers/sunnahcom/provider.ts`. When the export is refreshed, update `SUNNAHCOM_DATASET_DATE`, the release tag, and any renamed asset file names together, then publish a new plugin release. Do not overwrite the assets of an existing snapshot release.
+The `gh release create` command uses `--notes-file release-notes.md`, populated from the matching `CHANGELOG.md` section. Keep the changelog current as the project's curated user-facing record.
 
 ### 4. Submit to Obsidian Community plugins
 
@@ -141,6 +128,31 @@ For the initial listing:
 5. Check the directory's review results. Address errors in the repository, increment the version, publish a new release, and request another review as directed. A warning may be advisory; check its details rather than assuming it blocks publication.
 
 You submit the initial listing once. After the plugin is accepted, users receive later releases from GitHub; you do not submit the plugin again for each update. See the official [Submit your plugin guide](https://docs.obsidian.md/plugins/releasing/submit-plugin) for the current walkthrough.
+
+## Publish the Sunnah.com offline snapshot
+
+The **Sunnah.com (offline use)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first. The staging script also copies other snapshot files such as `convert.py` and `HadithTable.sql`:
+
+```bash
+node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
+gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
+  --title "Sunnah.com offline snapshot 2026-12-01" \
+  --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
+```
+
+The provider asks the GitHub releases API for the newest tag starting with `sunnahcom-` and downloads assets from that release, so a later snapshot release is picked up without a plugin update. `SUNNAHCOM_FALLBACK_DATE` and the asset names in `src/providers/sunnahcom/provider.ts` are the offline fallback. Do not overwrite the assets of an existing snapshot release; publish a new dated release instead.
+
+To correct a snapshot before users depend on it (for example, refreshing the same day's export), delete the release together with its tag, re-stage the folder, and recreate the release:
+
+```bash
+gh release delete sunnahcom-2026-12-01 --cleanup-tag --yes
+node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
+gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
+  --title "Sunnah.com offline snapshot 2026-12-01" \
+  --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
+```
+
+After publishing, confirm every asset URL returns HTTP 200 and that the downloaded bytes match `release-sunnahcom/`. Users who already installed a book keep their existing copy until they reinstall it through **Manage offline databases**.
 
 ## Ongoing maintenance
 
@@ -162,6 +174,7 @@ You submit the initial listing once. After the plugin is accepted, users receive
 | Run CI manually                      | Actions → CI → Run workflow.                                                                                     |
 | Build and package locally            | `npm run release:prepare`; inspect the ignored `release/` directory.                                             |
 | Publish a GitHub Release             | Push a new tag exactly matching the committed manifest version.                                                  |
+| Publish a Sunnah.com snapshot        | Stage `SunnahCom-*` with `scripts/stage-sunnahcom.mjs` and publish a `sunnahcom-YYYY-MM-DD` GitHub release.      |
 | Publish the initial Obsidian listing | Submit the public GitHub repository through the Obsidian Community directory after preparing a matching release. |
 
 ## Official references

@@ -88,7 +88,7 @@ export function parseQuranReference(input: string): QuranReference | null {
  */
 export function parseHadithReference(input: string): HadithReference | null {
   const value = normalizeInput(input);
-  const match = /^(.+?)\s*:\s*(\d{1,6}[a-z]?)(?:\s*[-–—]\s*(\d{1,6}[a-z]?))?$/iu.exec(value);
+  const match = /^(.+?)\s*:\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2})(?:\s*[-–—]\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2}))?$/iu.exec(value);
   if (!match) return null;
   const alias = match[1]?.toLocaleLowerCase('en-US');
   if (!alias) return null;

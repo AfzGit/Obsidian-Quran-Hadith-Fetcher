@@ -45,7 +45,7 @@ export async function fetchHadithReferences(
   const results: HadithResult[] = [];
   for (const reference of expanded) {
     const isMuslim = reference.collectionId.toLowerCase() === 'muslim';
-    const explicit = typeof reference.hadithNumber === 'string' && /[a-z]$/iu.test(reference.hadithNumber);
+    const explicit = typeof reference.hadithNumber === 'string' && /[a-z]/iu.test(reference.hadithNumber);
     if (!isMuslim || explicit || reference.referenceSystem === 'provider') { results.push(await fetchOne(provider, reference, translation, ctx)); continue; }
     const base = String(reference.hadithNumber);
     const lettered: HadithResult[] = [];

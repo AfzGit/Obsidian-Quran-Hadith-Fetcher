@@ -1,0 +1,308 @@
+# Architecture
+
+This document describes how the Quran & Hadith Fetcher plugin is structured, how a fetch moves from the Obsidian UI to a provider and back, and where to add or change behavior.
+
+## Goals
+
+- Keep provider APIs isolated from formatting, settings, and Obsidian UI code.
+- Produce one consistent domain model for Quran, Hadith, and Tafsir results.
+- Support online providers and installed offline databases with the same fetch pipeline.
+- Keep network, caching, cancellation, and failure behavior centralized.
+- Remain mobile-compatible and safe for Obsidian's plugin environment.
+
+## High-level flow
+
+```text
+Obsidian command / All-in-one view / Settings
+                  |
+                  v
+            src/main.ts
+      orchestration, commands, settings
+          /       |        \
+         v        v         v
+   parsing     providers    Obsidian UI
+ validation    registry     modals / views
+                  |
+        +---------+----------+
+        |                    |
+        v                    v
+    HttpClient          OfflineDatabaseStore
+  requestUrl, retry      manifests + JSON parts
+  abort, throttling      transactional installs
+        |
+        v
+ provider-specific parsers
+        |
+        v
+ domain models (QuranResult, HadithResult, TafsirResult)
+        |
+        v
+ normalization -> formatting -> preview / editor insertion
+```
+
+## Runtime composition
+
+`src/main.ts` is the composition root and orchestration layer.
+
+On load it:
+
+1. Migrates persisted settings with `migrateSettings()`.
+2. Creates the HTTP client, offline database store, and persistent provider caches.
+3. Registers Quran, Hadith, and Tafsir providers in `ProviderRegistry`.
+4. Registers the All-in-one workspace view.
+5. Tracks the last active Markdown editor for tab-based insertion.
+6. Registers commands and the settings tab.
+
+The plugin deliberately avoids auto-discovery. Every supported provider is registered explicitly so the available source set is auditable.
+
+## Layers
+
+### Domain
+
+`src/domain/` contains provider-independent contracts and models.
+
+- `models.ts`: Quran, Hadith, Tafsir, translation, collection, grading, output-option, and source-metadata shapes.
+- `provider.ts`: `QuranProvider`, `HadithProvider`, `TafsirProvider`, `FetchContext`, and `ProviderHealth`.
+- `offline.ts`: offline database definitions, installed-database metadata, progress, the offline store interface, and `OfflineDatabaseRequiredError`.
+
+Providers must return these models. Formatting and UI code must not depend on provider response shapes.
+
+### Core services
+
+`src/core/` contains provider-neutral services.
+
+| Module | Responsibility |
+|---|---|
+| `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing |
+| `operation.ts` | Cancels the previous user operation when a new one starts; prevents stale results from updating the editor |
+| `cache.ts` | Bounded LRU memory cache, single-flight network de-duplication, persistent cache abstractions, cache-key generation |
+| `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
+| `formatting.ts` | Converts domain results into Obsidian Markdown callouts and blocks |
+| `normalization.ts` | Salutations, transliteration, RA wording, and configurable replacement rules |
+| `hadith-references.ts` | Expands ranges, probes Sahih Muslim lettered narrations, normalizes missing-reference errors |
+| `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
+| `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
+| `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
+| `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
+| `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
+| `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |
+| `url.ts` | Quran and Hadith source-link templates and destination overrides |
+| `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions |
+| `errors.ts` | `AppError` with user-facing messages and error kinds |
+
+### Parsing and validation
+
+`src/parsing/` handles user input without performing I/O.
+
+- `references.ts` parses `surah:ayah`, Ayah ranges, Hadith numbers, letter suffixes, collection aliases, comma-separated references, and extended Sunnah.com-style numbers.
+- `validation.ts` checks Quran bounds, Hadith collection membership, reference syntax, alphabetic-range limits, and configured fetch limits.
+
+Parsing and validation are separate so modals can validate input and providers remain focused on retrieval.
+
+## Provider architecture
+
+`src/providers/registry.ts` stores providers by kind and ID. `src/main.ts` registers:
+
+### Quran
+
+- Al Quran Cloud
+- Quran Unlocked
+- Quran API
+- Quran Project API
+- UmmahAPI
+- Quranpedia
+- QuranEnc
+
+### Hadith
+
+- hadith-api
+- Hadith Unlocked
+- HadithJSON
+- Hadith Datasets (Hugging Face)
+- Sunnah.com (offline use)
+- Hadith API (pages.dev)
+
+### Tafsir
+
+- spa5k Tafsir
+- UmmahAPI Tafsir
+- Quranpedia Tafsir
+
+### Provider contract
+
+Each provider exposes:
+
+```ts
+metadata: ProviderMetadata;
+capabilities: ProviderCapabilities;
+listTranslations(ctx);
+listOfflineDatabases(ctx);
+healthCheck(ctx);
+```
+
+Quran providers additionally implement `fetchQuran`; Hadith providers implement `fetchHadith` and `fetchHadithRange`; Tafsir providers implement `listTafsirs` and `fetchTafsir`.
+
+Provider capabilities drive UI behavior: Arabic/English availability, grading, range retrieval, direct source URLs, Quran footnotes, and collection listing.
+
+Provider implementations own:
+
+- API endpoint selection.
+- Response parsing and text cleanup.
+- In-memory book caches and single-flight guards.
+- Optional persistent book caches.
+- Collection/translation metadata.
+- Offline database definitions.
+- Health-check endpoint choice.
+
+Providers do not format Markdown, mutate settings, or access the editor.
+
+### Offline-first providers
+
+Several Hadith providers can read a complete book from `OfflineDatabaseStore` before consulting memory, persistent cache, or the network.
+
+- Hadith JSON, Hadith Datasets, Hadith Unlocked, and hadith-api use the generic offline store.
+- Sunnah.com (offline use) is always offline. Its first missing-book fetch raises `OfflineDatabaseRequiredError`, which the main orchestration turns into a download prompt.
+- Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
+- Offline database IDs generally follow `<providerId>:<collectionId>`; hadith-api includes the translation suffix.
+
+## Fetch pipelines
+
+### Quran
+
+1. User selects a Surah/Ayah or range and output options.
+2. The selected text is parsed when possible; otherwise a modal collects a reference.
+3. `fetchAndInsertQuran` clamps the range to the Surah and resolves the configured translation.
+4. If installed Quran data covers the request, the configured Quran fetch limit is skipped.
+5. The provider returns a `QuranResult`.
+6. English text, Arabic text, and footnotes are normalized.
+7. If requested, Tafsir is fetched through the selected Tafsir provider and attached.
+8. The source URL is built from the selected Quran website/custom template.
+9. `formatQuran` renders the Markdown.
+10. The result is opened in the preview or inserted at the editor cursor.
+
+### Hadith
+
+1. User selects a collection and one or more references.
+2. `parseHadithReferences` expands comma-separated values; numeric ranges are expanded during retrieval.
+3. Sahih Muslim bare numbers probe lettered narrations (`204` → `204a`, `204b`, …) when the provider supports them.
+4. `fetchHadithReferences` enforces the configured limit unless the selected collection is served offline.
+5. Results are normalized, default Sahih grades may be applied for Bukhari/Muslim, and destination links are resolved.
+6. `formatHadith` or `formatHadithRange` renders one or more narrations.
+7. The preview supports navigation, range resizing, Go-to updates, copy, and insertion.
+
+### All-in-one fetcher
+
+The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
+
+## Offline database architecture
+
+`ObsidianOfflineDatabaseStore` uses a staged transactional install:
+
+1. Validate the definition and part URLs.
+2. Download every part into a temporary directory.
+3. Validate that each part is non-empty JSON.
+4. Write a manifest with sizes and optional SHA-256 hashes.
+5. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
+6. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
+
+Reads verify checksums lazily once per process. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
+
+Installed databases are authoritative over runtime and persistent caches.
+
+## Caching
+
+There are several deliberately separate cache layers:
+
+1. **Offline databases** — user-installed complete datasets; durable and authoritative.
+2. **Provider memory caches** — bounded, process-local, often per-book, e.g. Hadith JSON/Hadith Datasets/Sunnah.com.
+3. **Persistent provider caches** — optional vault files for expensive whole-book downloads.
+4. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
+5. **Single-flight guards** — prevent concurrent identical downloads.
+
+Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
+
+## Cancellation and error handling
+
+- Every command begins an `OperationManager` operation. Starting another cancels the previous operation.
+- `AbortSignal` is passed through HTTP providers and offline downloads.
+- `AppError` carries a user-facing message, kind (`network`, `http`, `timeout`, `parse`, `validation`, `cancelled`, `unknown`), and optional HTTP status.
+- HTTP retries cover transient statuses and network failures with bounded exponential backoff.
+- Provider health checks run concurrently; one provider throwing does not abort the others. Failures are reported together with the provider name/ID and HTTP or error code.
+
+## UI architecture
+
+`src/obsidian/` contains all Obsidian-specific presentation and storage adapters.
+
+- `modals.ts` — input, provider selection, options, preview, offline download prompt, and health-related dialogs.
+- `all-in-one-view.ts` — workspace-tab fetcher with controls and live preview side by side.
+- `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, and General.
+- `offline-store.ts` — vault adapter implementation of the offline database store.
+- `persistent-json-store.ts` - vault-backed persistent JSON cache.
+- `access-keys.ts` - per-modal Alt/Option access-key controller, underline rendering, and activation.
+- `icons.ts` - shared Obsidian icon helpers.
+
+The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
+
+Plugin modals also install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. The controller is attached per modal in `src/obsidian/access-keys.ts`, removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`. Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
+
+## Settings and migration
+
+`src/settings/model.ts` defines persisted settings, defaults, output defaults, and `migrateSettings()`.
+
+Migration is a pure transform: no network or filesystem access. Every persisted field needs a default, validation, and a migration path when its name or meaning changes. `schemaVersion` records the current schema.
+
+Settings are written through a serialized queue in `main.ts` so rapid UI changes cannot race `saveData()`.
+
+## Formatting and normalization
+
+Provider results are normalized before formatting:
+
+1. Provider returns domain data.
+2. Text conversions and salutation/transliteration rules are applied.
+3. Default grading and link destination rules are applied.
+4. `formatQuran`, `formatHadith`, or `formatHadithRange` builds Markdown.
+5. The preview target displays or inserts the Markdown.
+
+Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown.
+
+## Testing
+
+Unit tests live in `src/tests/unit/` and run with Node's built-in test runner after TypeScript compilation.
+
+Tests are network-free:
+
+- Provider HTTP clients are replaced with fakes.
+- Offline stores and persistent caches use in-memory fixtures.
+- Formatters, parsers, migrations, navigation, normalization, and health reporting are tested directly.
+- Mobile guardrails reject Node/Electron imports and regex lookbehind in runtime code.
+
+`npm test` compiles the test project and runs every `*.test.js` file. CI runs type-checking, tests, build, and release metadata validation.
+
+## Build and release
+
+- `build.mjs` bundles `src/main.ts` with esbuild into CommonJS `main.js`, targeting ES2020 and externalizing `obsidian`.
+- `scripts/check-release.mjs` validates version metadata across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.
+- `scripts/package-release.mjs` copies the three Obsidian release files into `release/`.
+- `.github/workflows/release.yml` runs on `x.y.z` tags, packages the plugin, attests assets, extracts notes from `CHANGELOG.md`, and publishes the GitHub release.
+- Sunnah.com snapshots are published separately as `sunnahcom-YYYY-MM-DD` releases. `scripts/stage-sunnahcom.mjs` stages the books under stable asset names and includes extra snapshot files.
+
+## Adding a provider
+
+1. Add a provider class under `src/providers/<id>/`.
+2. Implement the appropriate domain interface and capabilities.
+3. Reuse `HttpClient`; do not import `requestUrl` directly in provider code.
+4. Return domain models only.
+5. Add offline definitions if the provider supports complete local datasets.
+6. Register the provider in `src/main.ts`.
+7. Add it to the settings provider list where applicable.
+8. Add parser/fetch/offline tests using fixtures.
+9. Document user-visible behavior and limitations.
+
+## Extension points and constraints
+
+- Quran ranges are constrained to one Surah; cross-Surah fetching is not modeled.
+- Hadith ranges are expanded by number; providers with discontinuous numbering need their own lookup mapping or metadata.
+- Provider data quality varies. The plugin preserves upstream text unless a provider parser explicitly normalizes it.
+- Offline database replacement must remain transactional; do not write directly over an installed database.
+- Mobile compatibility depends on avoiding desktop-only imports and unsupported regex features.
+- The All-in-one workspace tab is constrained to a readable desktop width; mobile keeps vertical scrolling and safe-area spacing.

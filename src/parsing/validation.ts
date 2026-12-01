@@ -29,8 +29,9 @@ function hadithNumberValue(value: HadithReference['hadithNumber']): number | nul
   return null;
 }
 
-function isValidHadithNumber(value: HadithReference['hadithNumber'], allowAlphabetic: boolean): boolean {
+function isValidHadithNumber(value: HadithReference['hadithNumber'], allowAlphabetic: boolean, allowExtended=false): boolean {
   if (typeof value === 'number') return Number.isInteger(value) && value > 0;
+  if (allowExtended) return /^(?:[a-z]+)?\d{1,6}[a-z]{0,2}$/iu.test(value);
   return allowAlphabetic ? /^\d{1,6}[a-z]?$/iu.test(value) : /^\d{1,6}$/u.test(value);
 }
 
@@ -38,11 +39,12 @@ export function validateHadithReference(reference: HadithReference, collections:
   const collection = collections.find((item) => item.id === reference.collectionId);
   if (!collection) return 'Unknown collection.';
 
-  const allowAlphabetic = collection.id === 'muslim' || collection.providerId === 'sunnahcom';
-  if (!isValidHadithNumber(reference.hadithNumber, allowAlphabetic)) return 'Invalid Hadith reference.';
+  const allowExtended = collection.providerId === 'sunnahcom';
+  const allowAlphabetic = collection.id === 'muslim';
+  if (!isValidHadithNumber(reference.hadithNumber, allowAlphabetic, allowExtended)) return 'Invalid Hadith reference.';
 
   const end = reference.endHadithNumber ?? reference.hadithNumber;
-  if (!isValidHadithNumber(end, allowAlphabetic)) return 'Invalid Hadith range.';
+  if (!isValidHadithNumber(end, allowAlphabetic, allowExtended)) return 'Invalid Hadith range.';
 
   const startNumeric = hadithNumberValue(reference.hadithNumber);
   const endNumeric = hadithNumberValue(end);

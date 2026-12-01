@@ -51,6 +51,8 @@ export class OfflineDatabaseRequiredError extends Error {
     public readonly providerId: string,
     public readonly databaseId: string,
     public readonly definition: OfflineDatabaseDefinition,
+    public readonly snapshotDate?: string,
+    public readonly snapshotTag?: string,
   ) {
     super(`The offline database “${definition.label}” is not installed yet.`);
     this.name = 'OfflineDatabaseRequiredError';

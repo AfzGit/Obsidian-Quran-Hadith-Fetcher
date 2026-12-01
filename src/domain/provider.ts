@@ -18,6 +18,8 @@ export interface FetchContext {
 
 export interface ProviderHealth {
   providerId: string;
+  /** Display name attached by the health-check runner, not by providers. */
+  providerName?: string;
   ok: boolean;
   status?: number;
   latencyMs?: number;

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, linkSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 /**
@@ -41,4 +41,17 @@ for(const [target,source] of FILES){
   try{ linkSync(sourcePath,targetPath); }
   catch{ copyFileSync(sourcePath,targetPath); }
   console.log(`${basename(targetPath)} <- ${source}`);
+}
+
+// Publish every other asset in the snapshot folder as-is (for example convert.py
+// and HadithTable.sql). The known JSON books above use stable provider names, so
+// they are intentionally not duplicated under their original file names.
+const mappedSources=new Set(FILES.values());
+for(const entry of readdirSync(sourceDirectory,{withFileTypes:true})){
+  if(!entry.isFile()||mappedSources.has(entry.name)) continue;
+  const sourcePath=join(sourceDirectory,entry.name);
+  const targetPath=join(outputDirectory,entry.name);
+  try{ linkSync(sourcePath,targetPath); }
+  catch{ copyFileSync(sourcePath,targetPath); }
+  console.log(`${entry.name} <- ${entry.name}`);
 }

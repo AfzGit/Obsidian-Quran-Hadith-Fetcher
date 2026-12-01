@@ -5,12 +5,12 @@ import { OfflineDatabaseRequiredError } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE } from './release';
 
-/** Snapshot folder and GitHub release tag for the bundled Sunnah.com export. */
-export const SUNNAHCOM_DATASET_DATE='2026-12-01';
-const RELEASE_TAG=`sunnahcom-${SUNNAHCOM_DATASET_DATE}`;
+/** Fallback snapshot date; downloads resolve the newest published `sunnahcom-*` release. */
+export const SUNNAHCOM_DATASET_DATE=SUNNAHCOM_FALLBACK_DATE;
 const RELEASE_BASE='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download';
-const RELEASE_PAGE=`https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/tag/${RELEASE_TAG}`;
+const RELEASE_TAG_BASE='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/tag';
 const TRANSLATION:TranslationDefinition={id:'en',language:'en',name:'English',providerId:'sunnahcom'};
 
 interface SunnahBook extends CollectionDefinition {
@@ -97,7 +97,34 @@ function normalizeNumber(value:unknown):string|undefined{
 function numberKeys(value:unknown):string[]{
   const text=normalizeNumber(value);
   if(!text)return [];
-  return text.split(',').map(key=>key.trim()).filter(Boolean);
+  const keys=new Set<string>();
+  const add=(key:string)=>{ if(key) keys.add(key); };
+  for(const rawPart of text.split(',')){
+    for(const part of rawPart.split('/')){
+      if(!part)continue;
+      // Some rows cover a numeric or lettered range, e.g. 5709-5712 or 546b-d.
+      const numericRange=/^(\d+)-(\d+)$/u.exec(part);
+      if(numericRange){
+        const start=Number(numericRange[1]);
+        const end=Number(numericRange[2]);
+        if(Number.isInteger(start)&&Number.isInteger(end)&&end>=start&&end-start<=1000){
+          for(let number=start;number<=end;number++)add(String(number));
+        }else add(part);
+        continue;
+      }
+      const letterRange=/^(\d+)([a-z])-([a-z])$/u.exec(part);
+      if(letterRange){
+        const start=letterRange[2]!.charCodeAt(0);
+        const end=letterRange[3]!.charCodeAt(0);
+        if(end>=start){
+          for(let code=start;code<=end;code++)add(`${letterRange[1]}${String.fromCharCode(code)}`);
+        }else add(part);
+        continue;
+      }
+      add(part);
+    }
+  }
+  return [...keys];
 }
 
 function parsePlainGrade(value:string):HadithGrade|undefined{
@@ -153,8 +180,8 @@ function encodeAssetPath(value:string):string{
   return encodeURIComponent(value).replace(/[!'()*]/gu,character=>`%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-function assetUrl(file:string):string{
-  return `${RELEASE_BASE}/${encodeAssetPath(RELEASE_TAG)}/${encodeAssetPath(file)}`;
+function assetUrl(file:string,tag:string):string{
+  return `${RELEASE_BASE}/${encodeAssetPath(tag)}/${encodeAssetPath(file)}`;
 }
 
 /**
@@ -178,14 +205,15 @@ export class SunnahComProvider implements HadithProvider{
 
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
 
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
+  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
+    const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
     return BOOKS.map(book=>({
       id:this.databaseId(book.id),
       providerId:this.metadata.id,
       kind:'hadith',
       label:book.name,
-      description:`Arabic and English Hadith database for ${book.name} from the Sunnah.com export dated ${SUNNAHCOM_DATASET_DATE}.`,
-      parts:[{id:'book',label:book.name,url:assetUrl(book.file),fileName:'book.json'}],
+      description:`Arabic and English Hadith database for ${book.name} from the Sunnah.com export dated ${snapshot.date}.`,
+      parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
     }));
   }
 
@@ -215,7 +243,8 @@ export class SunnahComProvider implements HadithProvider{
     const started=performance.now();
     if(!this.http)return {providerId:this.metadata.id,ok:true,latencyMs:0};
     try{
-      const response=await this.http.getText(RELEASE_PAGE,ctx.signal);
+      const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
+      const response=await this.http.getText(`${RELEASE_TAG_BASE}/${encodeAssetPath(snapshot.tag)}`,ctx.signal);
       return {providerId:this.metadata.id,ok:true,status:response.status,latencyMs:Math.round(performance.now()-started)};
     }catch(error){
       const err=error as AppError;
@@ -289,14 +318,15 @@ export class SunnahComProvider implements HadithProvider{
     const load=(async():Promise<unknown>=>{
       const data=await this.offline.getJson<unknown>(databaseId,'book');
       if(data===null||data===undefined){
+        const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
         throw new OfflineDatabaseRequiredError(this.metadata.id,databaseId,{
           id:databaseId,
           providerId:this.metadata.id,
           kind:'hadith',
           label:book.name,
-          description:`Sunnah.com offline database for ${book.name}.`,
-          parts:[{id:'book',label:book.name,url:assetUrl(book.file),fileName:'book.json'}],
-        });
+          description:`Sunnah.com offline database for ${book.name} from the snapshot dated ${snapshot.date}.`,
+          parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
+        },snapshot.date,snapshot.tag);
       }
       if(ctx.signal.aborted)throw new AppError('Operation cancelled.','cancelled');
       this.rememberBook(book.id,revision,data);

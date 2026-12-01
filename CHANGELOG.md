@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.2.12
+
+- Access keys on list controls now open the native drop-down immediately, including the All-in-one fetcher's Quran, provider, translation, and Hadith book lists.
+
+## 1.2.11
+
+- Added Alt/Option access keys to every plugin dialog: hold the modifier to underline shortcut letters on buttons, inputs, selects, and toggles, then press the letter to focus or activate the control.
+- Access-key underlines hide on modifier release, avoid AltGr and macOS Option+letter character input, reserve Alt+J/K for list navigation, and expose shortcuts through `aria-keyshortcuts`.
+
+## 1.2.10
+
+- Show a scrollbar in the raw Markdown preview, matching the rendered view.
+- Add Ctrl+J/K and Alt+J/K navigation to provider, translation, Surah, and Hadith collection pickers.
+
+## 1.2.9
+
+- Preview navigation now chooses the end of the new content: left-click Next and right-click Previous jump to the top; left-click Previous and right-click Next jump to the bottom; Go jumps to the top.
+- Toggling Rendered view preserves the relative scroll position so the same narration stays visible in both raw and rendered views.
+
+## 1.2.8
+
+- Added `docs/architecture.md`, covering the plugin's layers, fetch pipelines, provider contract, offline storage, caching, UI, testing, and release architecture.
+
+## 1.2.7
+
+- Provider health checks now run concurrently and report one consolidated error list naming each failed provider with its HTTP status or error code.
+- Sunnah.com health is considered successful when its snapshot release page is reachable.
+
+## 1.2.6
+
+- Updated the Sunnah.com reader for the refreshed export, handling rows that cover numeric or lettered ranges plus slash-separated alternatives, introduction-prefixed numbers, and two-letter suffixes.
+
+## 1.2.5
+
+- Refreshed README and publishing documentation for the current preview controls, offline fetch-limit behavior, and Sunnah.com snapshot releases.
+- Updated the plugin description to mention installed offline databases.
+
+## 1.2.4
+
+- Constrained and centered the desktop All-in-one fetcher with wider left and right spacing so preview text stays readable on large windows.
+
+## 1.2.3
+
+- Sunnah.com download prompts now resolve and download the newest published `sunnahcom-*` snapshot from GitHub instead of using a hardcoded release tag.
+- Included every file from the snapshot folder in the project’s published data assets, including `convert.py` and `HadithTable.sql`.
+
+## 1.2.2
+
+- Rendered preview text can now be selected normally, and the rendered view shows its scrollbar.
+- Right-clicking **Copy** in the preview copies without closing the window.
+- Right-clicking **Decrease Range** or **Increase Range** changes the range by five steps instead of one.
+
+## 1.2.1
+
+- The preview **Go to** field now updates automatically to show the currently displayed Quran or Hadith reference and remains editable.
+- Regular Previous/Next now advances by the visible range step (`2:2-3` → `2:3-4`, `1000-1010` → `1010-1020`), while right-click still shifts one step.
+- Removed Quran, Hadith, and Tafsir fetch limits for requests served from installed offline databases and Sunnah.com (offline use).
+
 ## 1.2.0
 
 - Added **Sunnah.com (offline use)**, a Hadith provider backed by a dated Sunnah.com export with 17 books, Arabic and English text, grading, and direct Sunnah.com links. Missing books offer a download prompt with the requested book, all books, or **No**.

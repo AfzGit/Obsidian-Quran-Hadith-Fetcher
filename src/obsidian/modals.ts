@@ -4,9 +4,12 @@ import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting,
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
+import { listNavigationDirection } from '../core/list-navigation';
+import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
+import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 
@@ -67,6 +70,7 @@ export class InputModal extends Modal {
   private useProviderReference=false;
   constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceDescription?:string;warning?:string;onBack?:()=>void}){ super(app); }
   override onOpen():void {
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText(this.title);
     if(this.options?.warning) this.contentEl.createDiv({text:this.options.warning,cls:'qhf-input-warning mod-warning',attr:{role:'alert'}});
@@ -106,10 +110,43 @@ export class InputModal extends Modal {
     this.input.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();submitValue();}if(e.key==='Escape'){this.close();this.onCancel();}});
     window.setTimeout(()=>this.input.focus(),0);
   }
-  override onClose():void { this.contentEl.empty(); }
+  override onClose():void { destroyModalAccessKeys(this); this.contentEl.empty(); }
 }
 
-export class ChoiceModal<T> extends FuzzySuggestModal<T> {
+/**
+ * Fuzzy suggestion list with Ctrl/Alt+J and Ctrl/Alt+K navigation.
+ *
+ * Obsidian's suggestion list already handles the arrow keys, so the custom
+ * shortcuts forward to those keys instead of duplicating its selection state.
+ */
+abstract class ListNavigableSuggestModal<T> extends FuzzySuggestModal<T> {
+  private listKeyHandler?: (event:KeyboardEvent)=>void;
+
+  override onOpen():void{
+    installModalAccessKeys(this);
+    super.onOpen();
+    this.listKeyHandler=event=>{
+      const direction=listNavigationDirection(event);
+      if(!direction) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const key=direction==='down' ? 'ArrowDown' : 'ArrowUp';
+      this.inputEl.dispatchEvent(new KeyboardEvent('keydown',{key,code:key,bubbles:true,cancelable:true}));
+    };
+    this.containerEl.addEventListener('keydown',this.listKeyHandler,{capture:true});
+  }
+
+  override onClose():void{
+    destroyModalAccessKeys(this);
+    if(this.listKeyHandler){
+      this.containerEl.removeEventListener('keydown',this.listKeyHandler,{capture:true});
+      this.listKeyHandler=undefined;
+    }
+    super.onClose();
+  }
+}
+
+export class ChoiceModal<T> extends ListNavigableSuggestModal<T> {
   constructor(
     app:App,
     private readonly items:T[],
@@ -131,6 +168,7 @@ export class CommandVisibilityModal extends Modal {
     private readonly onSave:(enabled:Record<string,boolean>)=>void|Promise<void>,
   ){ super(app); }
   override onOpen():void {
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Command palette');
     const draft=Object.fromEntries(this.items.map(item=>[item.id,item.enabled]));
@@ -145,10 +183,10 @@ export class CommandVisibilityModal extends Modal {
     setButtonIcon(save,'save');
     save.onclick=()=>{this.close();void this.onSave(draft);};
   }
-  override onClose():void{ this.contentEl.empty(); }
+  override onClose():void{ destroyModalAccessKeys(this); this.contentEl.empty(); }
 }
 
-export class QuranSurahModal extends FuzzySuggestModal<{number:number;name:string}> {
+export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;name:string}> {
   constructor(app:App, private readonly onChoose:(surah:number)=>void|Promise<void>){ super(app); this.setPlaceholder('Search surah…'); }
   override getItems(){return SURAH_NAMES.map((name,i)=>({number:i+1,name}));}
   override getItemText(item:{number:number;name:string}){return `${String(item.number).padStart(3,'0')} ${item.name}`;}
@@ -156,7 +194,7 @@ export class QuranSurahModal extends FuzzySuggestModal<{number:number;name:strin
   override onChooseItem(item:{number:number;name:string}){this.close();void this.onChoose(item.number);}
 }
 
-export class CollectionModal extends FuzzySuggestModal<CollectionDefinition> {
+export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinition> {
   constructor(
     app:App,
     private readonly collections:CollectionDefinition[],
@@ -194,6 +232,7 @@ export class OptionsModal extends Modal {
   ){super(app);}
 
   override onOpen(){
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
@@ -263,6 +302,11 @@ export class OptionsModal extends Modal {
       }
     },true);
     window.setTimeout(()=>submit.focus(),0);
+  }
+
+  override onClose():void{
+    destroyModalAccessKeys(this);
+    this.contentEl.empty();
   }
 }
 
@@ -345,6 +389,7 @@ export class AllInOneModal extends Modal {
   }
 
   override onOpen():void{
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.modalEl.addClass('qhf-all-in-one-modal');
     this.titleEl.setText('All-in-one fetcher');
@@ -531,6 +576,7 @@ export class AllInOneModal extends Modal {
   }
 
   override onClose():void{
+    destroyModalAccessKeys(this);
     this.modalEl.removeClass('qhf-all-in-one-modal');
     this.contentEl.empty();
   }
@@ -548,6 +594,7 @@ export class ReplacementRuleModal extends Modal {
   ){ super(app); }
 
   override onOpen():void {
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText(this.isNew ? 'Add text conversion' : 'Edit text conversion');
     const textConversionsEnabled=typeof this.textConversionsEnabled === 'function' ? this.textConversionsEnabled() : this.textConversionsEnabled;
@@ -584,6 +631,11 @@ export class ReplacementRuleModal extends Modal {
     saveButton.onclick=()=>{if(!isValid()){updateValidation();return;}Object.assign(this.rule,draft);this.close();void this.onSave(draft);};
     updateValidation();
   }
+
+  override onClose():void{
+    destroyModalAccessKeys(this);
+    this.contentEl.empty();
+  }
 }
 
 export interface PreviewNavigation {
@@ -596,7 +648,13 @@ export interface PreviewNavigation {
   onShiftNext?:()=>void;
   onDecreaseRange?:()=>void;
   onIncreaseRange?:()=>void;
+  /** Right-clicking Decrease Range shrinks it by five steps. */
+  onDecreaseRangeBy5?:()=>void;
+  /** Right-clicking Increase Range grows it by five steps. */
+  onIncreaseRangeBy5?:()=>void;
   onGoTo?:(reference:string)=>void;
+  /** The reference currently shown in the preview, used to keep Go to editable. */
+  currentReference?:string;
 }
 
 /** A destination that can display fetched Markdown and update its navigation. */
@@ -618,6 +676,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private goToInput?:HTMLInputElement;
   private renderedEl?:HTMLElement;
   private renderedView=true;
+  private pendingScroll:'top'|'bottom'|null=null;
+  private viewGeneration=0;
   private readonly renderComponent=new Component();
   private markdown:string;
   private onBack?:()=>void;
@@ -627,7 +687,10 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private onShiftNext?:()=>void;
   private onDecreaseRange?:()=>void;
   private onIncreaseRange?:()=>void;
+  private onDecreaseRangeBy5?:()=>void;
+  private onIncreaseRangeBy5?:()=>void;
   private onGoTo?:(reference:string)=>void;
+  private currentReference='';
   constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
     super(app);
     this.markdown=markdown;
@@ -641,7 +704,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
   setMarkdown(markdown:string):void{
     this.markdown=markdown;
     if(this.textarea) this.textarea.value=markdown;
-    if(this.renderedView) void this.renderMarkdown();
+    if(this.renderedView) void this.renderMarkdown().then(()=>this.applyPendingScroll());
+    else this.applyPendingScroll();
   }
   private async renderMarkdown():Promise<void>{
     if(!this.renderedEl) return;
@@ -649,10 +713,37 @@ export class PreviewModal extends Modal implements PreviewTarget {
     await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
   }
   private async setRenderedView(value:boolean):Promise<void>{
+    const ratio=this.capturePreviewRatio();
+    const generation=++this.viewGeneration;
     this.renderedView=value;
     this.textarea?.toggleClass('qhf-hidden',value);
     this.renderedEl?.toggleClass('qhf-hidden',!value);
     if(value) await this.renderMarkdown();
+    this.restorePreviewRatio(ratio,generation);
+  }
+  private applyPendingScroll():void{
+    const position=this.pendingScroll;
+    if(!position) return;
+    this.pendingScroll=null;
+    window.requestAnimationFrame(()=>{
+      const target=this.currentScrollElement();
+      if(target) target.scrollTop=position==='top' ? 0 : target.scrollHeight;
+    });
+  }
+  private currentScrollElement():HTMLElement|HTMLTextAreaElement|undefined{
+    return this.renderedView ? this.renderedEl : this.textarea;
+  }
+  private capturePreviewRatio():number|undefined{
+    const target=this.currentScrollElement();
+    return target ? scrollRatio(target.scrollTop,target.scrollHeight,target.clientHeight) : undefined;
+  }
+  private restorePreviewRatio(ratio:number|undefined,generation:number):void{
+    if(ratio===undefined) return;
+    window.requestAnimationFrame(()=>{
+      if(generation!==this.viewGeneration) return;
+      const target=this.currentScrollElement();
+      if(target) target.scrollTop=scrollTopForRatio(ratio,target.scrollHeight,target.clientHeight);
+    });
   }
   setNavigation(navigation:PreviewNavigation):void{
     this.onBack=navigation.onBack;
@@ -662,7 +753,11 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.onShiftNext=navigation.onShiftNext;
     this.onDecreaseRange=navigation.onDecreaseRange;
     this.onIncreaseRange=navigation.onIncreaseRange;
+    this.onDecreaseRangeBy5=navigation.onDecreaseRangeBy5;
+    this.onIncreaseRangeBy5=navigation.onIncreaseRangeBy5;
     this.onGoTo=navigation.onGoTo;
+    this.currentReference=navigation.currentReference ?? '';
+    if(this.goToInput) this.goToInput.value=this.currentReference;
     this.syncNavigation();
   }
   private syncNavigation():void{
@@ -674,6 +769,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.goToRow?.toggleClass('qhf-hidden',!this.onGoTo);
   }
   override onOpen(){
+    installModalAccessKeys(this);
     this.renderComponent.load();
     this.contentEl.empty();
     this.modalEl.addClass('qhf-preview-modal');
@@ -691,17 +787,20 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.textarea.readOnly=false;
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
-    this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-preview-scroll qhf-hidden'});
+    this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
     const controls=this.contentEl.createDiv({cls:'qhf-preview-controls'});
     this.goToRow=controls.createDiv({cls:'qhf-preview-goto'});
     this.goToRow.createSpan({text:'Go to:'});
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
-    this.goToInput.placeholder='e.g. 2:255 or 255';
+    this.goToInput.placeholder='e.g. 2:255 or 1000-1010';
+    this.goToInput.value=this.currentReference;
     const go=this.goToRow.createEl('button',{text:'Go'});
     setButtonIcon(go,'arrow-right');
     const submitGo=()=>{
       const value=this.goToInput?.value.trim();
-      if(value) this.onGoTo?.(value);
+      if(!value||!this.onGoTo) return;
+      this.pendingScroll='top';
+      this.onGoTo(value);
     };
     go.onclick=submitGo;
     this.goToInput.addEventListener('keydown',event=>{
@@ -711,11 +810,23 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.decreaseRangeButton,'minus');
     this.decreaseRangeButton.createSpan({text:'Decrease Range'});
+    this.decreaseRangeButton.setAttribute('title','Decrease Range by 1. Right-click to decrease by 5.');
     this.decreaseRangeButton.onclick=()=>this.onDecreaseRange?.();
+    this.decreaseRangeButton.oncontextmenu=event=>{
+      if(!this.onDecreaseRangeBy5) return;
+      event.preventDefault();
+      this.onDecreaseRangeBy5();
+    };
     this.increaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.increaseRangeButton,'plus');
     this.increaseRangeButton.createSpan({text:'Increase Range'});
+    this.increaseRangeButton.setAttribute('title','Increase Range by 1. Right-click to increase by 5.');
     this.increaseRangeButton.onclick=()=>this.onIncreaseRange?.();
+    this.increaseRangeButton.oncontextmenu=event=>{
+      if(!this.onIncreaseRangeBy5) return;
+      event.preventDefault();
+      this.onIncreaseRangeBy5();
+    };
     this.syncNavigation();
     if(this.renderedView) void this.setRenderedView(true);
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
@@ -724,20 +835,30 @@ export class PreviewModal extends Modal implements PreviewTarget {
     setIcon(this.previousButton,'chevron-left');
     this.previousButton.createSpan({text:'Previous'});
     this.previousButton.setAttribute('title','Previous. Right-click to shift the whole range one step back.');
-    this.previousButton.onclick=()=>this.onPrevious?.();
+    this.previousButton.onclick=()=>{
+      if(!this.onPrevious) return;
+      this.pendingScroll='bottom';
+      this.onPrevious();
+    };
     this.previousButton.oncontextmenu=event=>{
       if(!this.onShiftPrevious) return;
       event.preventDefault();
+      this.pendingScroll='top';
       this.onShiftPrevious();
     };
     this.nextButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
     setIcon(this.nextButton,'chevron-right');
     this.nextButton.createSpan({text:'Next'});
     this.nextButton.setAttribute('title','Next. Right-click to shift the whole range one step forward.');
-    this.nextButton.onclick=()=>this.onNext?.();
+    this.nextButton.onclick=()=>{
+      if(!this.onNext) return;
+      this.pendingScroll='top';
+      this.onNext();
+    };
     this.nextButton.oncontextmenu=event=>{
       if(!this.onShiftNext) return;
       event.preventDefault();
+      this.pendingScroll='bottom';
       this.onShiftNext();
     };
     this.syncNavigation();
@@ -748,20 +869,24 @@ export class PreviewModal extends Modal implements PreviewTarget {
     }
     const copy=row.createEl('button',{text:'Copy'});
     setButtonIcon(copy,'copy');
-    copy.onclick=()=>{
-      void (async()=>{
-        try{
-          // Clipboard.writeText is the cross-platform Web API recommended by
-          // Obsidian. The preview opens from a button click, which supplies the
-          // user gesture mobile browsers require for clipboard writes.
-          if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
-          await navigator.clipboard.writeText(this.textarea.value);
-          this.close();
-          new Notice('Copied to clipboard.');
-        }catch{
-          new Notice('Could not copy to clipboard.');
-        }
-      })();
+    copy.setAttribute('title','Copy and close. Right-click to copy without closing the preview.');
+    const copyText=async(closeAfterCopy:boolean):Promise<void>=>{
+      try{
+        // Clipboard.writeText is the cross-platform Web API recommended by
+        // Obsidian. The preview opens from a button click, which supplies the
+        // user gesture mobile browsers require for clipboard writes.
+        if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+        await navigator.clipboard.writeText(this.textarea.value);
+        if(closeAfterCopy) this.close();
+        new Notice('Copied to clipboard.');
+      }catch{
+        new Notice('Could not copy to clipboard.');
+      }
+    };
+    copy.onclick=()=>{void copyText(true);};
+    copy.oncontextmenu=event=>{
+      event.preventDefault();
+      void copyText(false);
     };
     this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
     setButtonIcon(this.insertButton,'check');
@@ -780,7 +905,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     });
     window.setTimeout(focusInsertButton,50);
   }
-  override onClose(){this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
+  override onClose(){destroyModalAccessKeys(this);this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
 }
 
 
@@ -808,6 +933,7 @@ export class OfflineCollectionPromptModal extends Modal {
   constructor(app:App,private readonly options:OfflineCollectionPromptOptions){super(app);}
 
   override onOpen():void{
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Download offline collection?');
     this.contentEl.createEl('p',{text:`Download the ${this.options.providerName} Collection as of ${this.options.date}?`});
@@ -847,6 +973,7 @@ export class OfflineCollectionPromptModal extends Modal {
   }
 
   override onClose():void{
+    destroyModalAccessKeys(this);
     if(!this.finished)this.controller.abort();
     this.contentEl.empty();
   }
@@ -890,6 +1017,7 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   override onOpen():void {
+    installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Offline databases');
     new Setting(this.contentEl).setName('Search').addText(t=>{
@@ -1064,6 +1192,7 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   override onClose():void {
+    destroyModalAccessKeys(this);
     for (const controller of this.controllers) controller.abort();
     this.controllers.clear();
     this.contentEl.empty();

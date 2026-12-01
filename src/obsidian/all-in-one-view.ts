@@ -311,13 +311,13 @@ export class AllInOneView extends ItemView {
     this.previewText.readOnly=false;
     this.previewText.rows=24;
     this.previewText.spellcheck=false;
-    this.renderedEl=parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-preview-scroll qhf-hidden'});
+    this.renderedEl=parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
 
     const controlsRow=parent.createDiv({cls:'qhf-preview-controls'});
     this.goToRow=controlsRow.createDiv({cls:'qhf-preview-goto'});
     this.goToRow.createSpan({text:'Go to:'});
     this.goToInput=this.goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'});
-    this.goToInput.placeholder='e.g. 2:255';
+    this.goToInput.placeholder='e.g. 2:255 or 1000-1010';
     const go=this.goToRow.createEl('button',{text:'Go'});
     setButtonIcon(go,'arrow-right');
     const submitGo=()=>{
@@ -333,11 +333,23 @@ export class AllInOneView extends ItemView {
     this.decreaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.decreaseRangeButton,'minus');
     this.decreaseRangeButton.createSpan({text:'Decrease Range'});
+    this.decreaseRangeButton.setAttribute('title','Decrease Range by 1. Right-click to decrease by 5.');
     this.decreaseRangeButton.onclick=()=>this.previewNavigation.onDecreaseRange?.();
+    this.decreaseRangeButton.oncontextmenu=event=>{
+      if(!this.previewNavigation.onDecreaseRangeBy5) return;
+      event.preventDefault();
+      this.previewNavigation.onDecreaseRangeBy5();
+    };
     this.increaseRangeButton=this.rangeActions.createEl('button',{cls:'qhf-preview-range-button'});
     setIcon(this.increaseRangeButton,'plus');
     this.increaseRangeButton.createSpan({text:'Increase Range'});
+    this.increaseRangeButton.setAttribute('title','Increase Range by 1. Right-click to increase by 5.');
     this.increaseRangeButton.onclick=()=>this.previewNavigation.onIncreaseRange?.();
+    this.increaseRangeButton.oncontextmenu=event=>{
+      if(!this.previewNavigation.onIncreaseRangeBy5) return;
+      event.preventDefault();
+      this.previewNavigation.onIncreaseRangeBy5();
+    };
 
     const row=parent.createDiv({cls:'qhf-modal-actions qhf-aio-preview-actions'});
     const nav=row.createDiv({cls:'qhf-preview-nav'});
@@ -366,7 +378,12 @@ export class AllInOneView extends ItemView {
     this.backButton.onclick=()=>this.previewNavigation.onBack?.();
     this.copyButton=row.createEl('button',{text:'Copy'});
     setButtonIcon(this.copyButton,'copy');
+    this.copyButton.setAttribute('title','Copy to clipboard. Right-click to copy without closing anything.');
     this.copyButton.onclick=()=>{void this.copyMarkdown();};
+    this.copyButton.oncontextmenu=event=>{
+      event.preventDefault();
+      void this.copyMarkdown();
+    };
     this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
     setButtonIcon(this.insertButton,'check');
     this.insertButton.onclick=()=>{if(this.markdown)this.host.insertMarkdown(this.markdown);};
@@ -388,6 +405,7 @@ export class AllInOneView extends ItemView {
 
   private applyNavigation(navigation:PreviewNavigation):void{
     this.previewNavigation=navigation;
+    if(this.goToInput) this.goToInput.value=navigation.currentReference ?? '';
     this.syncNavigation();
   }
 
@@ -410,6 +428,7 @@ export class AllInOneView extends ItemView {
   private clearPreview():void{
     this.markdown='';
     if(this.previewText) this.previewText.value='';
+    if(this.goToInput) this.goToInput.value='';
     this.renderedEl?.empty();
     this.previewNavigation={};
     this.syncNavigation();
