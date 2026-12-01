@@ -316,6 +316,22 @@ export class FetcherSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
       }));
 
+    new Setting(containerEl)
+      .setName('Keyboard access keys')
+      .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysEnabled).onChange(async v=>{
+        this.plugin.pluginSettings.accessKeysEnabled=v;
+        await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl)
+      .setName('Access keys in the All-in-one view')
+      .setDesc('Enable Alt/Option access keys inside the All-in-one tab. When active, access-key chords are kept from triggering other keybindings. Requires keyboard access keys to be enabled.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysInAllInOneEnabled).onChange(async v=>{
+        this.plugin.pluginSettings.accessKeysInAllInOneEnabled=v;
+        await this.plugin.saveSettings();
+      }));
+
     this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Installed offline databases are not limited.', 'quranFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Installed offline databases and Sunnah.com (offline use) are not limited.', 'hadithFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Installed Tafsir databases are not limited.', 'tafsirFetchLimit');
@@ -860,7 +876,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       }); });
 
     const list=controls.createDiv({cls:'qhf-replacement-list'});
-    for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule,conversionsEnabled);
+    for(const rule of this.plugin.pluginSettings.replacementRules) this.renderReplacementRule(list,rule);
   }
 
   private exportCustomConversions():void {
@@ -909,7 +925,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     }
   }
 
-  private renderReplacementRule(containerEl:HTMLElement,rule:ReplacementRule,conversionsEnabled=true):void{
+  private renderReplacementRule(containerEl:HTMLElement,rule:ReplacementRule):void{
     const card=containerEl.createDiv({cls:'qhf-replacement-rule'});
     card.toggleClass('qhf-replacement-disabled',!rule.enabled);
     card.createDiv({text:rule.title || 'Text conversion',cls:'qhf-replacement-title'});

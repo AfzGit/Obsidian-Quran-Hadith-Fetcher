@@ -26,7 +26,6 @@ import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from './providers/sunnahcom
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
-import { QuranpediaTafsirProvider } from './providers/tafsir-quranpedia/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
@@ -38,6 +37,7 @@ import { QURAN_WEBSITES } from './core/url';
 import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
+import { setAccessKeysEnabled } from './obsidian/access-keys';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
@@ -193,6 +193,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
+    setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
     this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');
     this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled));
@@ -210,7 +211,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerTafsir(new QuranpediaTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registerView(ALL_IN_ONE_VIEW_TYPE, leaf => new AllInOneView(leaf, this.createAllInOneHost()));
     this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{
       const editor=this.getActiveEditor();
@@ -304,9 +304,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return this.registry.getQuran(this.pluginSettings.quranProvider).capabilities.quranFootnotes===true;
   }
 
-  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{grading:boolean;sanad:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
+  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;sanad:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
     const provider=this.registry.getHadith(providerId);
     return {
+      arabic:provider.capabilities.arabicText,
       grading:provider.capabilities.grading || collections.some(collection=>['bukhari','muslim'].includes(collection.id.toLowerCase())),
       sanad:provider.metadata.id==='hadith-unlocked',
       providerReference:provider.metadata.id==='hadith-json' || provider.metadata.id==='hadith-api',
@@ -641,6 +642,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       quranProviderId:()=>this.pluginSettings.quranProvider,
       hadithProviderId:()=>this.pluginSettings.hadithProvider,
       quranFootnotesSupported:()=>this.quranFootnotesSupported(),
+      accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled && this.pluginSettings.accessKeysInAllInOneEnabled,
       setQuranProvider:id=>this.setQuranProvider(id),
       setHadithProvider:id=>this.setHadithProvider(id),
       hadithCapabilities:collections=>this.hadithUiCapabilities(collections),
@@ -648,7 +650,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const operation=this.operations.begin();
         await this.fetchAndInsertQuran(null,reference,operation.id,operation.signal,options,target,back);
       },
-      fetchHadith:async(collection,references,collections,options,target,back)=>{
+      fetchHadith:async(_collection,references,collections,options,target,back)=>{
         const operation=this.operations.begin();
         await this.fetchAndInsertHadith(null,references,operation.id,operation.signal,options,collections,target,back);
       },
@@ -691,6 +693,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       quranOptions:this.pluginSettings.lastQuranOptions,
       hadithOptions:this.pluginSettings.lastHadithOptions,
       collections,
+      hadithArabicAvailable:hadithCaps.arabic,
       hadithGradingAvailable:hadithCaps.grading,
       hadithSanadAvailable:hadithCaps.sanad,
       providerReferenceAvailable:hadithCaps.providerReference,
@@ -719,6 +722,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const caps=this.hadithUiCapabilities(nextCollections);
         return {
           collections:nextCollections,
+          hadithArabicAvailable:caps.arabic,
           hadithGradingAvailable:caps.grading,
           hadithSanadAvailable:caps.sanad,
           providerReferenceAvailable:caps.providerReference,
@@ -738,7 +742,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const ayah=reference.startAyah===reference.endAyah?String(reference.startAyah):`${reference.startAyah}-${reference.endAyah}`;
         await this.fetchAndInsertQuran(editor,reference,operation.id,operation.signal,options,undefined,()=>{void this.openAllInOne(editor,{tab:'quran',surah:reference.surah,ayah,book:this.pluginSettings.lastAllInOneBook,reference:this.pluginSettings.lastAllInOneReference});});
       },
-      onFetchHadith:async(collection,references,options,useProviderReference)=>{
+      onFetchHadith:async(collection,references,options,_useProviderReference)=>{
         const error=references.map(reference=>validateHadithReference(reference,collections)).find((value): value is string => value !== null);
         if(error){new Notice(`ERROR: ${error}`);return;}
         await this.saveLastOptions('hadith',options);
@@ -1057,6 +1061,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try {
       refs=clampHadithReferences(refs);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
+      if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
       const translations = await provider.listTranslations({signal});
       const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];
       if(!translation) throw new AppError('No Hadith translation is configured for this provider.','validation');

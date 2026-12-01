@@ -1,15 +1,5 @@
 import type { HadithReference, QuranReference } from '../domain/models';
 
-export interface ParsedQuranReference {
-  reference: QuranReference;
-  complete: true;
-}
-
-export interface ParsedHadithReference {
-  reference: HadithReference;
-  complete: true;
-}
-
 /** Parse a comma-delimited Hadith expression without discarding order or repeats. */
 export function parseHadithReferences(input: string): HadithReference[] | null {
   const value = normalizeInput(input);

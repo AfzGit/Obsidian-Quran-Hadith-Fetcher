@@ -5,6 +5,7 @@ import { parseHadithReferences, parseQuranReference } from '../parsing/reference
 import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference } from '../domain/models';
 import type { PreviewNavigation, PreviewTarget } from './modals';
 import { setButtonIcon, setSettingNameIcon } from './icons';
+import { installViewAccessKeys } from './access-keys';
 
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 
@@ -17,6 +18,7 @@ export interface AllInOneViewState {
 }
 
 export interface AllInOneHadithCapabilities {
+  arabic:boolean;
   grading:boolean;
   sanad:boolean;
   providerReference:boolean;
@@ -35,6 +37,7 @@ export interface AllInOneViewHost {
   quranProviderId():string;
   hadithProviderId():string;
   quranFootnotesSupported():boolean;
+  accessKeysEnabled():boolean;
   setQuranProvider(id:string):Promise<void>;
   setHadithProvider(id:string):Promise<void>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>;
@@ -88,6 +91,7 @@ export class AllInOneView extends ItemView {
   private increaseRangeButton?:HTMLButtonElement;
   private copyButton?:HTMLButtonElement;
   private insertButton?:HTMLButtonElement;
+  private destroyAccessKeys?:()=>void;
   private readonly target:PreviewTarget;
 
   constructor(leaf:WorkspaceLeaf, private readonly host:AllInOneViewHost){
@@ -111,10 +115,16 @@ export class AllInOneView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass('qhf-aio-view');
     this.renderShell();
+    this.destroyAccessKeys=installViewAccessKeys(this.contentEl,{
+      enabled:()=>this.host.accessKeysEnabled(),
+      suppressOtherKeybinds:true,
+    });
     await this.loadCollections();
   }
 
   protected override async onClose():Promise<void>{
+    this.destroyAccessKeys?.();
+    this.destroyAccessKeys=undefined;
     this.collectionsAbort?.abort();
     this.renderComponent.unload();
     this.contentEl.empty();
@@ -252,7 +262,8 @@ export class AllInOneView extends ItemView {
       if(select) select.onchange=()=>this.syncProviderReferenceVisibility();
       this.syncProviderReferenceVisibility();
     }
-    this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;},()=>this.saveHadithOptions());
+    if(capabilities.arabic) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;},()=>this.saveHadithOptions());
+    else this.hadithOptions.arabic=false;
     this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
     if(capabilities.grading) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;},()=>this.saveHadithOptions());
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;},()=>this.saveHadithOptions());
@@ -482,10 +493,12 @@ export class AllInOneView extends ItemView {
     const normalized=normalizeRange(this.referenceInput.value).toLowerCase();
     const references=parseHadithReferences(`${collection.id}:${normalized}`)?.map(reference=>this.providerReferenceToggle ? {...reference,referenceSystem:'provider' as const} : reference);
     if(!references){this.errorEl.setText('Enter a valid Hadith reference or range.');return;}
+    const options={...this.hadithOptions};
+    if(!this.host.hadithCapabilities(this.collections).arabic) options.arabic=false;
     this.setBusy(true);
     try{
       await this.persistState();
-      await this.host.fetchHadith(collection,references,this.collections,{...this.hadithOptions},this.target,()=>this.clearPreview());
+      await this.host.fetchHadith(collection,references,this.collections,options,this.target,()=>this.clearPreview());
     }finally{
       this.setBusy(false);
     }

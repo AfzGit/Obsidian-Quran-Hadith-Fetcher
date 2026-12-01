@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.13
+
+- Added Alt/Option access keys to the All-in-one workspace tab. While underlines are visible, access-key chords no longer trigger other keybindings.
+- Added **Keyboard access keys** and **Access keys in the All-in-one view** settings. Both default to enabled and apply immediately.
+- Hid the Arabic text toggle for providers that return English-only Hadith text, including Hadith API (pages.dev).
+- Removed the Quranpedia Tafsir provider. Quranpedia now returns 404 for the books the plugin preferred, including its Ibn Kathir edition.
+- Migrated saved settings away from the removed Tafsir provider and cleaned up unused code and constructor parameters.
+
 ## 1.2.12
 
 - Access keys on list controls now open the native drop-down immediately, including the All-in-one fetcher's Quran, provider, translation, and Hadith book lists.

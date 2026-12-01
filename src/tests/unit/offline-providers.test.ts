@@ -301,7 +301,7 @@ test('Hadith API offline fetch does not require the editions catalog',async()=>{
   const calls:string[]=[];
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{ calls.push(url); throw new Error(`unexpected network request: ${url}`); },
+    getJson:async(url:string)=>{ calls.push(url); throw new Error(`unexpected network request: ${url}`); },
   };
   const offline=new FakeOfflineStore(new Map([
     ['hadith-api:bukhari:eng:arabic',{hadiths:[{hadithnumber:1,text:'AR',grades:[]}]}],

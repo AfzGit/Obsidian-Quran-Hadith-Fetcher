@@ -1,5 +1,5 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -32,7 +32,7 @@ export class UmmahApiQuranProvider implements QuranProvider {
   private readonly cache=new MemoryCacheStore();
   private readonly loads=new SingleFlight<QuranResult>();
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
 
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{
     return TRANSLATIONS.map(item=>({...item,providerId:this.metadata.id}));

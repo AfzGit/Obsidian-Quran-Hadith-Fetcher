@@ -7,6 +7,23 @@ interface AccessKeyEntry {
   target: HTMLElement;
 }
 
+interface AccessKeyControllerOptions {
+  /** Re-checked on every key event so setting changes apply without reopening. */
+  enabled?: () => boolean;
+  /**
+   * Views own the whole keyboard surface, so while access keys are visible they
+   * also stop unrelated Alt+letter chords from reaching Obsidian keybindings.
+   */
+  suppressOtherKeybinds?: boolean;
+}
+
+let accessKeysEnabled: () => boolean = () => true;
+
+/** Wire the global "Keyboard access keys" setting into modal/view controllers. */
+export function setAccessKeysEnabled(predicate: () => boolean): void {
+  accessKeysEnabled = predicate;
+}
+
 const controllers = new WeakMap<Modal, AccessKeyController>();
 
 /**
@@ -16,7 +33,7 @@ const controllers = new WeakMap<Modal, AccessKeyController>();
  */
 export function installModalAccessKeys(modal: Modal): void {
   if (Platform.isMobile || controllers.has(modal)) return;
-  const controller = new AccessKeyController(modal.modalEl);
+  const controller = new AccessKeyController(modal.modalEl, { enabled: () => accessKeysEnabled() });
   controllers.set(modal, controller);
   controller.attach();
 }
@@ -24,6 +41,20 @@ export function installModalAccessKeys(modal: Modal): void {
 export function destroyModalAccessKeys(modal: Modal): void {
   controllers.get(modal)?.destroy();
   controllers.delete(modal);
+}
+
+/**
+ * Install access keys inside a workspace view. The caller owns the returned
+ * cleanup function and must call it from `onClose`.
+ */
+export function installViewAccessKeys(root: HTMLElement, options: AccessKeyControllerOptions = {}): () => void {
+  if (Platform.isMobile) return () => undefined;
+  const controller = new AccessKeyController(root, {
+    enabled: () => accessKeysEnabled() && (options.enabled?.() ?? true),
+    suppressOtherKeybinds: options.suppressOtherKeybinds === true,
+  });
+  controller.attach();
+  return () => controller.destroy();
 }
 
 /**
@@ -45,6 +76,10 @@ class AccessKeyController {
   private readonly showDelay = Platform.isMacOS ? 250 : 0;
 
   private readonly keydown = (event: KeyboardEvent): void => {
+    if (!this.isEnabled()) {
+      this.clear();
+      return;
+    }
     if (isAccessKeyModifier(event)) {
       if (this.visible || this.showTimer !== undefined) return;
       if (this.showDelay === 0) this.show();
@@ -56,18 +91,23 @@ class AccessKeyController {
       }
       return;
     }
-    if (event.defaultPrevented) return;
-    const letter = accessKeyLetter(event);
-    if (!letter) return;
-    if (!this.visible) {
+    if (event.defaultPrevented && this.options.suppressOtherKeybinds !== true) return;
+    if (!this.visible && this.showDelay > 0) {
       // On macOS, a quick Option+letter is a character, not an access key.
-      if (this.showDelay > 0) return;
-      this.show();
+      return;
     }
+    const letter = accessKeyLetter(event);
+    if (!letter) {
+      if (this.shouldSuppress(event)) this.suppress(event);
+      return;
+    }
+    if (!this.visible) this.show();
     const entry = this.entries.find((item) => item.key === letter);
-    if (!entry) return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (!entry) {
+      if (this.shouldSuppress(event)) this.suppress(event);
+      return;
+    }
+    this.suppress(event);
     this.activate(entry.target);
   };
 
@@ -80,7 +120,32 @@ class AccessKeyController {
 
   private readonly hide = (): void => this.clear();
 
-  constructor(private readonly root: HTMLElement) {}
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly options: AccessKeyControllerOptions = {},
+  ) {}
+
+  private isEnabled(): boolean {
+    return this.options.enabled?.() ?? true;
+  }
+
+  private shouldSuppress(event: KeyboardEvent): boolean {
+    return (
+      this.options.suppressOtherKeybinds === true &&
+      this.visible &&
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.isComposing
+    );
+  }
+
+  private suppress(event: KeyboardEvent): void {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.stopPropagation();
+  }
 
   attach(): void {
     this.root.addEventListener('keydown', this.keydown, true);

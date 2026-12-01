@@ -63,7 +63,7 @@ test('SingleFlight removes a rejected task so a later attempt can retry',async()
 test('cache write failures can be isolated without changing CacheStore semantics',async()=>{
   class FailingCache implements CacheStore {
     async get<T>():Promise<CacheEntry<T>|null>{return null;}
-    async set<T>():Promise<void>{throw new Error('disk full');}
+    async set():Promise<void>{throw new Error('disk full');}
     async delete():Promise<void>{}
     async clear():Promise<void>{}
   }

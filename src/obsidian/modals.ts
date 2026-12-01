@@ -256,7 +256,8 @@ export class OptionsModal extends Modal {
       setting.addToggle(t=>t.setValue(enabled && opts[name]).onChange(v=>{opts[name]=v;}));
     };
 
-    make('arabic','Arabic text',this.capabilities.arabic);
+    if(this.capabilities.arabic) make('arabic','Arabic text',true);
+    else opts.arabic=false;
     make('english','English text',this.capabilities.english);
     if(this.capabilities.grading && !this.capabilities.quran) make('grading','Grading',true);
     make('link','Insert link',true);
@@ -329,6 +330,7 @@ export interface AllInOneProviderOption { id:string; name:string; }
 
 export interface AllInOneProviderState {
   collections?:CollectionDefinition[];
+  hadithArabicAvailable?:boolean;
   hadithGradingAvailable?:boolean;
   hadithSanadAvailable?:boolean;
   providerReferenceAvailable?:boolean;
@@ -340,6 +342,7 @@ export interface AllInOneOptions {
   quranOptions:OutputOptions;
   hadithOptions:OutputOptions;
   collections:CollectionDefinition[];
+  hadithArabicAvailable:boolean;
   hadithGradingAvailable:boolean;
   hadithSanadAvailable:boolean;
   providerReferenceAvailable:boolean;
@@ -367,6 +370,7 @@ export class AllInOneModal extends Modal {
   private readonly quranOptions:OutputOptions;
   private readonly hadithOptions:OutputOptions;
   private collections:CollectionDefinition[];
+  private hadithArabicAvailable:boolean;
   private hadithGradingAvailable:boolean;
   private hadithSanadAvailable:boolean;
   private providerReferenceAvailable:boolean;
@@ -392,6 +396,7 @@ export class AllInOneModal extends Modal {
     this.quranOptions={...config.quranOptions};
     this.hadithOptions={...config.hadithOptions};
     this.collections=config.collections;
+    this.hadithArabicAvailable=config.hadithArabicAvailable;
     this.hadithGradingAvailable=config.hadithGradingAvailable;
     this.hadithSanadAvailable=config.hadithSanadAvailable;
     this.providerReferenceAvailable=config.providerReferenceAvailable;
@@ -517,7 +522,8 @@ export class AllInOneModal extends Modal {
       if(select) select.onchange=()=>this.syncProviderReferenceVisibility();
       this.syncProviderReferenceVisibility();
     }
-    this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
+    if(this.hadithArabicAvailable) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
+    else this.hadithOptions.arabic=false;
     this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
     if(this.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
@@ -528,6 +534,7 @@ export class AllInOneModal extends Modal {
     try{
       const state=await this.config.onProviderChange?.(kind,id);
       if(state?.collections) this.collections=state.collections;
+      if(typeof state?.hadithArabicAvailable==='boolean') this.hadithArabicAvailable=state.hadithArabicAvailable;
       if(typeof state?.hadithGradingAvailable==='boolean') this.hadithGradingAvailable=state.hadithGradingAvailable;
       if(typeof state?.hadithSanadAvailable==='boolean') this.hadithSanadAvailable=state.hadithSanadAvailable;
       if(typeof state?.providerReferenceAvailable==='boolean') this.providerReferenceAvailable=state.providerReferenceAvailable;
@@ -999,7 +1006,6 @@ export class OfflineDatabaseModal extends Modal {
   private listEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private definitions: OfflineDatabaseDefinition[];
-  private readonly providers: OfflineProviderSummary[];
   private readonly sortedProviders: OfflineProviderSummary[];
   private readonly providersWithDefinitions: Set<string>;
   private readonly searchText = new Map<string, string>();
@@ -1019,7 +1025,6 @@ export class OfflineDatabaseModal extends Modal {
     private readonly onRemove:(databaseId:string)=>Promise<void>,
   ) {
     super(app);
-    this.providers=providers;
     for(const item of installed)this.states.set(item.id,item);
     const known=new Set(definitions.map(item=>item.id));
     const installedDefinitions:OfflineDatabaseDefinition[]=installed

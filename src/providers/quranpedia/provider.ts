@@ -1,5 +1,5 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -60,7 +60,7 @@ export class QuranpediaProvider implements QuranProvider {
   private readonly loads=new SingleFlight<QuranResult>();
   private books:Promise<TranslationDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});

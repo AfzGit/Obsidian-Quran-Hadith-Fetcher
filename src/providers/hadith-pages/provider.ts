@@ -1,6 +1,6 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
@@ -43,7 +43,7 @@ export class HadithPagesProvider implements HadithProvider {
   private readonly cache=new MemoryCacheStore();
   private readonly loads=new SingleFlight<HadithResult>();
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
 
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{
     return COLLECTIONS.map(item=>normalizeHadithCollectionMetadata(item));

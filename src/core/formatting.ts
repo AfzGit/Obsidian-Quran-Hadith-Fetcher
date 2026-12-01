@@ -1,7 +1,6 @@
 import type { HadithResult, QuranRangeMode, QuranResult } from '../domain/models';
 import { formatScholarName } from './names';
 
-export type ContentMode = 'arabic' | 'english' | 'grading';
 export type CalloutStyle = 'none'|'quote'|'note'|'abstract'|'info'|'todo'|'tip'|'success'|'question'|'warning'|'failure'|'danger'|'bug'|'example'|'cite'|'custom';
 export interface FormattingConfig {
   entirePrefix: string;
@@ -76,7 +75,7 @@ function prefixCallout(cfg: FormattingConfig): string {
   const type=calloutType(cfg.callout,cfg.customCalloutType);
   return type ? `> [!${type}] ` : '';
 }
-function nestedCalloutLine(cfg:FormattingConfig,style:CalloutStyle,customType:string,title:string,prefix:string):string {
+function nestedCalloutLine(style:CalloutStyle,customType:string,title:string,prefix:string):string {
   const type=calloutType(style,customType);
   return type ? `${prefix}[!${type}] ${title}` : `${prefix}${title}`;
 }
@@ -221,7 +220,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
     } else {
       const prefix=calloutType(cfg.footnoteCallout,cfg.footnoteCustomCalloutType) ? '>> ' : '> ';
       lines.push(separator);
-      lines.push(nestedCalloutLine(cfg,cfg.footnoteCallout,cfg.footnoteCustomCalloutType,'Footnotes',prefix));
+      lines.push(nestedCalloutLine(cfg.footnoteCallout,cfg.footnoteCustomCalloutType,'Footnotes',prefix));
       for (const footnote of footnoteOutput.footnotes) lines.push(`${prefix}- [${footnote.number}]: ${footnote.text}`);
     }
   }
@@ -246,12 +245,12 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       addText(withText[0]!.text,'');
     } else if(withText.length===1 || withText.every(ayah=>ayah.text===withText[0]!.text)){
       lines.push(separator);
-      lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
+      lines.push(nestedCalloutLine(cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));
       addText(withText[0]!.text,'>> ');
     } else {
       for(const ayah of withText){
         lines.push(separator);
-        lines.push(nestedCalloutLine(cfg,cfg.tafsirCallout,cfg.tafsirCustomCalloutType,`${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`,'>> '));
+        lines.push(nestedCalloutLine(cfg.tafsirCallout,cfg.tafsirCustomCalloutType,`${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`,'>> '));
         addText(ayah.text,'>> ');
       }
     }

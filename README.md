@@ -65,7 +65,7 @@ Run these commands in the command palette (`Ctrl-p`)
 - **Select a Hadith Book**: Choose from a list of Ahadith books (according to the provider set in settings). The list uses stable two-digit prefixes—such as `01` Bukhari and `02` Muslim—so a collection keeps the same position across providers that offer it.
 - **Enter references**: Use a number (`202`), range (`202-205`), or a comma-separated combination (`202-205,300`). For Sahih Muslim, `204a` selects exactly that narration while a bare `204` expands consecutive lettered narrations when the selected provider exposes them. With hadith-api or Hadith JSON, canonical Muslim references use Sunnah.com by default, or Hadith Hub when it is selected as the Hadith link destination. Those providers can also use their internal Muslim numbering through **Use in-book reference** in the reference modal.
 - **Fetch specific Ahadith**: Input a single or multiple Ahadith (e.g., `5` or `5-10`)
-- **Customize Content**: Toggle Arabic text, English translation, embedded links, and Grading.
+- **Customize Content**: Toggle Arabic text, English translation, embedded links, and Grading. Arabic is hidden for providers such as Hadith API (pages.dev) that return English-only text.
 
 ## Preview Window
 
@@ -75,9 +75,11 @@ Lists used to choose providers, translations, Surahs, or Hadith collections supp
 
 ### Keyboard access keys
 
-Plugin dialogs support access-key navigation. Hold **Alt** on Windows or Linux (or **Option** on macOS) to underline the shortcut letter on buttons, fields, selects, and toggles, then press that letter to focus or activate the control. Activating a list opens its drop-down immediately. Underlines disappear when the modifier is released.
+Plugin dialogs and the All-in-one workspace tab support access-key navigation. Hold **Alt** on Windows or Linux (or **Option** on macOS) to underline the shortcut letter on buttons, fields, selects, and toggles, then press that letter to focus or activate the control. Activating a list opens its drop-down immediately. Underlines disappear when the modifier is released.
 
 On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
+
+Access keys can be turned off under **Settings → General → Keyboard access keys**. A separate **Access keys in the All-in-one view** setting disables them only in the workspace tab; both are on by default. In the All-in-one tab, access-key chords are suppressed from triggering other keybindings while the underlines are visible.
 
 | Action | Shortcut |
 |---|---|
@@ -112,7 +114,7 @@ These commands can be enabled from the settings
 
 # Settings and commands
 
-Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, provider health checks, offline database management, and command-palette visibility. Fetch limits apply only to online requests; installed offline databases and Sunnah.com (offline use) are not limited. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
+Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, access-key behavior, provider health checks, offline database management, and command-palette visibility. Fetch limits apply only to online requests; installed offline databases and Sunnah.com (offline use) are not limited. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
 
 The two fetch commands, both All-in-one fetcher commands, and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
 
@@ -136,7 +138,7 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim). |
 | Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
 | Hadith | [Sunnah.com (offline use)](https://sunnah.com) | 17 books from the newest published Sunnah.com snapshot with Arabic, English, grading, and direct Sunnah.com links. Each book is downloaded on demand from the plugin's GitHub releases and then read entirely offline. |
-| Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |
+| Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English-only Hadith text and narrator headers from its published API endpoints.                                   |
 
 Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah. Hadith Datasets uses each row's own Sunnah.com reference link by default; choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides it. Sunnah.com (offline use) accepts combined and lettered Sunnah.com references, including numbers covered by numeric or lettered ranges, slash-separated alternatives, introduction-prefixed numbers, and two-letter suffixes, and always resolves the newest published snapshot when a download is requested.
 

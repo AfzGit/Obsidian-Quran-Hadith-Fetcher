@@ -1,5 +1,5 @@
 import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -20,7 +20,7 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
   private readonly loads=new SingleFlight<TafsirResult>();
   private sources:Promise<TafsirDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
 
   async listTafsirs(ctx:FetchContext):Promise<TafsirDefinition[]>{
     if(!this.sources) this.sources=this.loadSources(ctx).catch(error=>{this.sources=null;throw error;});

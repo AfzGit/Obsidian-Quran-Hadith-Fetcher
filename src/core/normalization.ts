@@ -523,11 +523,3 @@ export function transformFetchedArabicText(text: string, options: Pick<FetchedTe
   if (!options.textConversionsEnabled || !options.blessingNormalization) return text;
   return normalizeArabicBlessing(text);
 }
-
-export function transformText(text: string, language: 'ar' | 'en' | 'text', rules = DEFAULT_REPLACEMENT_RULES): string {
-  let out = text;
-  if (language !== 'ar') out = normalizeBlessing(out);
-  if (language === 'en') out = applyEnglishReplacements(out, rules);
-  if (language === 'text') out = normalizeBlessing(out);
-  return out;
-}

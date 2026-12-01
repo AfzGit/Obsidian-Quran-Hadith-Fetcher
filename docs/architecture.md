@@ -126,7 +126,6 @@ Parsing and validation are separate so modals can validate input and providers r
 
 - spa5k Tafsir
 - UmmahAPI Tafsir
-- Quranpedia Tafsir
 
 ### Provider contract
 
@@ -142,7 +141,7 @@ healthCheck(ctx);
 
 Quran providers additionally implement `fetchQuran`; Hadith providers implement `fetchHadith` and `fetchHadithRange`; Tafsir providers implement `listTafsirs` and `fetchTafsir`.
 
-Provider capabilities drive UI behavior: Arabic/English availability, grading, range retrieval, direct source URLs, Quran footnotes, and collection listing.
+Provider capabilities drive UI behavior: Arabic/English availability, grading, range retrieval, direct source URLs, Quran footnotes, and collection listing. The Hadith Arabic toggle is hidden when the selected provider has no Arabic text.
 
 Provider implementations own:
 
@@ -238,14 +237,16 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 - `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, and General.
 - `offline-store.ts` — vault adapter implementation of the offline database store.
 - `persistent-json-store.ts` - vault-backed persistent JSON cache.
-- `access-keys.ts` - per-modal Alt/Option access-key controller, underline rendering, and activation.
+- `access-keys.ts` - Alt/Option access-key controller for modals and the All-in-one view.
 - `icons.ts` - shared Obsidian icon helpers.
 
 The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
 Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
 
-Plugin modals also install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller is attached per modal in `src/obsidian/access-keys.ts`, removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
+Plugin modals and the All-in-one view install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller in `src/obsidian/access-keys.ts` removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
+
+The All-in-one view reuses the same controller with `suppressOtherKeybinds`, so an unmatched Alt+letter chord cannot fall through to an Obsidian keybinding while the underlines are visible. Both the global **Keyboard access keys** setting and the **Access keys in the All-in-one view** setting are checked on every key event; both default to enabled. Hadith text options follow provider capabilities, so the Arabic toggle is omitted for English-only providers such as Hadith API (pages.dev).
 
 ## Settings and migration
 

@@ -349,7 +349,7 @@ test('Quran API parser handles the chapter response shape',async()=>{
 
 test('Quran Unlocked provider uses the public en-hilali-khan route',async()=>{
   const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
-  const http={getJson:async (url:string)=>({status:200,json:[{ref:'quran:2:1',num:'2:1',body:'AR',translations:[{id:'en-hilali-khan',name:'Hilali-Khan',text:'EN'}],chapter:{title_en:'Al-Baqarah'}}],headers:{}})} as any;
+  const http={getJson:async ()=>({status:200,json:[{ref:'quran:2:1',num:'2:1',body:'AR',translations:[{id:'en-hilali-khan',name:'Hilali-Khan',text:'EN'}],chapter:{title_en:'Al-Baqarah'}}],headers:{}})} as any;
   const provider=new QuranUnlockedProvider(http);
   const translations=await provider.listTranslations({signal:new AbortController().signal});
   const result=await provider.fetchQuran({kind:'quran',surah:2,startAyah:1,endAyah:1},translations[0]!,{signal:new AbortController().signal});
