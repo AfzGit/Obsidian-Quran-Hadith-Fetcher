@@ -1,0 +1,337 @@
+import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
+import type { CollectionDefinition, HadithGrade, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
+import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import { OfflineDatabaseRequiredError } from '../../domain/offline';
+import type { HttpClient } from '../../core/http';
+import { AppError } from '../../core/errors';
+import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+
+/** Snapshot folder and GitHub release tag for the bundled Sunnah.com export. */
+export const SUNNAHCOM_DATASET_DATE='2026-12-01';
+const RELEASE_TAG=`sunnahcom-${SUNNAHCOM_DATASET_DATE}`;
+const RELEASE_BASE='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download';
+const RELEASE_PAGE=`https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/tag/${RELEASE_TAG}`;
+const TRANSLATION:TranslationDefinition={id:'en',language:'en',name:'English',providerId:'sunnahcom'};
+
+interface SunnahBook extends CollectionDefinition {
+  /** File name published as a release asset. */
+  file:string;
+  /** Collection identifier used by sunnah.com links. */
+  urlId:string;
+}
+
+const BOOKS:readonly SunnahBook[]=[
+  {id:'bukhari',name:'Sahih Al-Bukhari',providerId:'sunnahcom',author:'Imam Muhammad Ibn Ismail Al-Bukhari',file:'bukhari.json',urlId:'bukhari'},
+  {id:'muslim',name:'Sahih Muslim',providerId:'sunnahcom',author:'Imam Muslim Ibn Al-Hajjaj Al-Naysaburi',file:'muslim.json',urlId:'muslim'},
+  {id:'nasai',name:"Sunan An-Nasa'i",providerId:'sunnahcom',author:"Imam Ahmad Ibn Shu'ayb An-Nasa'i",file:'nasai.json',urlId:'nasai'},
+  {id:'abudawud',name:'Sunan Abi Dawud',providerId:'sunnahcom',author:'Imam Sulayman Ibn Al-Ashath Abu Dawud Al-Sijistani',file:'abudawud.json',urlId:'abudawud'},
+  {id:'tirmidhi',name:"Jami' At-Tirmidhi",providerId:'sunnahcom',author:'Imam Abu Isa Muhammad Ibn Isa At-Tirmidhi',file:'tirmidhi.json',urlId:'tirmidhi'},
+  {id:'ibnmajah',name:'Sunan Ibn Majah',providerId:'sunnahcom',author:'Imam Muhammad Ibn Yazid Ibn Majah Al-Qazwini',file:'ibnmajah.json',urlId:'ibnmajah'},
+  {id:'ahmad',name:'Musnad Ahmad Ibn Hanbal',providerId:'sunnahcom',author:'Imam Ahmad Ibn Hanbal',file:'ahmad.json',urlId:'ahmad'},
+  {id:'nawawi40',name:'The Forty Hadith of Imam Nawawi',providerId:'sunnahcom',author:'Imam Yahya Ibn Sharaf Al-Nawawi',file:'nawawi40.json',urlId:'nawawi40'},
+  {id:'qudsi40',name:'The Forty Hadith Qudsi',providerId:'sunnahcom',file:'qudsi40.json',urlId:'qudsi40'},
+  {id:'shahwaliullah40',name:'The Forty Hadith of Shah Waliullah',providerId:'sunnahcom',author:'Shah Waliullah Dahlawi',file:'shahwaliullah40.json',urlId:'shahwaliullah40'},
+  {id:'riyadussalihin',name:'Riyad As-Salihin',providerId:'sunnahcom',author:'Imam Yahya Ibn Sharaf Al-Nawawi',file:'riyadussalihin.json',urlId:'riyadussalihin'},
+  {id:'mishkat_almasabih',name:'Mishkat Al-Masabih',providerId:'sunnahcom',author:'Al-Khatib Al-Tabrizi',file:'mishkat.json',urlId:'mishkat'},
+  {id:'aladab_almufrad',name:'Al-Adab Al-Mufrad',providerId:'sunnahcom',author:'Imam Muhammad Ibn Ismail Al-Bukhari',file:'adab.json',urlId:'adab'},
+  {id:'shamail_muhammadiyah',name:"Shama'il Muhammadiyah",providerId:'sunnahcom',author:'Imam Tirmidhi',file:'shamail.json',urlId:'shamail'},
+  {id:'bulugh_almaram',name:'Bulugh Al-Maram',providerId:'sunnahcom',author:'Ibn Hajar Al-Asqalani',file:'bulugh.json',urlId:'bulugh'},
+  {id:'hisn',name:'Hisn al-Muslim (Fortress of the Muslim)',providerId:'sunnahcom',author:"Sa'id Ibn Ali Ibn Wahf Al-Qahtani",file:'hisn.json',urlId:'hisn'},
+  {id:'virtues',name:"Special Virtues of the Qur'an's Chapters and Verses",providerId:'sunnahcom',author:'Shaykh Suleiman Hani',file:'virtues.json',urlId:'virtues'},
+];
+
+interface SunnahRow {
+  bookNumber?: unknown;
+  englishBabName?: unknown;
+  arabicBabName?: unknown;
+  hadithNumber?: unknown;
+  arabicText?: unknown;
+  englishText?: unknown;
+  arabicgrade1?: unknown;
+  englishgrade1?: unknown;
+}
+
+function asRecord(value:unknown):Record<string,unknown>|undefined{return typeof value==='object'&&value!==null?value as Record<string,unknown>:undefined;}
+function str(value:unknown):string|undefined{return typeof value==='string'&&value.trim()?value.trim():undefined;}
+function decodeHtmlEntities(value:string):string{
+  return value
+    .replace(/&#39;|&#x27;|&apos;/gi,"'")
+    .replace(/&quot;|&#x22;/gi,'"')
+    .replace(/&amp;/gi,'&')
+    .replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>')
+    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16)));
+}
+
+/**
+ * Sunnah.com's export keeps Arabic narrators inside tagged segments and uses
+ * simple paragraph tags in English. Preserve the actual narration while removing
+ * markup that would otherwise appear in an Obsidian note.
+ */
+function cleanText(value:unknown):string|undefined{
+  const raw=str(value);
+  if(!raw)return undefined;
+  const text=decodeHtmlEntities(raw)
+    .replace(/\[\/?prematn\]/giu,' ')
+    .replace(/\[\/?matn\]/giu,' ')
+    .replace(/\[\/?narrator[^\]]*\]/giu,' ')
+    .replace(/<br\s*\/?>/giu,' ')
+    .replace(/<\/?p[^>]*>/giu,' ')
+    .replace(/<[^>]+>/gu,' ')
+    .replace(/\\n/gu,' ')
+    .replace(/\r?\n/gu,' ')
+    .replace(/\s+/gu,' ')
+    .trim();
+  return text||undefined;
+}
+
+/** Sunnah.com numbers may contain spaces or combined alternatives, e.g. "8 a" or "272, 273". */
+function normalizeNumber(value:unknown):string|undefined{
+  if(typeof value!=='string'&&typeof value!=='number')return undefined;
+  const text=String(value).replace(/\s+/gu,'').toLowerCase();
+  return text||undefined;
+}
+
+/** Index every alternative number in a combined Sunnah.com reference. */
+function numberKeys(value:unknown):string[]{
+  const text=normalizeNumber(value);
+  if(!text)return [];
+  return text.split(',').map(key=>key.trim()).filter(Boolean);
+}
+
+function parsePlainGrade(value:string):HadithGrade|undefined{
+  const match=/^(.*?)\s*\(([^()]*)\)\s*$/u.exec(value);
+  if(match?.[1]?.trim()&&match[2]?.trim()){
+    const grade=match[1].trim();
+    const author=match[2].trim();
+    return {id:`${grade}\u0000${author}`.toLowerCase(),text:grade,author};
+  }
+  return {id:value.toLowerCase(),text:value};
+}
+
+/** Mishkat and several other books store grade objects as a JSON string. */
+function parseGrades(value:unknown):HadithGrade[]{
+  const raw=str(value);
+  if(!raw)return [];
+  const grades:HadithGrade[]=[];
+  const add=(grade:HadithGrade)=>{
+    if(grades.some(existing=>existing.id===grade.id))return;
+    grades.push(grade);
+  };
+  if(raw.startsWith('[')){
+    try{
+      const parsed=JSON.parse(raw) as unknown;
+      if(Array.isArray(parsed)){
+        for(const item of parsed){
+          const record=asRecord(item);
+          const grade=str(record?.grade);
+          if(!grade)continue;
+          const author=str(record?.graded_by);
+          add({id:`${grade}\u0000${author??''}`.toLowerCase(),text:grade,...(author?{author}:{})});
+        }
+        return grades;
+      }
+    }catch{
+      // Fall through to the plain-text parser for malformed metadata.
+    }
+  }
+  const grade=parsePlainGrade(raw);
+  if(grade)add(grade);
+  return grades;
+}
+
+function pickRows(raw:unknown):unknown[]{
+  if(Array.isArray(raw))return raw;
+  const record=asRecord(raw);
+  if(!record)return [];
+  for(const key of ['data','hadiths','rows','items'])if(Array.isArray(record[key]))return record[key] as unknown[];
+  return [];
+}
+
+function encodeAssetPath(value:string):string{
+  return encodeURIComponent(value).replace(/[!'()*]/gu,character=>`%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function assetUrl(file:string):string{
+  return `${RELEASE_BASE}/${encodeAssetPath(RELEASE_TAG)}/${encodeAssetPath(file)}`;
+}
+
+/**
+ * Sunnah.com provider that deliberately never fetches from the network at read
+ * time. Users download the published snapshot once, and subsequent lookups are
+ * served entirely from the vault's offline database store.
+ */
+export class SunnahComProvider implements HadithProvider{
+  readonly metadata:ProviderMetadata={id:'sunnahcom',name:'Sunnah.com (offline use)',kind:'hadith',baseUrl:'https://sunnah.com',projectUrl:'https://sunnah.com'};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false};
+  private readonly books=new Map<string,{revision:string|null;data:unknown}>();
+  private readonly indexes=new Map<string,{source:unknown;index:Map<string,unknown>}>();
+  private readonly loads=new Map<string,Promise<unknown>>();
+  private readonly maxMemoryBooks=3;
+
+  constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient){}
+
+  async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{
+    return BOOKS.map(({id,name,providerId,author})=>normalizeHadithCollectionMetadata({id,name,providerId,...(author?{author}:{})}));
+  }
+
+  async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
+
+  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
+    return BOOKS.map(book=>({
+      id:this.databaseId(book.id),
+      providerId:this.metadata.id,
+      kind:'hadith',
+      label:book.name,
+      description:`Arabic and English Hadith database for ${book.name} from the Sunnah.com export dated ${SUNNAHCOM_DATASET_DATE}.`,
+      parts:[{id:'book',label:book.name,url:assetUrl(book.file),fileName:'book.json'}],
+    }));
+  }
+
+  async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
+    const book=this.getBook(reference.collectionId);
+    this.validateTranslation(translation);
+    const data=await this.loadBook(book,ctx);
+    return this.parseFromBook(reference,book,translation,data);
+  }
+
+  async fetchHadithRange(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult[]>{
+    const end=reference.endHadithNumber??reference.hadithNumber;
+    if(end===reference.hadithNumber)return [await this.fetchHadith(reference,translation,ctx)];
+    if(typeof reference.hadithNumber!=='number'||typeof end!=='number')throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
+    if(end<reference.hadithNumber)throw new AppError('Hadith range end must not be before its start.','validation');
+    const book=this.getBook(reference.collectionId);
+    this.validateTranslation(translation);
+    const data=await this.loadBook(book,ctx);
+    const results:HadithResult[]=[];
+    for(let number=reference.hadithNumber;number<=end;number++){
+      results.push(this.parseFromBook({kind:'hadith',collectionId:book.id,hadithNumber:number},book,translation,data));
+    }
+    return results;
+  }
+
+  async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{
+    const started=performance.now();
+    if(!this.http)return {providerId:this.metadata.id,ok:true,latencyMs:0};
+    try{
+      const response=await this.http.getText(RELEASE_PAGE,ctx.signal);
+      return {providerId:this.metadata.id,ok:true,status:response.status,latencyMs:Math.round(performance.now()-started)};
+    }catch(error){
+      const err=error as AppError;
+      return {providerId:this.metadata.id,ok:false,status:err.status,latencyMs:Math.round(performance.now()-started),errorKind:['network','http','timeout','parse','unknown'].includes(err.kind)?err.kind as ProviderHealth['errorKind']:'unknown',message:err.userMessage};
+    }
+  }
+
+  private databaseId(collectionId:string):string{return `${this.metadata.id}:${collectionId}`;}
+
+  private getBook(id:string):SunnahBook{
+    const book=BOOKS.find(item=>item.id===id);
+    if(!book)throw new AppError('Unknown collection.','validation');
+    return book;
+  }
+
+  private validateTranslation(translation:TranslationDefinition):void{
+    if(translation.providerId!==this.metadata.id||translation.id!=='en')throw new AppError('Translation is not supported by Sunnah.com.','validation');
+  }
+
+  private rememberBook(collectionId:string,revision:string|null,data:unknown):void{
+    this.books.delete(collectionId);
+    this.books.set(collectionId,{revision,data});
+    while(this.books.size>this.maxMemoryBooks){
+      const oldest=this.books.keys().next().value;
+      if(oldest===undefined)break;
+      this.books.delete(oldest);
+      this.indexes.delete(oldest);
+    }
+  }
+
+  private indexBook(collectionId:string,data:unknown):Map<string,unknown>{
+    const existing=this.indexes.get(collectionId);
+    if(existing&&existing.source===data){
+      this.indexes.delete(collectionId);
+      this.indexes.set(collectionId,existing);
+      return existing.index;
+    }
+    const index=new Map<string,unknown>();
+    for(const value of pickRows(data)){
+      const record=asRecord(value) as SunnahRow|undefined;
+      // A few books contain combined numbers such as "272, 273". Index each
+      // alternative so either Sunnah.com reference resolves to the narration.
+      for(const key of numberKeys(record?.hadithNumber)){
+        // The export is ordered by chapter, so keep the first narration when a
+        // canonical number genuinely repeats.
+        if(!index.has(key))index.set(key,value);
+      }
+    }
+    this.indexes.set(collectionId,{source:data,index});
+    while(this.indexes.size>this.maxMemoryBooks){
+      const oldest=this.indexes.keys().next().value;
+      if(oldest===undefined)break;
+      this.indexes.delete(oldest);
+    }
+    return index;
+  }
+
+  private async loadBook(book:SunnahBook,ctx:FetchContext):Promise<unknown>{
+    const databaseId=this.databaseId(book.id);
+    const revision=this.offline.revision ? await this.offline.revision(databaseId).catch(()=>null) : null;
+    const cached=this.books.get(book.id);
+    if(cached&&(revision===null||revision===cached.revision)){
+      this.books.delete(book.id);
+      this.books.set(book.id,cached);
+      return cached.data;
+    }
+
+    const existingLoad=this.loads.get(book.id);
+    if(existingLoad)return existingLoad;
+
+    const load=(async():Promise<unknown>=>{
+      const data=await this.offline.getJson<unknown>(databaseId,'book');
+      if(data===null||data===undefined){
+        throw new OfflineDatabaseRequiredError(this.metadata.id,databaseId,{
+          id:databaseId,
+          providerId:this.metadata.id,
+          kind:'hadith',
+          label:book.name,
+          description:`Sunnah.com offline database for ${book.name}.`,
+          parts:[{id:'book',label:book.name,url:assetUrl(book.file),fileName:'book.json'}],
+        });
+      }
+      if(ctx.signal.aborted)throw new AppError('Operation cancelled.','cancelled');
+      this.rememberBook(book.id,revision,data);
+      return data;
+    })();
+    this.loads.set(book.id,load);
+    try{return await load;}finally{if(this.loads.get(book.id)===load)this.loads.delete(book.id);}
+  }
+
+  private parseFromBook(reference:HadithReference,book:SunnahBook,translation:TranslationDefinition,data:unknown):HadithResult{
+    const key=normalizeNumber(reference.hadithNumber);
+    const item=key?this.indexBook(book.id,data).get(key):undefined;
+    if(!item)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
+    const record=asRecord(item) as SunnahRow|undefined;
+    if(!record)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
+    const rowNumber=numberKeys(record.hadithNumber)[0] ?? (key ? key : '');
+    const sourceUrl=`https://sunnah.com/${book.urlId}:${encodeURIComponent(rowNumber)}`;
+    return {
+      kind:'hadith',
+      reference,
+      collectionName:book.name,
+      title:cleanText(record.englishBabName),
+      arabic:cleanText(record.arabicText),
+      english:cleanText(record.englishText),
+      grades:parseGrades(record.englishgrade1),
+      source:{
+        providerId:this.metadata.id,
+        providerName:this.metadata.name,
+        sourceUrl,
+        retrievedAt:new Date().toISOString(),
+        collectionId:book.id,
+        collectionName:book.name,
+        translationId:translation.id,
+        translationName:translation.name,
+      },
+    };
+  }
+}

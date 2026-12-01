@@ -69,7 +69,7 @@ Run these commands in the command palette (`Ctrl-p`)
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
+After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. Right-click **Previous** or **Next** to shift the entire selected range by one step while preserving its length. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
 
 ## Other Commands
 
@@ -118,6 +118,7 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim)                              |
 | Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
+| Hadith | [Sunnah.com (offline use)](https://sunnah.com) | 17 books from a dated Sunnah.com export with Arabic, English, grading, and direct Sunnah.com links. Each book is downloaded on demand from the plugin's GitHub release and then read entirely offline. |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |
 
 Providers may differ in the collections, translations, grading, source links, and offline data they expose. The plugin does not guarantee that every number exists in every provider's version of a collection; the provider response is authoritative for an individual Hadith number. If a Hadith is unavailable, the error identifies the collection and reference and, for Sahih Muslim, reminds you to check whether canonical or in-book numbering is appropriate. Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith Unlocked for Ibn Majah. Hadith Datasets uses each row's own Sunnah.com reference link by default; choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides it.
@@ -136,6 +137,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 - **hadith-api:** paired Arabic and English editions for collections that provide both.
 - **Hadith JSON:** a complete book JSON file for each of its 17 supported books. Scrapped from [Sunnah.com](https://www.sunnah.com).
 - **Hadith Datasets (Hugging Face):** a complete book JSON file for each of its six supported collections from the pinned `meeAtif/hadith_datasets` snapshot.
+- **Sunnah.com (offline use):** 17 books from the dated Sunnah.com export. Fetching a book that is not installed offers to download just that book or all books; choosing **No** only postpones the decision until another missing book is requested.
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy.
 

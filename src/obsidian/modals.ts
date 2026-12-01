@@ -590,6 +590,10 @@ export interface PreviewNavigation {
   onBack?:()=>void;
   onPrevious?:()=>void;
   onNext?:()=>void;
+  /** Right-clicking Previous shifts the whole range one step backward. */
+  onShiftPrevious?:()=>void;
+  /** Right-clicking Next shifts the whole range one step forward. */
+  onShiftNext?:()=>void;
   onDecreaseRange?:()=>void;
   onIncreaseRange?:()=>void;
   onGoTo?:(reference:string)=>void;
@@ -619,6 +623,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private onBack?:()=>void;
   private onPrevious?:()=>void;
   private onNext?:()=>void;
+  private onShiftPrevious?:()=>void;
+  private onShiftNext?:()=>void;
   private onDecreaseRange?:()=>void;
   private onIncreaseRange?:()=>void;
   private onGoTo?:(reference:string)=>void;
@@ -652,6 +658,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.onBack=navigation.onBack;
     this.onPrevious=navigation.onPrevious;
     this.onNext=navigation.onNext;
+    this.onShiftPrevious=navigation.onShiftPrevious;
+    this.onShiftNext=navigation.onShiftNext;
     this.onDecreaseRange=navigation.onDecreaseRange;
     this.onIncreaseRange=navigation.onIncreaseRange;
     this.onGoTo=navigation.onGoTo;
@@ -715,11 +723,23 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.previousButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
     setIcon(this.previousButton,'chevron-left');
     this.previousButton.createSpan({text:'Previous'});
+    this.previousButton.setAttribute('title','Previous. Right-click to shift the whole range one step back.');
     this.previousButton.onclick=()=>this.onPrevious?.();
+    this.previousButton.oncontextmenu=event=>{
+      if(!this.onShiftPrevious) return;
+      event.preventDefault();
+      this.onShiftPrevious();
+    };
     this.nextButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
     setIcon(this.nextButton,'chevron-right');
     this.nextButton.createSpan({text:'Next'});
+    this.nextButton.setAttribute('title','Next. Right-click to shift the whole range one step forward.');
     this.nextButton.onclick=()=>this.onNext?.();
+    this.nextButton.oncontextmenu=event=>{
+      if(!this.onShiftNext) return;
+      event.preventDefault();
+      this.onShiftNext();
+    };
     this.syncNavigation();
     if(this.onBack){
       const back=row.createEl('button',{text:'Back'});
@@ -763,6 +783,74 @@ export class PreviewModal extends Modal implements PreviewTarget {
   override onClose(){this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
 }
 
+
+export interface OfflineCollectionPromptOptions {
+  providerName:string;
+  date:string;
+  collectionLabel:string;
+  allCount:number;
+  onDownloadRequested:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>;
+  onDownloadAll:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>;
+  onComplete:()=>void;
+}
+
+/**
+ * Offers to download a single missing Sunnah.com collection or the complete
+ * snapshot. Declining is silent: the user is only asked again if they later try
+ * to fetch a collection that is still missing.
+ */
+export class OfflineCollectionPromptModal extends Modal {
+  private readonly controller=new AbortController();
+  private finished=false;
+  private buttons:HTMLButtonElement[]=[];
+  private statusEl!:HTMLElement;
+
+  constructor(app:App,private readonly options:OfflineCollectionPromptOptions){super(app);}
+
+  override onOpen():void{
+    this.contentEl.empty();
+    this.titleEl.setText('Download offline collection?');
+    this.contentEl.createEl('p',{text:`Download the ${this.options.providerName} Collection as of ${this.options.date}?`});
+    this.contentEl.createEl('p',{text:`Requested book: ${this.options.collectionLabel}`,cls:'qhf-offline-description'});
+    this.statusEl=this.contentEl.createDiv({cls:'qhf-input-error',attr:{role:'status','aria-live':'polite'}});
+    const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    const one=row.createEl('button',{text:'Download requested book',cls:'mod-cta'});
+    setButtonIcon(one,'download');
+    const all=row.createEl('button',{text:'Download all books'});
+    setButtonIcon(all,'download');
+    const no=row.createEl('button',{text:'No'});
+    setButtonIcon(no,'x');
+    this.buttons=[one,all,no];
+    one.onclick=()=>void this.run(()=>this.options.onDownloadRequested(this.controller.signal,message=>this.setStatus(message)),'Downloading the requested book…');
+    all.onclick=()=>void this.run(()=>this.options.onDownloadAll(this.controller.signal,message=>this.setStatus(message)),`Downloading ${this.options.allCount} books…`);
+    no.onclick=()=>{this.finished=true;this.close();};
+    window.setTimeout(()=>one.focus(),0);
+  }
+
+  private setStatus(message:string):void{
+    this.statusEl.setText(message);
+  }
+
+  private async run(download:()=>Promise<void>,initialStatus:string):Promise<void>{
+    this.setStatus(initialStatus);
+    for(const button of this.buttons)button.disabled=true;
+    try{
+      await download();
+      this.finished=true;
+      this.close();
+      this.options.onComplete();
+    }catch(error){
+      if(this.controller.signal.aborted)return;
+      this.setStatus(error instanceof Error?error.message:'The offline database could not be downloaded.');
+      for(const button of this.buttons)button.disabled=false;
+    }
+  }
+
+  override onClose():void{
+    if(!this.finished)this.controller.abort();
+    this.contentEl.empty();
+  }
+}
 
 export class OfflineDatabaseModal extends Modal {
   private readonly states = new Map<string, InstalledOfflineDatabase>();

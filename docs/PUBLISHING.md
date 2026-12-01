@@ -1,0 +1,173 @@
+# Publishing and maintaining the plugin
+
+This guide covers the GitHub Actions workflows in this repository, the release assets expected by Obsidian, and the separate submission process for the Obsidian Community directory.
+
+## One-time GitHub setup
+
+1. Create a GitHub repository for the plugin. For the Obsidian Community directory, the repository must be accessible to reviewers; use a public repository unless you have configured the directory's private source-repository process.
+2. If you're pushing this existing local checkout to GitHub, create the GitHub repository empty (do not initialize it with a README, license, or `.gitignore`).
+3. This checkout already has an `origin` remote configured. If you are recreating the repository or want a fresh public history, decide what Git history should be public before the first push. Pushing `main` normally publishes all commits reachable from local `main`. If you want a fresh public history, first commit or back up the working tree, then create an orphan branch and a single initial commit. For example, with the intended release-ready files committed and a clean working tree:
+
+   ```bash
+   git branch local-history-backup main
+   git switch --orphan public-main
+   git add -A
+   git commit -m "Initial public release"
+   git branch -M main
+   ```
+
+   Then add the empty GitHub repository as `origin` and push only the new `main`. For example:
+
+   ```bash
+   git remote add origin https://github.com/OWNER/REPOSITORY.git
+   git push -u origin main
+   ```
+
+   If you want to retain the current history publicly, skip the orphan-branch steps and push your intended branch normally. Do not push `local-history-backup`, old tags, or other branches that point to history you intend to keep private. Deleting `.git` and running `git init` is not necessary.
+
+4. In the GitHub repository, enable **Actions**. The workflows already declare their token permissions: CI gets `contents: read`; the release workflow gets `contents: write` so it can create a GitHub Release. No personal access token or repository secret is required. An organization policy can still restrict these permissions.
+5. Keep `main` as the default branch, or update `.github/workflows/ci.yml` if you choose another default branch; CI push runs currently target `main`.
+
+The project uses `actions/checkout@v7` and `actions/setup-node@v7`, Node.js 22 in CI, and `npm ci` from the committed lockfile. The release uses GitHub's built-in `gh` CLI and the workflow's `GITHUB_TOKEN`.
+
+## How the workflows run
+
+### CI — `.github/workflows/ci.yml`
+
+CI runs when a commit is pushed to `main`, for every pull request, or when manually started from the **Actions → CI → Run workflow** page. It installs the locked dependencies and runs these steps in order:
+
+1. `npm run check` — TypeScript type-checking.
+2. `npm test` — compiles and runs the network-free Node unit tests.
+3. `npm run build` — creates `main.js`.
+4. `npm run release:check` — checks version and release metadata consistency.
+
+Use the Actions page to inspect logs. A failed job identifies the step that needs attention. Fix the source or metadata, push the fix (or update the pull request), and let CI run again. CI does not publish a release.
+
+### Release — `.github/workflows/release.yml`
+
+The release workflow runs only when a Git tag is pushed whose name matches the workflow's `*.*.*` filter. The release check then requires the tag to exactly equal the stable `x.y.z` version in `manifest.json`. Use tags such as `1.0.0`, without a leading `v`.
+
+The workflow checks out the tagged commit, installs dependencies, runs `npm run release:prepare`, and creates a GitHub Release with these attached assets:
+
+- `main.js`
+- `manifest.json`
+- `styles.css`
+
+`release:prepare` runs type-checking, unit tests, build, metadata validation, and packaging. The generated `release/` directory is ignored by Git. GitHub's release notes are generated from repository history by the workflow.
+
+This workflow is not manually dispatched. To publish, push a new version tag after its commit is on `main`. The workflow does not submit the plugin to the Obsidian Community directory; that is a separate one-time step described below.
+
+## Publish a release
+
+### 1. Prepare the change
+
+1. Finish the feature or fix on a branch or directly on `main`, and update `CHANGELOG.md` with user-facing changes.
+2. Choose the next stable semantic version. Use a patch version for compatible fixes, a minor version for backward-compatible features, and a major version for breaking changes. Obsidian plugin versions here must be plain `x.y.z` values.
+3. Update all version metadata together:
+   - `manifest.json` → `version`
+   - `package.json` → `version`
+   - `package-lock.json` → top-level `version` and `packages[""].version`
+   - `versions.json` → add the release version mapped to `manifest.json`'s `minAppVersion`
+
+   The repository's `release:check` requires these package versions to agree and requires the current manifest version to have the matching `versions.json` entry. `minAppVersion` should only change when the plugin actually requires a newer Obsidian API; if it changes, review compatibility and the version fallback map carefully.
+
+4. From the repository root, run:
+
+   ```bash
+   npm ci
+   npm run check
+   npm test
+   npm run build
+   npm run release:check
+   npm run release:package
+   ```
+
+   Or run `npm run release:prepare` to perform all of those steps as one command.
+
+5. Inspect `release/main.js`, `release/manifest.json`, and `release/styles.css`. Install those files into a test vault's `.obsidian/plugins/quran-hadith-fetcher/` folder, reload Obsidian, and smoke-test the fetch, preview, insertion, settings, and offline flows relevant to the change. The manifest does not restrict this plugin to desktop, so also test mobile if you intend to support it.
+6. Commit the code, changelog, and version metadata. Push the commit to `main` and confirm the CI run succeeds before tagging it.
+
+### 2. Push the exact version tag
+
+Push the committed `main` branch and wait for its CI run to finish successfully:
+
+```bash
+git switch main
+git pull --ff-only
+git push origin main
+```
+
+After CI passes, replace `1.0.0` with the version you committed and push its tag:
+
+```bash
+git tag 1.0.0
+git push origin 1.0.0
+```
+
+If the version commit is already on the remote `main`, the first two commands just ensure you tag the latest branch state. Do not reuse a published version or tag. The release job will fail if the tag differs from the manifest version, and GitHub cannot create a second release with the same tag.
+
+### 3. Confirm the release
+
+1. Open the repository's **Actions** tab and follow the run started by the tag push.
+2. Wait for all `release:prepare` checks to pass and for the **Publish GitHub release assets** step to complete.
+3. Open **Releases** and verify the tag and all three assets are present. Download the assets once and confirm the files are readable before announcing the release.
+4. If the workflow fails, read the failing step's logs. Fix the issue and rerun the failed job when the tag and commit are still correct. If the release or tag was partially created, inspect the Releases and Tags pages before retrying; do not blindly push a replacement tag over a published release.
+
+The `gh release create` command uses `--generate-notes`; these notes are generated from GitHub's commit and pull-request history. Keep `CHANGELOG.md` current as the project's curated user-facing record.
+
+## Publish the Sunnah.com offline snapshot
+
+The **Sunnah.com (offline use)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first:
+
+```bash
+node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
+gh release create sunnahcom-2026-12-01 release-sunnahcom/*.json \
+  --title "Sunnah.com offline snapshot 2026-12-01" \
+  --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
+```
+
+The provider constructs asset URLs from the release tag and file names recorded in `src/providers/sunnahcom/provider.ts`. When the export is refreshed, update `SUNNAHCOM_DATASET_DATE`, the release tag, and any renamed asset file names together, then publish a new plugin release. Do not overwrite the assets of an existing snapshot release.
+
+### 4. Submit to Obsidian Community plugins
+
+Publishing a GitHub Release makes the files downloadable, but does not by itself add the plugin to Obsidian's in-app Community plugins list.
+
+For the initial listing:
+
+1. Make sure the default branch contains the accurate `README.md`, MIT `LICENSE`, `manifest.json`, and source code, and that a GitHub Release exists with a tag matching `manifest.json`'s version and the required assets.
+2. Review the current [Obsidian developer policies](https://docs.obsidian.md/community-directory/developer-policies) and [plugin submission requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins). In particular, confirm the manifest ID is unique, the description and minimum app version are appropriate, network use is clearly disclosed in the README, and the published source and assets meet the requirements.
+3. Sign in at the [Obsidian Community directory](https://community.obsidian.md) with an Obsidian account and connect the GitHub account that owns the repository.
+4. Submit the GitHub repository through the directory's plugin submission form. The directory reads `manifest.json` from the default branch and reviews the release assets and source.
+5. Check the directory's review results. Address errors in the repository, increment the version, publish a new release, and request another review as directed. A warning may be advisory; check its details rather than assuming it blocks publication.
+
+You submit the initial listing once. After the plugin is accepted, users receive later releases from GitHub; you do not submit the plugin again for each update. See the official [Submit your plugin guide](https://docs.obsidian.md/plugins/releasing/submit-plugin) for the current walkthrough.
+
+## Ongoing maintenance
+
+- **Triage issues and provider changes.** Provider catalogs and response formats can change. Use **Check provider health** in the plugin, then reproduce parser or fetch problems with a focused fixture rather than depending on live services in unit tests.
+- **Keep regression coverage.** Add or update network-free tests under `src/tests/unit/` for user-visible behavior, provider parsing, ranges, caching, and settings migrations. Run `npm test` locally and rely on CI as the merge gate.
+- **Review dependencies deliberately.** `package-lock.json` is required for `npm ci`. When changing dependencies, update it with npm, inspect the diff, and let CI validate the clean install. Avoid committing `node_modules/`, `dist-test/`, `main.js`, or `release/`; they are generated or installed artifacts and are ignored.
+- **Preserve settings compatibility.** When adding or renaming a persisted setting, update defaults and `migrateSettings()` in `src/settings/model.ts`, and add migration coverage. Do not discard older user settings without a deliberate migration.
+- **Keep offline dataset behavior transactional.** Test installs, replacement, cancellation, and removal when changing the offline store. Document provider and dataset limitations accurately; Hadith JSON data is pinned to v1.2.0 and Hadith Datasets is pinned to the `meeAtif/hadith_datasets` revision recorded in its provider.
+- **Change the minimum Obsidian version carefully.** Test the APIs used against the proposed minimum, update `manifest.json`, and update `versions.json`. Obsidian uses `versions.json` to identify compatible fallback releases; see its [version mapping documentation](https://docs.obsidian.md/Reference/Versions). This repository's release check also requires the current release entry to match `minAppVersion`.
+- **Release fixes as new versions.** Never replace the assets of a published version. Make a new change, update the changelog and version metadata, pass CI, then push a new exact version tag.
+- **Review workflow changes.** CI only has read access to repository contents. The release workflow needs write access to create a release. Keep permissions as narrow as possible and do not add a personal access token where the built-in token is sufficient.
+
+## Workflow quick reference
+
+| Goal                                 | Action                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Check a pull request                 | Open a pull request; CI starts automatically.                                                                    |
+| Check a push to `main`               | Push the commit; CI starts automatically.                                                                        |
+| Run CI manually                      | Actions → CI → Run workflow.                                                                                     |
+| Build and package locally            | `npm run release:prepare`; inspect the ignored `release/` directory.                                             |
+| Publish a GitHub Release             | Push a new tag exactly matching the committed manifest version.                                                  |
+| Publish the initial Obsidian listing | Submit the public GitHub repository through the Obsidian Community directory after preparing a matching release. |
+
+## Official references
+
+- [Submit your plugin](https://docs.obsidian.md/plugins/releasing/submit-plugin)
+- [Plugin submission requirements](https://docs.obsidian.md/community-directory/submission-requirements-for-plugins)
+- [Obsidian version mappings](https://docs.obsidian.md/Reference/Versions)
+- [GitHub Actions workflow syntax and token permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+- [`gh release create` reference](https://cli.github.com/manual/gh_release_create)

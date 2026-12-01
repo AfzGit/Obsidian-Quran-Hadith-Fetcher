@@ -14,7 +14,7 @@ import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
-const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)'};
+const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (offline use)'};
 
 type SettingsTabId='providers'|'formatting'|'text'|'general';
 const SETTINGS_TABS:ReadonlyArray<{id:SettingsTabId;label:string;icon:IconName}>=[
@@ -289,7 +289,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Hadith content provider')
-      .setDesc('Choose the online project used to retrieve Hadith text, translations, and grading where supported. The provider project URL is shown for reference. URL: ' + (this.plugin.getHadithProviderSummaries().find(p=>p.id===this.plugin.pluginSettings.hadithProvider)?.url ?? 'Unknown'))
+      .setDesc('Choose the source used to retrieve Hadith text, translations, and grading where supported. The provider project URL is shown for reference. URL: ' + (this.plugin.getHadithProviderSummaries().find(p=>p.id===this.plugin.pluginSettings.hadithProvider)?.url ?? 'Unknown'))
       .addDropdown(d=>d
         .addOptions(HADITH_PROVIDERS)
         .setValue(this.plugin.pluginSettings.hadithProvider)

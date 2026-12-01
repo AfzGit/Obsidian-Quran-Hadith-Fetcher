@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Added **Sunnah.com (offline use)**, a Hadith provider backed by a dated Sunnah.com export with 17 books, Arabic and English text, grading, and direct Sunnah.com links. Missing books offer a download prompt with the requested book, all books, or **No**.
+- Added right-click Previous/Next in the preview to shift the whole range by one step without changing its length.
+- Allowed the All-in-one fetcher tab to scroll on mobile so its Copy, Insert, Previous, and Next buttons can be reached above the floating toolbar.
+- Published the `docs/` folder to the repository.
+
 ## 1.1.3
 
 - Increased desktop bottom spacing in the All-in-one fetcher so its action buttons sit comfortably clear of the status bar.

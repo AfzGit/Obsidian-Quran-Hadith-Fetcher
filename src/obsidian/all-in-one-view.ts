@@ -344,11 +344,23 @@ export class AllInOneView extends ItemView {
     this.previousButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
     setIcon(this.previousButton,'chevron-left');
     this.previousButton.createSpan({text:'Previous'});
+    this.previousButton.setAttribute('title','Previous. Right-click to shift the whole range one step back.');
     this.previousButton.onclick=()=>this.previewNavigation.onPrevious?.();
+    this.previousButton.oncontextmenu=event=>{
+      if(!this.previewNavigation.onShiftPrevious) return;
+      event.preventDefault();
+      this.previewNavigation.onShiftPrevious();
+    };
     this.nextButton=nav.createEl('button',{cls:'qhf-preview-nav-button'});
     setIcon(this.nextButton,'chevron-right');
     this.nextButton.createSpan({text:'Next'});
+    this.nextButton.setAttribute('title','Next. Right-click to shift the whole range one step forward.');
     this.nextButton.onclick=()=>this.previewNavigation.onNext?.();
+    this.nextButton.oncontextmenu=event=>{
+      if(!this.previewNavigation.onShiftNext) return;
+      event.preventDefault();
+      this.previewNavigation.onShiftNext();
+    };
     this.backButton=row.createEl('button',{text:'Back'});
     setButtonIcon(this.backButton,'arrow-left');
     this.backButton.onclick=()=>this.previewNavigation.onBack?.();

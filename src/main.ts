@@ -20,6 +20,7 @@ import { QuranpediaProvider } from './providers/quranpedia/provider';
 import { QuranEncProvider } from './providers/quranenc/provider';
 import { HadithJsonProvider } from './providers/hadith-json/provider';
 import { HadithDatasetsProvider } from './providers/hadith-datasets/provider';
+import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from './providers/sunnahcom/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
@@ -27,7 +28,7 @@ import { QuranpediaTafsirProvider } from './providers/tafsir-quranpedia/provider
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -37,6 +38,7 @@ import { languageName } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import type { CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
+import { OfflineDatabaseRequiredError } from './domain/offline';
 
 function clampQuranReference(reference:QuranReference):QuranReference {
   const max=AYAH_COUNTS[reference.surah-1] ?? 1;
@@ -129,6 +131,32 @@ function resizeHadithReferences(references:readonly HadithReference[],direction:
   return [target];
 }
 
+function shiftHadithValue(value:HadithReference['hadithNumber'],direction:-1|1,distance:number):HadithReference['hadithNumber'] {
+  if(typeof value==='number') return Math.max(1,value+direction*distance);
+  const match=/^(\d+)([a-z]*)$/iu.exec(value);
+  if(!match) return value;
+  return `${Math.max(1,Number(match[1])+direction*distance)}${match[2]}`;
+}
+
+/**
+ * Move every selected Hadith reference together while preserving each range's
+ * length. This backs the preview's right-click Previous/Next action, where a
+ * 2:2-4-style selection should become 2:1-3 or 2:3-5 instead of jumping a whole
+ * page.
+ */
+function shiftHadithSelection(references:readonly HadithReference[],direction:-1|1,distance=1):HadithReference[] {
+  return references.map(reference=>{
+    const hadithNumber=shiftHadithValue(reference.hadithNumber,direction,distance);
+    const shifted:HadithReference={...reference,hadithNumber};
+    if(typeof reference.endHadithNumber==='number'&&typeof reference.hadithNumber==='number'&&typeof hadithNumber==='number'){
+      const length=reference.endHadithNumber-reference.hadithNumber+1;
+      if(length>1) shifted.endHadithNumber=hadithNumber+length-1;
+      else delete shifted.endHadithNumber;
+    }
+    return shifted;
+  });
+}
+
 function applyDefaultHadithGrading(result:HadithResult):HadithResult {
   if (
     result.grades.length === 0 &&
@@ -182,6 +210,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
     this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache));
+    this.registry.registerHadith(new SunnahComProvider(this.offlineStore, this.http));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
@@ -787,6 +816,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         onBack:back ?? (editor ? () => { if (this.operations.isCurrent(id)) void this.chooseQuranOptions(editor,ref,id,signal,opts); } : undefined),
         onPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,-1,rangeLength),id,signal,opts,modal,back); },
         onNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,1,rangeLength),id,signal,opts,modal,back); },
+        onShiftPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,-1),id,signal,opts,modal,back); },
+        onShiftNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,shiftQuranReference(ref,1),id,signal,opts,modal,back); },
         onDecreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,resizeQuranReference(ref,-1),id,signal,opts,modal,back); },
         onIncreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertQuran(editor,resizeQuranReference(ref,1),id,signal,opts,modal,back); },
         onGoTo:value => {
@@ -953,6 +984,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         onBack:back ?? (editor ? () => { if (this.operations.isCurrent(id)) void this.chooseHadithOptions(editor,refs,id,signal,collections,opts); } : undefined),
         onPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,-1,rangeLength),id,signal,opts,collections,modal,back); },
         onNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,1,rangeLength),id,signal,opts,collections,modal,back); },
+        onShiftPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithSelection(refs,-1),id,signal,opts,collections,modal,back); },
+        onShiftNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithSelection(refs,1),id,signal,opts,collections,modal,back); },
         onDecreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,-1),id,signal,opts,collections,modal,back); },
         onIncreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,1),id,signal,opts,collections,modal,back); },
         onGoTo:value => {
@@ -965,9 +998,55 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       });
       if(!preview) modal.open?.();
     } catch (error) {
+      if(error instanceof OfflineDatabaseRequiredError){
+        if(!this.operations.isCurrent(id)) return;
+        void this.promptForOfflineCollection(error,()=>{
+          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,refs,id,signal,opts,collections,preview,back);
+        });
+        return;
+      }
       if (!this.operations.isCurrent(id)) return;
       new Notice(errorToNotice(error));
     }
+  }
+
+  /**
+   * A Sunnah.com fetch request arrived before its collection was downloaded.
+   * Offer the requested book or the complete snapshot, then retry the original
+   * fetch. Declining does not change settings, so the prompt only reappears when
+   * the user asks for another missing collection later.
+   */
+  private async promptForOfflineCollection(error:OfflineDatabaseRequiredError,retry:()=>void):Promise<void>{
+    let definitions:OfflineDatabaseDefinition[]=[];
+    try{
+      const provider=this.registry.getHadith(error.providerId);
+      definitions=await provider.listOfflineDatabases({signal:new AbortController().signal});
+    }catch{
+      definitions=[error.definition];
+    }
+    const all=definitions.filter(definition=>definition.providerId===error.providerId);
+    const available=all.length?all:[error.definition];
+    const requested=available.find(definition=>definition.id===error.databaseId) ?? error.definition;
+    const install=async(items:readonly OfflineDatabaseDefinition[],signal:AbortSignal,progress:(message:string)=>void):Promise<void>=>{
+      for(let index=0;index<items.length;index++){
+        const definition=items[index]!;
+        const prefix=items.length>1 ? `${index+1}/${items.length}: ${definition.label}` : definition.label;
+        progress(`Downloading ${prefix}…`);
+        await this.installOfflineDatabase(definition,signal,update=>{
+          const percent=update.total>0?Math.round((update.completed/update.total)*100):0;
+          progress(`Downloading ${prefix}… ${percent}%`);
+        });
+      }
+    };
+    new OfflineCollectionPromptModal(this.app,{
+      providerName:'Sunnah.com',
+      date:SUNNAHCOM_DATASET_DATE,
+      collectionLabel:requested.label,
+      allCount:available.length,
+      onDownloadRequested:(signal,progress)=>install([requested],signal,progress),
+      onDownloadAll:(signal,progress)=>install(available,signal,progress),
+      onComplete:retry,
+    }).open();
   }
 }
 

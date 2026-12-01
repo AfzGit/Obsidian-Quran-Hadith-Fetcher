@@ -38,7 +38,7 @@ export function validateHadithReference(reference: HadithReference, collections:
   const collection = collections.find((item) => item.id === reference.collectionId);
   if (!collection) return 'Unknown collection.';
 
-  const allowAlphabetic = collection.id === 'muslim';
+  const allowAlphabetic = collection.id === 'muslim' || collection.providerId === 'sunnahcom';
   if (!isValidHadithNumber(reference.hadithNumber, allowAlphabetic)) return 'Invalid Hadith reference.';
 
   const end = reference.endHadithNumber ?? reference.hadithNumber;

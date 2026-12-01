@@ -5,4 +5,5 @@ dist-test/
 release/
 .DS_Store
 check-test-build-copy*
-docs/
+SunnahCom-*/
+release-sunnahcom/

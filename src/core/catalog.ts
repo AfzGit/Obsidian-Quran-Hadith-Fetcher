@@ -23,6 +23,8 @@ const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'
   aladab_almufrad: {name:'Al-Adab Al-Mufrad',author:'Imam Muhammad Ibn Ismail Al-Bukhari'},
   shamail_muhammadiyah: {name:"Shama'il Muhammadiyah",author:'Imam Tirmidhi'},
   bulugh_almaram: {name:'Bulugh Al-Maram',author:'Ibn Hajar Al-Asqalani'},
+  hisn: {name:'Hisn al-Muslim (Fortress of the Muslim)',author:"Sa'id Ibn Ali Ibn Wahf Al-Qahtani"},
+  virtues: {name:"Special Virtues of the Qur'an's Chapters and Verses",author:'Shaykh Suleiman Hani'},
 };
 
 const HADITH_ALIASES: Record<string,string> = {
@@ -48,7 +50,7 @@ const HADITH_COLLECTION_ORDER: Readonly<Record<string,number>> = {
   ibnkhuzaymah:22, bazzar:23, daraqutni:24, abdalrazzaq:25,
   ibnabishaybah:26, 'nasai-kubra':27, bayhaqi:28, tayalisi:29,
   abuyaala:30, matalib:31, 'tabarani-saghir':32, 'tabarani-awsat':33,
-  tabarani:34, suyuti:35,
+  tabarani:34, suyuti:35, hisn:36, virtues:37,
 };
 
 export function canonicalHadithCollectionId(id:string):string { return HADITH_ALIASES[id] ?? id; }

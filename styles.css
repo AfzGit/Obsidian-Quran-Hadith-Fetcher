@@ -70,9 +70,17 @@
 .qhf-aio-fetch-actions { display:flex; justify-content:flex-end; margin-top:0.75rem; }
 .qhf-aio-empty { color:var(--text-muted); padding:1rem 0; }
 @media (max-width:720px) {
-  .qhf-aio-view { flex-direction:column; }
+  .qhf-aio-view {
+    flex-direction:column;
+    height:100%;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding-bottom:calc(1rem + 7rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
   .qhf-aio-controls { flex:0 0 auto; max-width:none; overflow:visible; }
-  .qhf-aio-preview { min-height:55vh; }
+  .qhf-aio-preview { flex:0 0 auto; min-height:0; }
 }
 @media (min-width:721px) {
   .qhf-aio-view { padding-bottom:calc(1rem + 3rem + env(safe-area-inset-bottom, 0px)); }
