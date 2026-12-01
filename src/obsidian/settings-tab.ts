@@ -318,17 +318,9 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Keyboard access keys')
-      .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control.')
+      .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.')
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysEnabled).onChange(async v=>{
         this.plugin.pluginSettings.accessKeysEnabled=v;
-        await this.plugin.saveSettings();
-      }));
-
-    new Setting(containerEl)
-      .setName('Access keys in the All-in-one view')
-      .setDesc('Enable Alt/Option access keys inside the All-in-one tab. When active, access-key chords are kept from triggering other keybindings. Requires keyboard access keys to be enabled.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysInAllInOneEnabled).onChange(async v=>{
-        this.plugin.pluginSettings.accessKeysInAllInOneEnabled=v;
         await this.plugin.saveSettings();
       }));
 

@@ -75,6 +75,13 @@ class AccessKeyController {
   private entries: AccessKeyEntry[] = [];
   private showTimer?: number;
   private readonly decorations = new Set<HTMLElement>();
+  private expandedSelect?: {
+    select: HTMLSelectElement;
+    size: string | null;
+    style: string | null;
+    hadClass: boolean;
+    cleanup: () => void;
+  };
   /**
    * macOS uses Option+letter for special characters, so a brief hold is
    * required before the access keys take over. Windows and Linux show the
@@ -199,6 +206,7 @@ class AccessKeyController {
 
   destroy(): void {
     this.clear();
+    this.closeSelect();
     this.keydownTarget.removeEventListener('keydown', this.keydown as EventListener, true);
     this.root.ownerDocument.removeEventListener('keyup', this.keyup, true);
     this.root.ownerDocument.removeEventListener('visibilitychange', this.hide);
@@ -345,19 +353,71 @@ class AccessKeyController {
   }
 
   /**
-   * Native select drop-downs do not open from focus alone. Prefer the explicit
-   * picker API and fall back to a click for hosts that do not expose it yet.
+   * Expand the select into a floating listbox instead of opening the platform
+   * picker. Native pickers consume Ctrl/Alt+J/K before the page sees them.
    */
   private openSelect(select: HTMLSelectElement): void {
-    const picker = select as HTMLSelectElement & { showPicker?: () => void };
-    if (typeof picker.showPicker === 'function') {
-      try {
-        picker.showPicker();
-        return;
-      } catch {
-        // Some hosts reject showPicker outside a trusted gesture; try a click.
-      }
+    if (this.expandedSelect?.select === select) {
+      select.focus({ preventScroll: true });
+      return;
     }
-    select.click();
+    this.closeSelect();
+    const size = select.getAttribute('size');
+    const style = select.getAttribute('style');
+    const hadClass = select.hasClass('qhf-select-expanded');
+    const rect = select.getBoundingClientRect();
+    const rows = Math.min(Math.max(select.options.length, 2), 12);
+    const estimatedHeight = rows * 24 + 12;
+    const top = this.ownerWindow.innerHeight - rect.bottom >= estimatedHeight
+      ? rect.bottom
+      : Math.max(8, rect.top - estimatedHeight);
+
+    select.addClass('qhf-select-expanded');
+    select.setAttribute('size', String(rows));
+    select.style.position = 'fixed';
+    select.style.left = `${Math.max(8, rect.left)}px`;
+    select.style.top = `${top}px`;
+    select.style.width = `${Math.max(rect.width, 200)}px`;
+    select.style.zIndex = '1000';
+
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!event.composedPath().includes(select)) this.closeSelect();
+    };
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' || event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeSelect();
+      }
+    };
+    const onBlur = (): void => this.closeSelect();
+    this.root.ownerDocument.addEventListener('pointerdown', onPointerDown, true);
+    select.addEventListener('keydown', onKeydown, true);
+    select.addEventListener('blur', onBlur);
+    this.expandedSelect = {
+      select,
+      size,
+      style,
+      hadClass,
+      cleanup: () => {
+        this.root.ownerDocument.removeEventListener('pointerdown', onPointerDown, true);
+        select.removeEventListener('keydown', onKeydown, true);
+        select.removeEventListener('blur', onBlur);
+      },
+    };
+    select.focus({ preventScroll: true });
+  }
+
+  private closeSelect(): void {
+    const state = this.expandedSelect;
+    if (!state) return;
+    this.expandedSelect = undefined;
+    state.cleanup();
+    const { select } = state;
+    if (!state.hadClass) select.removeClass('qhf-select-expanded');
+    if (state.size === null) select.removeAttribute('size');
+    else select.setAttribute('size', state.size);
+    if (state.style === null) select.removeAttribute('style');
+    else select.setAttribute('style', state.style);
   }
 }

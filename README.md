@@ -79,7 +79,7 @@ Plugin dialogs and the All-in-one workspace tab support access-key navigation. H
 
 On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
 
-Access keys can be turned off under **Settings → General → Keyboard access keys**. A separate **Access keys in the All-in-one view** setting disables them only in the workspace tab; both are on by default. In the All-in-one tab, access-key chords are captured before Obsidian's keymap, so they do not trigger unrelated keybindings.
+Access keys can be turned off under **Settings → General → Keyboard access keys**; this single setting controls both plugin dialogs and the All-in-one view, and is on by default.
 
 | Action | Shortcut |
 |---|---|

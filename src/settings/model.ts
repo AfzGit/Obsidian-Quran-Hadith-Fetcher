@@ -23,7 +23,6 @@ export interface Settings {
   blessingNormalization:boolean;
   cacheEnabled:boolean;
   accessKeysEnabled:boolean;
-  accessKeysInAllInOneEnabled:boolean;
   romanEnglish:boolean;
   raNormalization:boolean;
   textConversionsEnabled:boolean;
@@ -93,7 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
-  blessingNormalization:true, cacheEnabled:true, accessKeysEnabled:true, accessKeysInAllInOneEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
+  blessingNormalization:true, cacheEnabled:true, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
@@ -138,8 +137,8 @@ function normalizeFormatting(raw: FormattingConfig): FormattingConfig {
  */
 export function migrateSettings(raw:unknown):Settings {
   if(!raw || typeof raw!=='object') return structuredClone(DEFAULT_SETTINGS);
-  const rawSource=raw as Partial<Settings> & {schemaVersion?:number;arabicEnabled?:boolean;englishEnabled?:boolean;hadithGradingEnabled?:boolean;linkInsertion?:boolean;quranMergeAyahs?:boolean;quranRangeMode?:QuranRangeMode;rabbConversion?:boolean;romanEnglish?:boolean;romanEnglishAyat?:boolean;disableAllTextConversions?:boolean;};
-  const {arabicEnabled:_arabicEnabled,englishEnabled:_englishEnabled,hadithGradingEnabled:_hadithGradingEnabled,linkInsertion:_linkInsertion,rabbConversion:_legacyRabbConversion,romanEnglish:_sourceRomanEnglish,romanEnglishAyat:_legacyRomanEnglishAyat,disableAllTextConversions:_legacyDisableAllTextConversions, ...source}=rawSource;
+  const rawSource=raw as Partial<Settings> & {schemaVersion?:number;arabicEnabled?:boolean;englishEnabled?:boolean;hadithGradingEnabled?:boolean;linkInsertion?:boolean;quranMergeAyahs?:boolean;quranRangeMode?:QuranRangeMode;rabbConversion?:boolean;romanEnglish?:boolean;romanEnglishAyat?:boolean;disableAllTextConversions?:boolean;accessKeysInAllInOneEnabled?:boolean;};
+  const {arabicEnabled:_arabicEnabled,englishEnabled:_englishEnabled,hadithGradingEnabled:_hadithGradingEnabled,linkInsertion:_linkInsertion,rabbConversion:_legacyRabbConversion,romanEnglish:_sourceRomanEnglish,romanEnglishAyat:_legacyRomanEnglishAyat,disableAllTextConversions:_legacyDisableAllTextConversions,accessKeysInAllInOneEnabled:_removedAccessKeysInAllInOne, ...source}=rawSource;
   const legacyApiHadithDefault=source.schemaVersion !== undefined && source.schemaVersion < 8 && source.hadithProvider === 'hadith-api';
   const removedHadithProvider=source.hadithProvider === 'kafela' || source.hadithProvider === 'sahih-al-bukhari';
   const removedTafsirProvider=source.tafsirProvider === 'tafsir-quranpedia';
@@ -186,7 +185,6 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : (typeof source.tafsirId==='string'&&source.tafsirId.trim()?source.tafsirId:DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : (typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage),
     accessKeysEnabled:source.accessKeysEnabled !== false,
-    accessKeysInAllInOneEnabled:source.accessKeysInAllInOneEnabled !== false,
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true,
     // Legacy setting was named `disableAllTextConversions`, so its boolean had the opposite meaning.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4
+
+- Access-key activation now opens a floating listbox instead of the platform select picker, so Ctrl/Alt+J/K can navigate options such as the Surah list.
+- The single **Keyboard access keys** setting now controls access keys in both plugin dialogs and the All-in-one view. The separate All-in-one toggle was removed.
+
 ## 1.3.3
 
 - Added a Tafsir book selector alongside the Tafsir provider and language selectors in both All-in-one implementations.

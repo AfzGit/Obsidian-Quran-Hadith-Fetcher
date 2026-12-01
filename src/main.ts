@@ -656,7 +656,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       tafsirId:()=>this.pluginSettings.tafsirId,
       tafsirLanguage:()=>this.pluginSettings.tafsirLanguage,
       quranFootnotesSupported:()=>this.quranFootnotesSupported(),
-      accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled && this.pluginSettings.accessKeysInAllInOneEnabled,
+      accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled,
       setQuranProvider:id=>this.setQuranProvider(id),
       setHadithProvider:id=>this.setHadithProvider(id),
       setTafsirProvider:id=>this.setTafsirProvider(id),

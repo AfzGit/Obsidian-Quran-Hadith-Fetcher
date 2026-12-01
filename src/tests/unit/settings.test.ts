@@ -34,7 +34,6 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.raNormalization,false);
   assert.equal(DEFAULT_SETTINGS.textConversionsEnabled,true);
   assert.equal(DEFAULT_SETTINGS.accessKeysEnabled,true);
-  assert.equal(DEFAULT_SETTINGS.accessKeysInAllInOneEnabled,true);
   assert.equal(DEFAULT_SETTINGS.quranFetchLimit,30);
   assert.equal(DEFAULT_SETTINGS.hadithFetchLimit,15);
   assert.equal(DEFAULT_SETTINGS.tafsirFetchLimit,30);
@@ -171,9 +170,9 @@ test('removed Quranpedia Tafsir provider migrates to the default Tafsir',()=>{
 
 test('access-key settings default on and persist explicit choices',()=>{
   assert.equal(migrateSettings({schemaVersion:15}).accessKeysEnabled,true);
-  assert.equal(migrateSettings({schemaVersion:15}).accessKeysInAllInOneEnabled,true);
   assert.equal(migrateSettings({schemaVersion:15,accessKeysEnabled:false}).accessKeysEnabled,false);
-  assert.equal(migrateSettings({schemaVersion:15,accessKeysInAllInOneEnabled:false}).accessKeysInAllInOneEnabled,false);
+  const migrated=migrateSettings({schemaVersion:15,accessKeysEnabled:true,accessKeysInAllInOneEnabled:false} as any);
+  assert.equal('accessKeysInAllInOneEnabled' in (migrated as unknown as Record<string,unknown>),false);
 });
 
 test('RA normalization defaults off and persists',()=>{
