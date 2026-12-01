@@ -1,3 +1,5 @@
+import { QURAN_SURAH_AYAH_COUNTS } from './quran';
+
 export interface NumberRange { start:number; end:number; }
 
 /**
@@ -49,12 +51,10 @@ export async function mapWithConcurrency<T,R>(items:readonly T[], concurrency:nu
  * fraction of a surah is missing, not merely because several small targeted
  * requests would technically be required.
  *
- * The array index is the one-based Surah number minus one; keep all 114 entries
- * in canonical order and cover any changes with a regression test.
+ * The authoritative table lives in `core/quran.ts`; re-exported here so existing
+ * imports keep working and the heuristic can never drift from validation.
  */
-export const QURAN_SURAH_AYAH_COUNTS: readonly number[] = [
-  7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,36,5,19,37,44,46,30,22,25,20,15,21,10,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6
-];
+export { QURAN_SURAH_AYAH_COUNTS };
 
 /**
  * Decide whether to fetch a complete surah. The economic request-count check is

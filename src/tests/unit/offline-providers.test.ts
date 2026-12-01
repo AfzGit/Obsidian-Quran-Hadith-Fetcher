@@ -563,8 +563,7 @@ test('Al Quran Cloud uses targeted ayah requests for short ranges',async()=>{
   assert.ok(calls.every(url=>url.includes('/ayah/2:')));
 });
 
-test('Quran Project uses one-ayah endpoint for short ranges and chapter endpoint for larger misses',async()=>{
-  const calls:string[]=[];
+test('Quran Project uses one-ayah endpoint for short ranges and chapter endpoint for larger misses',async()=>{  const calls:string[]=[];
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
     getJson:async<T>(url:string):Promise<{status:number;json:T;headers:Record<string,string>}>=>{
@@ -586,4 +585,58 @@ test('Quran Project uses one-ayah endpoint for short ranges and chapter endpoint
   await provider.fetchQuran({kind:'quran',surah:104,startAyah:1,endAyah:5},translation,{signal:abortSignal()});
   assert.equal(calls.length,1);
   assert.ok(calls[0]?.endsWith('/api/104.json'));
+});
+
+test('Hadith JSON cached and uncached fetches return identical data',async()=>{
+  let calls=0;
+  const rows=[{id:1,idInBook:1,arabic:'AR',english:{narrator:'Narrator',text:'EN'}}];
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>():Promise<{status:number;json:T;headers:Record<string,string>}>=>{
+      calls++;
+      return {status:200,json:rows as unknown as T,headers:{}};
+    },
+  };
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
+  const reference={kind:'hadith' as const,collectionId:'aladab_almufrad',hadithNumber:1};
+  const cached=new HadithJsonProvider(http,()=>true);
+  const first=await cached.fetchHadith(reference,translation,{signal:abortSignal()});
+  const second=await cached.fetchHadith(reference,translation,{signal:abortSignal()});
+  const uncached=new HadithJsonProvider(http,()=>false);
+  const fresh=await uncached.fetchHadith(reference,translation,{signal:abortSignal()});
+  const shape=(result:typeof first)=>({
+    arabic:result.arabic,english:result.english,englishIsnad:result.englishIsnad,
+    grades:result.grades,reference:result.reference,collectionName:result.collectionName,
+  });
+  assert.deepEqual(shape(first),shape(fresh));
+  assert.deepEqual(shape(second),shape(fresh));
+  // One downloaded book for the cached provider, one for the uncached provider.
+  assert.equal(calls,2);
+});
+
+test('Quran API cached and uncached fetches return identical data',async()=>{
+  let calls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string):Promise<{status:number;json:T;headers:Record<string,string>}>=>{
+      calls++;
+      const isArabic=url.includes('ara-quranacademy');
+      return {status:200,json:{data:{sura:2,aya:1,text:isArabic?'AR1':'EN1'}} as unknown as T,headers:{}};
+    },
+  };
+  const translation={id:'eng-muhammadtaqiudd',language:'en',name:'Hilali-Khan',providerId:'quran-api'};
+  const reference={kind:'quran' as const,surah:2,startAyah:1,endAyah:1};
+  const cached=new QuranApiProvider(http,()=>true);
+  const first=await cached.fetchQuran(reference,translation,{signal:abortSignal()});
+  const callsAfterFirst=calls;
+  const second=await cached.fetchQuran(reference,translation,{signal:abortSignal()});
+  assert.equal(calls,callsAfterFirst);
+  const uncached=new QuranApiProvider(http,()=>false);
+  const fresh=await uncached.fetchQuran(reference,translation,{signal:abortSignal()});
+  const shape=(result:typeof first)=>({
+    surahName:result.surahName,
+    ayahs:result.ayahs.map(ayah=>({reference:ayah.reference,arabic:ayah.arabic,translation:ayah.translation?.text})),
+  });
+  assert.deepEqual(shape(first),shape(fresh));
+  assert.deepEqual(shape(second),shape(fresh));
 });

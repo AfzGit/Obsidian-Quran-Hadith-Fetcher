@@ -1,0 +1,142 @@
+/**
+ * Process-local memory cache for installed offline databases.
+ *
+ * Offline datasets are read from the vault, parsed, and then re-read by provider
+ * code that may not have its own cache (or may bypass it for installed data).
+ * This helper keeps both the parsed manifest and the parsed JSON parts in memory
+ * so a fetch does not repeat disk reads and JSON.parse work.
+ *
+ * The cache is bounded by the on-disk byte size of the stored parts, which is a
+ * stable, manifest-provided proxy for heap cost. Cache keys include a revision so
+ * a reinstalled database can never return stale parsed data.
+ */
+export interface OfflineManifestCacheValue<T> {
+  manifest: T | null;
+  revision: string;
+}
+
+interface PartEntry {
+  revision: string;
+  value: unknown;
+  bytes: number;
+}
+
+const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
+const DEFAULT_MAX_PARTS = 12;
+const DEFAULT_MAX_MANIFESTS = 256;
+
+function normalizeLimit(value: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
+}
+
+export class OfflineDatabaseMemoryCache {
+  private readonly manifests = new Map<string, OfflineManifestCacheValue<unknown>>();
+  private readonly parts = new Map<string, PartEntry>();
+  private cachedBytes = 0;
+  private readonly maxBytes: number;
+  private readonly maxParts: number;
+  private readonly maxManifests: number;
+
+  constructor(options: { maxBytes?: number; maxParts?: number; maxManifests?: number } = {}) {
+    this.maxBytes = normalizeLimit(options.maxBytes ?? DEFAULT_MAX_BYTES, DEFAULT_MAX_BYTES);
+    // Keeping at least one slot avoids a degenerate configuration where the cache
+    // could never retain anything even for zero-byte parts.
+    this.maxParts = Math.max(1, normalizeLimit(options.maxParts ?? DEFAULT_MAX_PARTS, DEFAULT_MAX_PARTS));
+    this.maxManifests = Math.max(1, normalizeLimit(options.maxManifests ?? DEFAULT_MAX_MANIFESTS, DEFAULT_MAX_MANIFESTS));
+  }
+
+  private partKey(databaseId: string, partId: string): string {
+    return `${databaseId}\u0000${partId}`;
+  }
+
+  getManifest<T>(databaseId: string): OfflineManifestCacheValue<T> | undefined {
+    const value = this.manifests.get(databaseId);
+    if (!value) return undefined;
+    // Re-insert to keep the map ordered from least to most recently used.
+    this.manifests.delete(databaseId);
+    this.manifests.set(databaseId, value);
+    return value as OfflineManifestCacheValue<T>;
+  }
+
+  setManifest<T>(databaseId: string, manifest: T | null, revision: string): void {
+    this.manifests.delete(databaseId);
+    this.manifests.set(databaseId, { manifest, revision });
+    while (this.manifests.size > this.maxManifests) {
+      const oldest = this.manifests.keys().next().value;
+      if (oldest === undefined) break;
+      this.manifests.delete(oldest);
+    }
+  }
+
+  getPart<T>(databaseId: string, partId: string, revision: string): T | undefined {
+    const key = this.partKey(databaseId, partId);
+    const entry = this.parts.get(key);
+    if (!entry) return undefined;
+    if (entry.revision !== revision) {
+      // A reinstalled database has a different revision; drop the stale value.
+      this.parts.delete(key);
+      this.cachedBytes -= entry.bytes;
+      return undefined;
+    }
+    this.parts.delete(key);
+    this.parts.set(key, entry);
+    return entry.value as T;
+  }
+
+  setPart<T>(databaseId: string, partId: string, revision: string, value: T, bytes: number): void {
+    const cost = Number.isFinite(bytes) ? Math.max(0, Math.floor(bytes)) : 0;
+    // A part larger than the whole budget is returned to the caller but never
+    // retained; otherwise the next insert would immediately evict it again.
+    if (cost > this.maxBytes) return;
+
+    const key = this.partKey(databaseId, partId);
+    const existing = this.parts.get(key);
+    if (existing) {
+      this.parts.delete(key);
+      this.cachedBytes -= existing.bytes;
+    }
+    this.parts.set(key, { revision, value, bytes: cost });
+    this.cachedBytes += cost;
+
+    while ((this.cachedBytes > this.maxBytes || this.parts.size > this.maxParts) && this.parts.size > 1) {
+      const oldest = this.parts.keys().next().value;
+      if (oldest === undefined) break;
+      const removed = this.parts.get(oldest);
+      this.parts.delete(oldest);
+      if (removed) this.cachedBytes -= removed.bytes;
+    }
+  }
+
+  /** Drop every cached value for one database, or everything when no id is given. */
+  invalidate(databaseId?: string): void {
+    if (databaseId === undefined) {
+      this.clear();
+      return;
+    }
+    this.manifests.delete(databaseId);
+    const prefix = `${databaseId}\u0000`;
+    for (const [key, entry] of this.parts) {
+      if (!key.startsWith(prefix)) continue;
+      this.parts.delete(key);
+      this.cachedBytes -= entry.bytes;
+    }
+  }
+
+  clear(): void {
+    this.manifests.clear();
+    this.parts.clear();
+    this.cachedBytes = 0;
+  }
+
+  get bytes(): number {
+    return this.cachedBytes;
+  }
+
+  get partCount(): number {
+    return this.parts.size;
+  }
+
+  get manifestCount(): number {
+    return this.manifests.size;
+  }
+}

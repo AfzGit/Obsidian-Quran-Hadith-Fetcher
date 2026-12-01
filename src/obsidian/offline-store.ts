@@ -1,6 +1,7 @@
 import { App, normalizePath } from 'obsidian';
 import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
+import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
 import type {
   InstalledOfflineDatabase,
   OfflineDatabaseCategory,
@@ -55,10 +56,33 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private readonly installLocks = new Map<string, Promise<InstalledOfflineDatabase>>();
   private readonly adapter: OfflineAdapter;
   private readonly root: string;
+  /**
+   * Parsed manifests and parts are expensive to rebuild and are read on every
+   * fetch. `memory` keeps them for the session; `installedCache` avoids rescanning
+   * every database folder for the installed-id checks that run before a fetch.
+   * Both are invalidated whenever this store changes installed data.
+   */
+  private readonly memory = new OfflineDatabaseMemoryCache();
+  private installedCache: InstalledOfflineDatabase[] | null = null;
+  private installedIdsCache: Set<string> | null = null;
 
   constructor(app: App, pluginId: string) {
     this.adapter = app.vault.adapter;
     this.root = normalizePath(`${app.vault.configDir}/plugins/${pluginId}/${DB_ROOT_NAME}`);
+  }
+
+  private static revisionOf(manifest: OfflineManifest): string {
+    return `${manifest.installedAt}:${manifest.sizeBytes}`;
+  }
+
+  private invalidate(databaseId?: string): void {
+    this.memory.invalidate(databaseId);
+    this.installedCache = null;
+    this.installedIdsCache = null;
+  }
+
+  private copyInstalled(database: InstalledOfflineDatabase): InstalledOfflineDatabase {
+    return { ...database, parts: [...database.parts] };
   }
 
   private async ensureDirectory(path: string): Promise<void> {
@@ -76,8 +100,13 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   private async readManifest(databaseId: string): Promise<OfflineManifest | null> {
+    const cached = this.memory.getManifest<OfflineManifest>(databaseId);
+    if (cached) return cached.manifest;
     const path = this.manifestPath(databaseId);
-    if (!(await this.adapter.exists(path))) return null;
+    if (!(await this.adapter.exists(path))) {
+      this.memory.setManifest(databaseId, null, '');
+      return null;
+    }
     try {
       const raw = await this.adapter.read(path);
       const parsed = JSON.parse(raw) as Partial<OfflineManifest>;
@@ -94,7 +123,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         fileNames.add(item.fileName);
         if(item.sha256!==undefined && (typeof item.sha256!=='string' || !/^[0-9a-f]{64}$/iu.test(item.sha256))) throw new Error('Invalid offline manifest checksum');
       }
-      return parsed as OfflineManifest;
+      const manifest = parsed as OfflineManifest;
+      this.memory.setManifest(databaseId, manifest, ObsidianOfflineDatabaseStore.revisionOf(manifest));
+      return manifest;
     } catch (error) {
       throw new AppError('The offline database manifest is corrupted. Reinstall it.', 'parse', undefined, { cause: error });
     }
@@ -134,8 +165,13 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   async listInstalled(): Promise<InstalledOfflineDatabase[]> {
+    if (this.installedCache) return this.installedCache.map(database => this.copyInstalled(database));
     await this.cleanupRemovingDirectories();
-    if (!(await this.adapter.exists(this.root))) return [];
+    if (!(await this.adapter.exists(this.root))) {
+      this.installedCache = [];
+      this.installedIdsCache = new Set();
+      return [];
+    }
     const listing = await (this.adapter as unknown as { list(path: string): Promise<{ files: string[]; folders: string[] }> }).list(this.root);
     const ids = listing.folders
       .filter(folder => !folder.endsWith('.installing') && !folder.endsWith('.backup') && !folder.includes('.installing-') && !folder.includes('.backup-') && !folder.includes('.removing-'))
@@ -160,7 +196,33 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         parts: Object.keys(manifest.parts),
       });
     }
-    return installed.sort((a, b) => a.label.localeCompare(b.label));
+    installed.sort((a, b) => a.label.localeCompare(b.label));
+    this.installedCache = installed;
+    this.installedIdsCache = new Set(installed.map(database => database.id));
+    return installed.map(database => this.copyInstalled(database));
+  }
+
+  /**
+   * Cheap installed-id lookup for fetch-limit decisions. The returned set is a
+   * copy so callers cannot mutate the cached index.
+   */
+  async installedIds(): Promise<ReadonlySet<string>> {
+    if (!this.installedIdsCache) await this.listInstalled();
+    return new Set(this.installedIdsCache ?? []);
+  }
+
+  async has(databaseId: string): Promise<boolean> {
+    if (!this.installedIdsCache) await this.listInstalled();
+    return this.installedIdsCache?.has(databaseId) ?? false;
+  }
+
+  /** Remove every installed database and forget cached parsed data. */
+  async clear(): Promise<void> {
+    try {
+      if (await this.adapter.exists(this.root)) await this.adapter.remove(this.root, true);
+    } finally {
+      this.invalidate();
+    }
   }
 
   /**
@@ -173,6 +235,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     if (!manifest) return null;
     const part = manifest.parts[partId];
     if (!part) return null;
+    const revision = ObsidianOfflineDatabaseStore.revisionOf(manifest);
+    const cached = this.memory.getPart<T>(databaseId, partId, revision);
+    if (cached !== undefined) return cached;
     const key = `${databaseId}:${partId}`;
     const path = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}/${part.fileName}`);
     try {
@@ -186,6 +251,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         }
         this.verifiedParts.add(key);
       }
+      this.memory.setPart(databaseId, partId, revision, parsed, part.bytes);
       return parsed;
     } catch (error) {
       if (error instanceof AppError) throw error;
@@ -200,7 +266,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   async revision(databaseId: string): Promise<string | null> {
     try {
       const manifest = await this.readManifest(databaseId);
-      return manifest ? `${manifest.installedAt}:${manifest.sizeBytes}` : null;
+      return manifest ? ObsidianOfflineDatabaseStore.revisionOf(manifest) : null;
     } catch {
       return null;
     }
@@ -226,6 +292,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       return await promise;
     } finally {
       this.installLocks.delete(definition.id);
+      // Successful or not, the folder layout may have changed (including a
+      // restored backup), so never keep the previous manifest/data caches.
+      this.invalidate(definition.id);
     }
   }
 
@@ -361,7 +430,11 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
 
   async remove(databaseId: string): Promise<void> {
     const finalDir = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}`);
-    if (await this.adapter.exists(finalDir)) await this.removeWithRetry(finalDir);
-    for (const key of [...this.verifiedParts]) if (key.startsWith(`${databaseId}:`)) this.verifiedParts.delete(key);
+    try {
+      if (await this.adapter.exists(finalDir)) await this.removeWithRetry(finalDir);
+    } finally {
+      for (const key of [...this.verifiedParts]) if (key.startsWith(`${databaseId}:`)) this.verifiedParts.delete(key);
+      this.invalidate(databaseId);
+    }
   }
 }

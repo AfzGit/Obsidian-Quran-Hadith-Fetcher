@@ -38,7 +38,7 @@ import { QURAN_WEBSITES } from './core/url';
 import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
-import type { CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
+import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 
@@ -187,6 +187,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private lastActiveEditor:Editor|null=null;
   /** Serialize settings writes so rapid UI changes cannot race saveData(). */
   private settingsSaveQueue:Promise<void>=Promise.resolve();
+  /** Coalesce high-frequency UI state writes into one persisted snapshot. */
+  private settingsSaveTimer:number|null=null;
+  private offlineDatabaseDefinitionsCache?:Promise<OfflineDatabaseDefinition[]>;
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
@@ -222,6 +225,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   async saveSettings() {
+    this.flushScheduledSettingsSave();
     // Snapshot after normalization so each queued write represents the settings state
     // at the moment the caller changed it, rather than whichever state exists later.
     this.pluginSettings = mangleFormatting(this.pluginSettings);
@@ -231,6 +235,33 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     // original rejection so the UI can report it normally.
     this.settingsSaveQueue = write.then(() => undefined, () => undefined);
     await write;
+  }
+
+  /**
+   * Persist settings soon, coalescing bursts from preview/tab interactions into
+   * one write. Anything that requires the change to be durable immediately (for
+   * example provider selection) still calls `saveSettings()` directly.
+   */
+  private scheduleSettingsSave():void {
+    if(this.settingsSaveTimer!==null) return;
+    this.settingsSaveTimer=window.setTimeout(()=>{
+      this.settingsSaveTimer=null;
+      void this.saveSettings().catch(error=>console.warn('[Quran Hadith Fetcher] Settings write failed.',error));
+    },250);
+  }
+
+  private flushScheduledSettingsSave():void {
+    if(this.settingsSaveTimer===null) return;
+    window.clearTimeout(this.settingsSaveTimer);
+    this.settingsSaveTimer=null;
+  }
+
+  override onunload():void {
+    // Flush a pending coalesced write so the last preview/tab state survives a reload.
+    if(this.settingsSaveTimer!==null){
+      this.flushScheduledSettingsSave();
+      void this.saveSettings().catch(error=>console.warn('[Quran Hadith Fetcher] Settings write failed during unload.',error));
+    }
   }
 
   async listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]> {
@@ -292,10 +323,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   async listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]> {
+    if(this.offlineDatabaseDefinitionsCache){
+      const cached=await this.offlineDatabaseDefinitionsCache;
+      return cached.map(definition=>({...definition}));
+    }
     const ctx={signal:signal ?? new AbortController().signal};
     const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
     const results=await Promise.all(providers.map(provider=>provider.listOfflineDatabases(ctx)));
-    return results.flat().sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    const definitions=results.flat().sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    // Definitions describe static download sources; caching them avoids repeat
+    // provider metadata requests every time the offline database manager opens.
+    this.offlineDatabaseDefinitionsCache=Promise.resolve(definitions);
+    return definitions.map(definition=>({...definition}));
   }
 
   async listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]> { return this.offlineStore.listInstalled(); }
@@ -307,9 +346,21 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   async removeOfflineDatabase(databaseId:string):Promise<void> { await this.offlineStore.remove(databaseId); }
 
   private async saveLastOptions(kind:'quran'|'hadith', options:OutputOptions):Promise<void> {
-    if (kind === 'quran') this.pluginSettings.lastQuranOptions = structuredClone(options);
-    else this.pluginSettings.lastHadithOptions = structuredClone(options);
+    this.storeLastOptions(kind, options);
     await this.saveSettings();
+  }
+
+  /** Keep the option snapshot in memory and let the coalesced writer persist it. */
+  private saveLastOptionsSoon(kind:'quran'|'hadith', options:OutputOptions):void {
+    this.storeLastOptions(kind, options);
+    this.scheduleSettingsSave();
+  }
+
+  private storeLastOptions(kind:'quran'|'hadith', options:OutputOptions):void {
+    // saveSettings() snapshots the whole settings object, so assigning the (already
+    // caller-owned) options object here cannot leak a later mutation into disk state.
+    if (kind === 'quran') this.pluginSettings.lastQuranOptions = options;
+    else this.pluginSettings.lastHadithOptions = options;
   }
 
   private async runHealthChecks():Promise<import('./domain/provider').ProviderHealth[]> {
@@ -578,12 +629,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         this.pluginSettings.lastAllInOneAyah=state.ayah;
         this.pluginSettings.lastAllInOneBook=state.book;
         this.pluginSettings.lastAllInOneReference=state.reference;
-        await this.saveSettings();
+        this.scheduleSettingsSave();
       },
       quranOptions:()=>this.pluginSettings.lastQuranOptions,
       hadithOptions:()=>this.pluginSettings.lastHadithOptions,
-      saveQuranOptions:async options=>{ await this.saveLastOptions('quran',options); },
-      saveHadithOptions:async options=>{ await this.saveLastOptions('hadith',options); },
+      saveQuranOptions:async options=>{ this.saveLastOptionsSoon('quran',options); },
+      saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
       listCollections:signal=>this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}),
       quranProviders:()=>this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       hadithProviders:()=>this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
@@ -680,7 +731,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         this.pluginSettings.lastAllInOneAyah=state.ayah;
         this.pluginSettings.lastAllInOneBook=state.book;
         this.pluginSettings.lastAllInOneReference=state.reference;
-        await this.saveSettings();
+        this.scheduleSettingsSave();
       },
       onFetchQuran:async(reference,options)=>{
         await this.saveLastOptions('quran',options);
@@ -786,13 +837,20 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const result = await provider.fetchQuran(ref, translation, {signal});
       if (!this.operations.isCurrent(id)) return;
 
-      const transformed:QuranResult = structuredClone(result);
       const { normalizeEnglish, normalizeArabic } = createNormalizers(this.pluginSettings);
-      if (this.pluginSettings.romanEnglish) transformed.surahName = normalizeEnglish(transformed.surahName);
-      for (const ayah of transformed.ayahs) {
-        if (ayah.translation) ayah.translation.text = normalizeEnglish(ayah.translation.text);
-        if (ayah.footnotes) for (const footnote of ayah.footnotes) footnote.text = normalizeEnglish(footnote.text);
-      }
+      // Copy only the objects this pipeline mutates instead of deep-cloning the
+      // whole provider result (which can contain many ayahs and footnotes).
+      const transformed:QuranResult = {
+        ...result,
+        ...(this.pluginSettings.romanEnglish ? {surahName:normalizeEnglish(result.surahName)} : {}),
+        ayahs: result.ayahs.map(ayah=>{
+          const next:Ayah={...ayah};
+          if(next.translation) next.translation={...next.translation,text:normalizeEnglish(next.translation.text)};
+          if(next.footnotes) next.footnotes=next.footnotes.map(footnote=>({...footnote,text:normalizeEnglish(footnote.text)}));
+          return next;
+        }),
+        source:{...result.source},
+      };
       if(opts.tafsir){
         const tafsirRange=ref.endAyah-ref.startAyah+1;
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
@@ -806,8 +864,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
         const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,{signal});
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
-        tafsir.ayahs=tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}));
-        transformed.tafsir=tafsir;
+        transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
       }
       transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, translation.id);
       transformed.source.providerId = provider.metadata.id;
@@ -939,8 +996,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return (await this.installedOfflineIds()).has(`${providerId}:${tafsirId}`);
   }
 
-  private async installedOfflineIds():Promise<Set<string>> {
+  private async installedOfflineIds():Promise<ReadonlySet<string>> {
     try {
+      // The Obsidian store caches its installed index; using it avoids rescanning
+      // every database folder for each fetch-limit check.
+      if(this.offlineStore.installedIds) return await this.offlineStore.installedIds();
       return new Set((await this.offlineStore.listInstalled()).map(database=>database.id));
     } catch {
       return new Set();
@@ -1005,7 +1065,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
       const transformed:HadithResult[]=results.map(result=>{
         const gradedResult=applyDefaultHadithGrading(result);
-        const item:HadithResult=structuredClone(gradedResult);
+        // Shallow copies keep provider-owned objects untouched while the pipeline
+        // replaces the fields it normalizes.
+        const item:HadithResult={...gradedResult,source:{...gradedResult.source}};
         if (item.arabicIsnad) item.arabicIsnad=normalizeArabic(item.arabicIsnad);
         if (item.arabic) item.arabic=normalizeArabic(item.arabic);
         if (item.englishIsnad) item.englishIsnad=normalizeEnglish(item.englishIsnad);

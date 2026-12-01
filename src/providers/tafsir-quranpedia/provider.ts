@@ -3,6 +3,8 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../doma
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { mapWithConcurrency } from '../../core/fetch';
 
 const BASE='https://api.quranpedia.net/v1';
 
@@ -32,7 +34,9 @@ function clean(value:string):string { return value.replace(/<br\s*\/?>/giu,' ').
 export class QuranpediaTafsirProvider implements TafsirProvider {
   readonly metadata:ProviderMetadata={id:'tafsir-quranpedia',name:'Quranpedia Tafsir',kind:'tafsir',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:false,multipleTranslations:false,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
-  constructor(private readonly http:HttpClient,private readonly _cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
+  private readonly cache=new MemoryCacheStore();
+  private readonly loads=new SingleFlight<string|undefined>();
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly _offline?:OfflineDatabaseStore){}
 
   async listTafsirs(_ctx:FetchContext):Promise<TafsirDefinition[]>{
     return CURATED_TAFSIRS.map(item=>({
@@ -49,9 +53,27 @@ export class QuranpediaTafsirProvider implements TafsirProvider {
 
   async fetchTafsir(reference:QuranReference,tafsir:TafsirDefinition,ctx:FetchContext):Promise<TafsirResult>{
     if(tafsir.providerId!==this.metadata.id) throw new AppError('Tafsir edition belongs to a different provider.','validation');
+    const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,index)=>reference.startAyah+index);
+    // This API only exposes one ayah per request. Fetch a range concurrently and
+    // cache every ayah so repeated previews do not re-request the same text.
+    const texts=await mapWithConcurrency(numbers,4,ayah=>this.loadAyah(reference.surah,ayah,tafsir,ctx));
     const ayahs:TafsirResult['ayahs']=[];
-    for(let ayah=reference.startAyah;ayah<=reference.endAyah;ayah++){
-      const url=`${BASE}/ayah/${reference.surah}/${ayah}/book/${encodeURIComponent(tafsir.id)}`;
+    texts.forEach((text,index)=>{
+      if(!text) return;
+      ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:numbers[index]!,endAyah:numbers[index]!},text});
+    });
+    if(!ayahs.length) throw new AppError(`Quranpedia has no Tafsir text for ${tafsir.name} at this reference.`,'parse');
+    return {kind:'tafsir',reference,name:tafsir.name,language:tafsir.language,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:`${BASE}/ayah/${reference.surah}/${reference.startAyah}/book/${encodeURIComponent(tafsir.id)}`,retrievedAt:new Date().toISOString()}};
+  }
+
+  private loadAyah(surah:number,ayah:number,tafsir:TafsirDefinition,ctx:FetchContext):Promise<string|undefined>{
+    const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah,ayah});
+    return this.loads.run(key,async()=>{
+      if(this.cacheEnabled()){
+        const cached=await this.cache.get<string>(key);
+        if(cached?.value) return cached.value;
+      }
+      const url=`${BASE}/ayah/${surah}/${ayah}/book/${encodeURIComponent(tafsir.id)}`;
       const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as {content?:unknown};
       const content=Array.isArray(raw.content)?raw.content:[];
       const text=clean(content.flatMap(value=>{
@@ -59,10 +81,10 @@ export class QuranpediaTafsirProvider implements TafsirProvider {
         const part=str((value as {text?:unknown}).text);
         return part?[part]:[];
       }).join('\n'));
-      if(text) ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:ayah,endAyah:ayah},text});
-    }
-    if(!ayahs.length) throw new AppError(`Quranpedia has no Tafsir text for ${tafsir.name} at this reference.`,'parse');
-    return {kind:'tafsir',reference,name:tafsir.name,language:tafsir.language,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:`${BASE}/ayah/${reference.surah}/${reference.startAyah}/book/${encodeURIComponent(tafsir.id)}`,retrievedAt:new Date().toISOString()}};
+      if(!text) return undefined;
+      if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:text});
+      return text;
+    });
   }
 
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{

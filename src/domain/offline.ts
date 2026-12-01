@@ -61,6 +61,13 @@ export class OfflineDatabaseRequiredError extends Error {
 
 export interface OfflineDatabaseStore {
   listInstalled(): Promise<InstalledOfflineDatabase[]>;
+  /**
+   * Cheap installed-ID lookup used before fetches. Implementations may cache the
+   * result and refresh it when installed data changes. Optional so lightweight
+   * test stores can keep implementing only listInstalled().
+   */
+  installedIds?(): Promise<ReadonlySet<string>>;
+  has?(databaseId: string): Promise<boolean>;
   getJson<T>(databaseId: string, partId: string): Promise<T | null>;
   /**
    * Cheap identity for the installed copy of a database. Implementations return a

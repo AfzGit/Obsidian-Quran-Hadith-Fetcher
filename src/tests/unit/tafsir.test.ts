@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
 import { groupTafsirDefinitions, preferredTafsirDefinition, tafsirGroupKey } from '../../core/tafsir.js';
 import { Spa5kTafsirProvider } from '../../providers/tafsir-spa5k/provider.js';
+import { QuranpediaTafsirProvider } from '../../providers/tafsir-quranpedia/provider.js';
 import type { TafsirDefinition } from '../../domain/models.js';
 
 function signal():AbortSignal{return new AbortController().signal;}
@@ -56,4 +57,39 @@ test('spa5k tafsir provider lists editions and returns the requested ayah range'
   const result=await provider.fetchTafsir({kind:'quran',surah:1,startAyah:2,endAyah:3},kathir,{signal:signal()});
   assert.equal(result.name,'Tafsir Ibn Kathir');
   assert.deepEqual(result.ayahs.map(item=>item.text),['Ayah two','Ayah three']);
+});
+
+test('Quranpedia tafsir batches, orders, and caches per-ayah requests',async()=>{
+  const calls:string[]=[];
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string):Promise<{status:number;json:T;headers:Record<string,string>}>=>{
+      calls.push(url);
+      const ayah=Number(/\/ayah\/1\/(\d+)\/book\//u.exec(url)?.[1]);
+      const text=ayah===2?'Two':ayah===3?'Three':undefined;
+      return {status:200,json:{content:text?[{text}]:[]} as unknown as T,headers:{}};
+    },
+  };
+  const provider=new QuranpediaTafsirProvider(http,()=>true);
+  const tafsir=(await provider.listTafsirs({signal:signal()})).find(item=>item.id==='521')!;
+  const reference={kind:'quran' as const,surah:1,startAyah:2,endAyah:3};
+  const result=await provider.fetchTafsir(reference,tafsir,{signal:signal()});
+  assert.deepEqual(result.ayahs.map(item=>[item.reference.startAyah,item.text]),[[2,'Two'],[3,'Three']]);
+  assert.equal(calls.length,2);
+  await provider.fetchTafsir(reference,tafsir,{signal:signal()});
+  assert.equal(calls.length,2);
+});
+
+test('Quranpedia tafsir skips ayahs without text',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string):Promise<{status:number;json:T;headers:Record<string,string>}>=>{
+      const ayah=Number(/\/ayah\/1\/(\d+)\/book\//u.exec(url)?.[1]);
+      return {status:200,json:{content:ayah===1?[{text:'Only one'}]:[]} as unknown as T,headers:{}};
+    },
+  };
+  const provider=new QuranpediaTafsirProvider(http,()=>true);
+  const tafsir=(await provider.listTafsirs({signal:signal()})).find(item=>item.id==='521')!;
+  const result=await provider.fetchTafsir({kind:'quran',surah:1,startAyah:1,endAyah:3},tafsir,{signal:signal()});
+  assert.deepEqual(result.ayahs.map(item=>item.text),['Only one']);
 });

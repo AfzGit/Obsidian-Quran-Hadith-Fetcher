@@ -250,3 +250,16 @@ test('fetched Hadith grades apply the standard English settings to text and auth
   const disabled = transformFetchedHadithGrades([{id:'g',text:'Ṣaḥīḥ',author:'ʿAli Zaʾī'}], {...options, textConversionsEnabled:false});
   assert.deepEqual(disabled,[{id:'g',text:'Ṣaḥīḥ',author:'ʿAli Zaʾī'}]);
 });
+
+test('Arabic normalization still applies NFKC when no salutation is present', () => {
+  // U+FEFB is an Arabic ligature that NFKC expands to two letters.
+  assert.equal(
+    transformFetchedArabicText('ﻻ إله', {textConversionsEnabled:true, blessingNormalization:true}),
+    'لا إله',
+  );
+});
+
+test('multiple Arabic salutations are replaced in one pass', () => {
+  assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم صلى الله عليه وسلم'), 'ﷺ ﷺ');
+  assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم، صلى الله عليه وسلم'), 'ﷺ، ﷺ');
+});

@@ -32,22 +32,24 @@ const alphanumericCollator=new Intl.Collator('en-US',{numeric:true,sensitivity:'
  */
 function searchableSuggestions<T>(items:readonly T[],query:string,getText:(item:T)=>string):FuzzyMatch<T>[]{
   const tokens=normalizeChoiceText(query).split(/\s+/u).filter(Boolean);
-  const matches:Array<{item:T;match:SearchResult}>=[];
-  for(const item of items){
-    const text=normalizeChoiceText(getText(item));
-    if(tokens.length && !tokens.every(token=>text.includes(token))) continue;
+  // Label normalization is the expensive part of a suggestion pass; do it once
+  // per item and reuse the raw text for the final ordering.
+  const prepared=items.map(item=>{const text=getText(item);return {item,text,normalized:normalizeChoiceText(text)};});
+  const matches:Array<{item:T;text:string;match:SearchResult}>=[];
+  for(const {item,text,normalized} of prepared){
+    if(tokens.length && !tokens.every(token=>normalized.includes(token))) continue;
     const ranges:SearchResult['matches']=[];
     for(const token of tokens){
-      let index=text.indexOf(token);
+      let index=normalized.indexOf(token);
       while(index>=0){
         ranges.push([index,index+token.length]);
-        index=text.indexOf(token,index+token.length);
+        index=normalized.indexOf(token,index+token.length);
       }
     }
-    matches.push({item,match:{score:0,matches:ranges}});
+    matches.push({item,text,match:{score:0,matches:ranges}});
   }
-  matches.sort((a,b)=>alphanumericCollator.compare(getText(a.item),getText(b.item)));
-  return matches;
+  matches.sort((a,b)=>alphanumericCollator.compare(a.text,b.text));
+  return matches.map(({item,match})=>({item,match}));
 }
 
 function decodeHtmlEntities(value:string):string {
@@ -186,15 +188,19 @@ export class CommandVisibilityModal extends Modal {
   override onClose():void{ destroyModalAccessKeys(this); this.contentEl.empty(); }
 }
 
+const SURAH_CHOICES:{number:number;name:string}[]=SURAH_NAMES.map((name,index)=>({number:index+1,name}));
+
 export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;name:string}> {
   constructor(app:App, private readonly onChoose:(surah:number)=>void|Promise<void>){ super(app); this.setPlaceholder('Search surah…'); }
-  override getItems(){return SURAH_NAMES.map((name,i)=>({number:i+1,name}));}
+  override getItems(){return SURAH_CHOICES;}
   override getItemText(item:{number:number;name:string}){return `${String(item.number).padStart(3,'0')} ${item.name}`;}
   override getSuggestions(query:string):FuzzyMatch<{number:number;name:string}>[]{return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item));}
   override onChooseItem(item:{number:number;name:string}){this.close();void this.onChoose(item.number);}
 }
 
 export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinition> {
+  private sortedItems?:CollectionDefinition[];
+  private readonly itemTexts=new Map<string,string>();
   constructor(
     app:App,
     private readonly collections:CollectionDefinition[],
@@ -205,17 +211,24 @@ export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinit
     this.setPlaceholder('Search collection…');
   }
   override getItems(){
-    return [...this.collections].sort((a,b)=>{
+    // The collection list is fixed for the life of the modal; sort it once instead
+    // of on every keystroke.
+    if(!this.sortedItems) this.sortedItems=[...this.collections].sort((a,b)=>{
       const order=hadithCollectionOrder(a.id)-hadithCollectionOrder(b.id);
       return order || a.name.localeCompare(b.name);
     });
+    return this.sortedItems;
   }
   override getItemText(item:CollectionDefinition){
+    const cached=this.itemTexts.get(item.id);
+    if(cached!==undefined) return cached;
     const normalized=normalizeHadithCollectionMetadata(item);
     const name=decodeHtmlEntities(formatHadithCollectionLabel(normalized));
     const author=normalized.author ? formatScholarName(decodeHtmlEntities(normalized.author)) : '';
     const base=author ? `${name} — ${author}` : name;
-    return this.offlineCollectionIds.has(item.id) ? `${base} ⬇️` : base;
+    const text=this.offlineCollectionIds.has(item.id) ? `${base} ⬇️` : base;
+    this.itemTexts.set(item.id,text);
+    return text;
   }
   override getSuggestions(query:string):FuzzyMatch<CollectionDefinition>[]{return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item));}
   override onChooseItem(item:CollectionDefinition){this.close();this.onChoose(item);}
@@ -987,6 +1000,10 @@ export class OfflineDatabaseModal extends Modal {
   private statusEl!: HTMLElement;
   private definitions: OfflineDatabaseDefinition[];
   private readonly providers: OfflineProviderSummary[];
+  private readonly sortedProviders: OfflineProviderSummary[];
+  private readonly providersWithDefinitions: Set<string>;
+  private readonly searchText = new Map<string, string>();
+  private searchTimer: number | null = null;
   private showDownloadedOnly=false;
   private showQuran=true;
   private showQuranTranslation=true;
@@ -1014,6 +1031,14 @@ export class OfflineDatabaseModal extends Modal {
         description:item.description || 'Installed offline database.',parts:[],
       }));
     this.definitions=[...definitions,...installedDefinitions];
+    // The definition list and its searchable text are fixed for the modal's
+    // lifetime; prepare them once instead of filtering/sorting on every keystroke.
+    this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    for(const definition of this.definitions){
+      this.searchText.set(definition.id,`${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US'));
+    }
+    this.providersWithDefinitions=new Set(this.definitions.map(definition=>definition.providerId));
+    this.sortedProviders=[...providers].sort((a,b)=>a.name.localeCompare(b.name));
   }
 
   override onOpen():void {
@@ -1023,7 +1048,7 @@ export class OfflineDatabaseModal extends Modal {
     new Setting(this.contentEl).setName('Search').addText(t=>{
       this.searchInput=t.inputEl;
       t.setPlaceholder('Search provider, book, language, or author…');
-      this.searchInput.oninput=()=>this.render();
+      this.searchInput.oninput=()=>this.scheduleRender();
     });
 
     const filterRow=this.contentEl.createDiv({cls:'qhf-offline-filters'});
@@ -1079,7 +1104,7 @@ export class OfflineDatabaseModal extends Modal {
     if(hasHadith && !this.showHadith) return false;
     if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
-    return !query || `${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US').includes(query);
+    return !query || (this.searchText.get(definition.id) ?? '').includes(query);
   }
 
   private providerMatches(provider:OfflineProviderSummary,query:string):boolean {
@@ -1090,15 +1115,22 @@ export class OfflineDatabaseModal extends Modal {
     return !query || `${provider.id} ${provider.name}`.toLocaleLowerCase('en-US').includes(query);
   }
 
+  private scheduleRender():void {
+    if(this.searchTimer!==null) return;
+    this.searchTimer=window.setTimeout(()=>{
+      this.searchTimer=null;
+      this.render();
+    },150);
+  }
+
   private render():void {
     const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? '';
-    const matches=this.definitions.filter(def=>this.matches(def,query))
-      .sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    const matches=this.definitions.filter(def=>this.matches(def,query));
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
-    const emptyProviders=this.providers.filter(provider=>
+    const emptyProviders=this.sortedProviders.filter(provider=>
       !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
-      !this.definitions.some(def=>def.providerId===provider.id)
-    ).sort((a,b)=>a.name.localeCompare(b.name));
+      !this.providersWithDefinitions.has(provider.id)
+    );
 
     this.listEl.empty();
     const visible=query || matches.length<=120 ? matches : matches.slice(0,120);
@@ -1192,6 +1224,7 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   override onClose():void {
+    if(this.searchTimer!==null){window.clearTimeout(this.searchTimer);this.searchTimer=null;}
     destroyModalAccessKeys(this);
     for (const controller of this.controllers) controller.abort();
     this.controllers.clear();

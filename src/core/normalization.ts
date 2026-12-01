@@ -2,7 +2,13 @@ const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FF]/g;
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا' };
 
 function normalizeArabicToken(token: string): string {
-  return token.normalize('NFKC').replace(ARABIC_MARKS, '').replace(/[ـ]/g, '').split('').map((c) => ARABIC_CANONICAL_MAP[c] ?? c).join('').replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
+  // Callers pass tokens taken from an NFKC-normalized string, so normalizing each
+  // token again would repeat the same (comparatively expensive) operation.
+  return token
+    .replace(ARABIC_MARKS, '')
+    .replace(/[ـ]/g, '')
+    .replace(/[ٱأإآ]/g, (character) => ARABIC_CANONICAL_MAP[character] ?? character)
+    .replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
 }
 
 // Arabic salutations currently recognized:
@@ -28,6 +34,12 @@ function restoreBlessings(text: string, tokens: readonly string[]): string {
 }
 
 function normalizeArabicBlessingCore(text: string, restoreExisting = true, protectExisting = true): string {
+  // Nothing to normalize unless a salutation marker or a protected placeholder is
+  // present. Returning the same NFKC-normalized text skips tokenization, which is
+  // the expensive part of this pipeline for ordinary Arabic prose.
+  if (!text.includes('صلى') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) {
+    return text.normalize('NFKC');
+  }
   // Existing ﷺ and (ﷺ) are protected before NFKC so source text is preserved.
   const protectedValue = protectExisting ? protectExistingBlessings(text) : { text, tokens: [] };
   const normalizedText = protectedValue.text.normalize('NFKC');
@@ -63,11 +75,15 @@ function normalizeArabicBlessingCore(text: string, restoreExisting = true, prote
     if (!matched) i++;
   }
 
-  let out = normalizedText;
-  for (let i = replacements.length - 1; i >= 0; i--) {
-    const r = replacements[i]!;
-    out = out.slice(0, r.start) + 'ﷺ' + out.slice(r.end);
+  // Replacements are discovered in ascending, non-overlapping token order, so a
+  // single forward pass avoids repeatedly copying the whole string.
+  let out = '';
+  let cursor = 0;
+  for (const replacement of replacements) {
+    out += normalizedText.slice(cursor, replacement.start) + 'ﷺ';
+    cursor = replacement.end;
   }
+  out += normalizedText.slice(cursor);
   return restoreExisting ? restoreBlessings(out, protectedValue.tokens) : out;
 }
 
