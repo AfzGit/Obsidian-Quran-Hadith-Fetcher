@@ -69,9 +69,9 @@ Run these commands in the command palette (`Ctrl-p`)
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. Both the raw text area and the rendered view support normal text selection and show their own scrollbars. Toggling **Rendered view** preserves the scroll position, so the same narration stays visible in both views. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **Go to** box is editable and always shows the reference currently displayed, such as `2:2-3` or `1000-1010`. Left-click **Next** opens the next range at its top, while left-click **Previous** opens the previous range at its bottom; **Go** jumps to the top. Right-click **Previous** or **Next** shifts the entire selected range by one step while preserving its length, then jumps to the top or bottom respectively. Right-click **Decrease Range** or **Increase Range** changes the range by five steps. Right-click **Copy** copies without closing the preview. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab. Both versions also include **Tafsir provider** and **Tafsir language** selectors for choosing the source and language used when the Tafsir option is enabled.
+After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. Both the raw text area and the rendered view support normal text selection and show their own scrollbars. Toggling **Rendered view** preserves the scroll position, so the same narration stays visible in both views. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **Go to** box is editable and always shows the reference currently displayed, such as `2:2-3` or `1000-1010`. Left-click **Next** opens the next range at its top, while left-click **Previous** opens the previous range at its bottom; **Go** jumps to the top. Right-click **Previous** or **Next** shifts the entire selected range by one step while preserving its length, then jumps to the top or bottom respectively. Right-click **Decrease Range** or **Increase Range** changes the range by five steps. Right-click **Copy** copies without closing the preview. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab. Both versions also include **Tafsir provider**, **Tafsir book**, and **Tafsir language** selectors for choosing the source, work, and language used when the Tafsir option is enabled.
 
-Lists used to choose providers, translations, Surahs, or Hadith collections support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the selection down or up.
+Lists used to choose providers, translations, Surahs, or Hadith collections support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the selection down or up. The same shortcuts also move through native drop-downs opened by access keys.
 
 ### Keyboard access keys
 
@@ -86,6 +86,7 @@ Access keys can be turned off under **Settings → General → Keyboard access k
 | Show access-key underlines | Hold **Alt** (Windows/Linux) or **Option** (macOS) |
 | Activate an underlined control | Modifier + underlined letter |
 | Move through a suggestion list | ArrowUp/ArrowDown, **Ctrl+J/K**, or **Alt+J/K** |
+| Move through an open drop-down | ArrowUp/ArrowDown, **Ctrl+J/K**, or **Alt+J/K** |
 | Move between controls | Tab / Shift+Tab |
 | Activate the focused control | Enter / Space |
 | Close the dialog | Escape |

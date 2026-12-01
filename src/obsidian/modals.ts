@@ -7,7 +7,7 @@ import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
-import { tafsirLanguageEditions } from '../core/tafsir';
+import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
 import { languageName } from '../core/languages';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
@@ -476,13 +476,21 @@ export class AllInOneModal extends Modal {
       for(const provider of this.config.tafsirProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.tafsirProvider).onChange(value=>{void this.changeTafsirProvider(value);});
     });
+    const tafsirSetting=new Setting(this.quranPane).setName('Tafsir book');
+    setSettingNameIcon(tafsirSetting,'book');
     const tafsirLanguageSetting=new Setting(this.quranPane).setName('Tafsir language');
     setSettingNameIcon(tafsirLanguageSetting,'languages');
-    tafsirLanguageSetting.addDropdown(dropdown=>{
-      const select=dropdown.selectEl;
-      select.replaceChildren(new Option('Loading…',''));
-      void this.loadTafsirLanguages(select);
+    let bookSelect!:HTMLSelectElement;
+    let languageSelect!:HTMLSelectElement;
+    tafsirSetting.addDropdown(dropdown=>{
+      bookSelect=dropdown.selectEl;
+      bookSelect.replaceChildren(new Option('Loading…',''));
     });
+    tafsirLanguageSetting.addDropdown(dropdown=>{
+      languageSelect=dropdown.selectEl;
+      languageSelect.replaceChildren(new Option('Loading…',''));
+    });
+    void this.loadTafsirOptions(bookSelect,languageSelect);
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
@@ -574,25 +582,48 @@ export class AllInOneModal extends Modal {
     }
   }
 
-  private async loadTafsirLanguages(select:HTMLSelectElement):Promise<void>{
+  private async loadTafsirOptions(bookSelect:HTMLSelectElement,languageSelect:HTMLSelectElement):Promise<void>{
     const providerId=this.tafsirProvider;
     const token=++this.tafsirLanguageToken;
     try{
       const tafsirs=await this.config.listTafsirs?.(providerId,new AbortController().signal) ?? [];
-      if(token!==this.tafsirLanguageToken || !select.isConnected || providerId!==this.tafsirProvider) return;
-      const editions=tafsirLanguageEditions(tafsirs,this.tafsirId);
-      if(!editions.length){ select.replaceChildren(new Option('Unavailable','')); return; }
-      select.replaceChildren(...editions.map(edition=>new Option(languageName(edition.language),`${edition.id}\u0000${edition.language}`)));
-      const current=editions.find(edition=>edition.id===this.tafsirId)
-        ?? editions.find(edition=>edition.language.toLowerCase()===this.tafsirLanguage.toLowerCase())
-        ?? editions[0]!;
-      select.value=`${current.id}\u0000${current.language}`;
-      select.onchange=()=>{
-        const [id,language]=select.value.split('\u0000');
+      if(token!==this.tafsirLanguageToken || !bookSelect.isConnected || !languageSelect.isConnected || providerId!==this.tafsirProvider) return;
+      const groups=groupTafsirDefinitions(tafsirs);
+      if(!groups.length){
+        bookSelect.replaceChildren(new Option('Unavailable',''));
+        languageSelect.replaceChildren(new Option('Unavailable',''));
+        return;
+      }
+      bookSelect.replaceChildren(...groups.map(group=>new Option(group.name,group.id)));
+      const currentId=this.tafsirId;
+      const selectedGroup=groups.find(group=>group.definitions.some(definition=>definition.id===currentId)) ?? groups[0]!;
+      bookSelect.value=selectedGroup.id;
+
+      const renderLanguages=(group:TafsirGroup,preferredId:string,preferredLanguage:string):TafsirDefinition=>{
+        const editions=group.definitions;
+        languageSelect.replaceChildren(...editions.map(edition=>new Option(languageName(edition.language),`${edition.id}\u0000${edition.language}`)));
+        const chosen=editions.find(edition=>edition.id===preferredId)
+          ?? editions.find(edition=>edition.language.toLowerCase()===preferredLanguage.toLowerCase())
+          ?? editions[0]!;
+        languageSelect.value=`${chosen.id}\u0000${chosen.language}`;
+        return chosen;
+      };
+
+      renderLanguages(selectedGroup,currentId,this.tafsirLanguage);
+      bookSelect.onchange=()=>{
+        const group=groups.find(item=>item.id===bookSelect.value) ?? groups[0]!;
+        const chosen=renderLanguages(group,'',this.tafsirLanguage);
+        void this.changeTafsirLanguage(chosen.id,chosen.language);
+      };
+      languageSelect.onchange=()=>{
+        const [id,language]=languageSelect.value.split('\u0000');
         if(id&&language) void this.changeTafsirLanguage(id,language);
       };
     }catch{
-      if(token===this.tafsirLanguageToken && select.isConnected) select.replaceChildren(new Option('Unavailable',''));
+      if(token===this.tafsirLanguageToken && bookSelect.isConnected && languageSelect.isConnected){
+        bookSelect.replaceChildren(new Option('Unavailable',''));
+        languageSelect.replaceChildren(new Option('Unavailable',''));
+      }
     }
   }
 

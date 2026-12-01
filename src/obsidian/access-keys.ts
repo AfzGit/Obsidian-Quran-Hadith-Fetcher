@@ -1,5 +1,6 @@
 import { Platform, type Modal } from 'obsidian';
 import { accessKeyLetter, isAccessKeyModifier, selectAccessKey } from '../core/access-keys';
+import { listNavigationDirection } from '../core/list-navigation';
 
 interface AccessKeyEntry {
   key: string;
@@ -87,6 +88,17 @@ class AccessKeyController {
       return;
     }
     if (this.options.captureWindow && !event.composedPath().includes(this.root)) return;
+    const activeSelect = this.selectForEvent(event);
+    if (activeSelect) {
+      const direction = listNavigationDirection(event);
+      if (direction) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        this.moveSelect(activeSelect, direction);
+        return;
+      }
+    }
     if (isAccessKeyModifier(event)) {
       if (this.visible || this.showTimer !== undefined) return;
       if (this.showDelay === 0) this.show();
@@ -160,6 +172,22 @@ class AccessKeyController {
     event.preventDefault();
     event.stopImmediatePropagation();
     event.stopPropagation();
+  }
+
+  private selectForEvent(event: KeyboardEvent): HTMLSelectElement | undefined {
+    const active = this.root.ownerDocument.activeElement;
+    if (active?.instanceOf(HTMLSelectElement) && this.root.contains(active)) return active;
+    const target = event.composedPath()[0] as HTMLElement | undefined;
+    return target?.instanceOf(HTMLSelectElement) && this.root.contains(target) ? target : undefined;
+  }
+
+  /** Ctrl/Alt+J/K move a focused native select while its picker is open. */
+  private moveSelect(select: HTMLSelectElement, direction: 'up' | 'down'): void {
+    const next = Math.max(0, Math.min(select.options.length - 1, select.selectedIndex + (direction === 'down' ? 1 : -1)));
+    if (next === select.selectedIndex) return;
+    select.selectedIndex = next;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   attach(): void {

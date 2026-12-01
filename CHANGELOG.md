@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3
+
+- Added a Tafsir book selector alongside the Tafsir provider and language selectors in both All-in-one implementations.
+- Enabled Ctrl/Alt+J/K navigation for native drop-downs opened through access keys, including the Surah list.
+
 ## 1.3.2
 
 - Added a Tafsir language selector to both All-in-one implementations. Language options stay within the selected Tafsir work.
