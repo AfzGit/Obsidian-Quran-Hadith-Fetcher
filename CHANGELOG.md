@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.13
+## 1.3.0
 
 - Added Alt/Option access keys to the All-in-one workspace tab. While underlines are visible, access-key chords no longer trigger other keybindings.
 - Added **Keyboard access keys** and **Access keys in the All-in-one view** settings. Both default to enabled and apply immediately.
