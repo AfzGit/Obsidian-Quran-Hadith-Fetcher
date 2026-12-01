@@ -70,8 +70,7 @@ export function preferredTafsirDefinition(definitions: readonly TafsirDefinition
 }
 
 /** Group editions by work so the settings can offer one tafsir with a language selector. */
-export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[]): TafsirGroup[] {
-  const groups = new Map<string, TafsirDefinition[]>();
+export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[]): TafsirGroup[] {  const groups = new Map<string, TafsirDefinition[]>();
   for (const definition of definitions) {
     const key = definition.groupId || tafsirGroupKey(definition);
     const list = groups.get(key) ?? [];
@@ -94,4 +93,18 @@ export function groupTafsirDefinitions(definitions: readonly TafsirDefinition[])
       return { id, name: explicitName || canonicalGroupName(items, id), definitions: [...byLanguage.values()].sort((a,b)=>a.language.localeCompare(b.language)) };
     })
     .sort((a,b)=>a.name.localeCompare(b.name));
+}
+
+/**
+ * Return the language editions of the work containing the current Tafsir.
+ * Falls back to the preferred work when the stored id no longer exists.
+ */
+export function tafsirLanguageEditions(definitions: readonly TafsirDefinition[], currentId: string): TafsirDefinition[] {
+  if (!definitions.length) return [];
+  const current = definitions.find(item => item.id === currentId) ?? preferredTafsirDefinition(definitions);
+  const groups = groupTafsirDefinitions(definitions);
+  const group = groups.find(item => item.id === current?.groupId)
+    ?? groups.find(item => item.definitions.some(definition => definition.id === current?.id))
+    ?? groups[0];
+  return group?.definitions ?? [];
 }

@@ -2,7 +2,9 @@ import { Component, ItemView, MarkdownRenderer, Notice, Setting, setIcon, type T
 import { SURAH_NAMES } from '../core/quran';
 import { formatHadithCollectionLabel, hadithCollectionOrder } from '../core/catalog';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
-import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference } from '../domain/models';
+import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference, TafsirDefinition } from '../domain/models';
+import { tafsirLanguageEditions } from '../core/tafsir';
+import { languageName } from '../core/languages';
 import type { PreviewNavigation, PreviewTarget } from './modals';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { installViewAccessKeys } from './access-keys';
@@ -38,11 +40,15 @@ export interface AllInOneViewHost {
   quranProviderId():string;
   hadithProviderId():string;
   tafsirProviderId():string;
+  tafsirId():string;
+  tafsirLanguage():string;
   quranFootnotesSupported():boolean;
   accessKeysEnabled():boolean;
   setQuranProvider(id:string):Promise<void>;
   setHadithProvider(id:string):Promise<void>;
   setTafsirProvider(id:string):Promise<void>;
+  setTafsirLanguage(id:string,language:string):Promise<void>;
+  listTafsirs(providerId:string,signal:AbortSignal):Promise<TafsirDefinition[]>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>;
   hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
   fetchQuran(reference:QuranReference, options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
@@ -77,6 +83,7 @@ export class AllInOneView extends ItemView {
   private providerReferenceUserChanged=false;
   private errorEl?:HTMLElement;
   private fetchButton?:HTMLButtonElement;
+  private tafsirLanguageToken=0;
 
   private previewText?:HTMLTextAreaElement;
   private renderedEl?:HTMLElement;
@@ -193,6 +200,13 @@ export class AllInOneView extends ItemView {
       for(const provider of this.host.tafsirProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.tafsirProviderId()).onChange(value=>{void this.changeTafsirProvider(value);});
     });
+    const tafsirLanguageSetting=new Setting(this.quranPane).setName('Tafsir language');
+    setSettingNameIcon(tafsirLanguageSetting,'languages');
+    tafsirLanguageSetting.addDropdown(dropdown=>{
+      const select=dropdown.selectEl;
+      select.replaceChildren(new Option('Loading…',''));
+      void this.loadTafsirLanguages(select);
+    });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
@@ -297,8 +311,40 @@ export class AllInOneView extends ItemView {
     try{
       await this.host.setTafsirProvider(id);
       this.clearPreview();
+      this.renderQuranPane();
     }catch(error){
       this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir provider.');
+    }
+  }
+
+  private async loadTafsirLanguages(select:HTMLSelectElement):Promise<void>{
+    const providerId=this.host.tafsirProviderId();
+    const token=++this.tafsirLanguageToken;
+    try{
+      const tafsirs=await this.host.listTafsirs(providerId,new AbortController().signal);
+      if(token!==this.tafsirLanguageToken || !select.isConnected || providerId!==this.host.tafsirProviderId()) return;
+      const editions=tafsirLanguageEditions(tafsirs,this.host.tafsirId());
+      if(!editions.length){ select.replaceChildren(new Option('Unavailable','')); return; }
+      select.replaceChildren(...editions.map(edition=>new Option(languageName(edition.language),`${edition.id}\u0000${edition.language}`)));
+      const current=editions.find(edition=>edition.id===this.host.tafsirId())
+        ?? editions.find(edition=>edition.language.toLowerCase()===this.host.tafsirLanguage().toLowerCase())
+        ?? editions[0]!;
+      select.value=`${current.id}\u0000${current.language}`;
+      select.onchange=()=>{
+        const [id,language]=select.value.split('\u0000');
+        if(id&&language) void this.changeTafsirLanguage(id,language);
+      };
+    }catch{
+      if(token===this.tafsirLanguageToken && select.isConnected) select.replaceChildren(new Option('Unavailable',''));
+    }
+  }
+
+  private async changeTafsirLanguage(id:string,language:string):Promise<void>{
+    this.errorEl?.empty();
+    try{
+      await this.host.setTafsirLanguage(id,language);
+    }catch(error){
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir language.');
     }
   }
 

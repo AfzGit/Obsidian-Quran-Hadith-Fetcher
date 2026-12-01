@@ -1,12 +1,14 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
 import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
-import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference } from '../domain/models';
+import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
+import { tafsirLanguageEditions } from '../core/tafsir';
+import { languageName } from '../core/languages';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
@@ -353,6 +355,8 @@ export interface AllInOneOptions {
   quranProvider:string;
   hadithProvider:string;
   tafsirProvider:string;
+  tafsirId:string;
+  tafsirLanguage:string;
   quranFootnotesAvailable:boolean;
   initialTab:'quran'|'hadith';
   initialSurah?:number;
@@ -361,7 +365,9 @@ export interface AllInOneOptions {
   initialReference?:string;
   onSaveState?:(state:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string})=>void|Promise<void>;
   onProviderChange?:(kind:'quran'|'hadith',id:string)=>Promise<AllInOneProviderState>;
-  onTafsirProviderChange?:(id:string)=>void|Promise<void>;
+  onTafsirProviderChange?:(id:string)=>void|Promise<{tafsirId:string;tafsirLanguage:string}|void>;
+  onTafsirChange?:(id:string,language:string)=>void|Promise<void>;
+  listTafsirs?:(providerId:string,signal:AbortSignal)=>Promise<TafsirDefinition[]>;
   onFetchQuran:(reference:QuranReference,options:OutputOptions)=>void|Promise<void>;
   onFetchHadith:(collection:CollectionDefinition,references:HadithReference[],options:OutputOptions,useProviderReference:boolean)=>void|Promise<void>;
   onCancel:()=>void;
@@ -381,6 +387,9 @@ export class AllInOneModal extends Modal {
   private quranProvider:string;
   private hadithProvider:string;
   private tafsirProvider:string;
+  private tafsirId:string;
+  private tafsirLanguage:string;
+  private tafsirLanguageToken=0;
   private quranFootnotesAvailable:boolean;
   private quranPane!:HTMLElement;
   private hadithPane!:HTMLElement;
@@ -408,6 +417,8 @@ export class AllInOneModal extends Modal {
     this.quranProvider=config.quranProvider;
     this.hadithProvider=config.hadithProvider;
     this.tafsirProvider=config.tafsirProvider;
+    this.tafsirId=config.tafsirId;
+    this.tafsirLanguage=config.tafsirLanguage;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable;
   }
 
@@ -464,6 +475,13 @@ export class AllInOneModal extends Modal {
     tafsirProviderSetting.addDropdown(dropdown=>{
       for(const provider of this.config.tafsirProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.tafsirProvider).onChange(value=>{void this.changeTafsirProvider(value);});
+    });
+    const tafsirLanguageSetting=new Setting(this.quranPane).setName('Tafsir language');
+    setSettingNameIcon(tafsirLanguageSetting,'languages');
+    tafsirLanguageSetting.addDropdown(dropdown=>{
+      const select=dropdown.selectEl;
+      select.replaceChildren(new Option('Loading…',''));
+      void this.loadTafsirLanguages(select);
     });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
@@ -544,10 +562,48 @@ export class AllInOneModal extends Modal {
   private async changeTafsirProvider(id:string):Promise<void>{
     this.errorEl?.empty();
     try{
-      await this.config.onTafsirProviderChange?.(id);
+      const selection=await this.config.onTafsirProviderChange?.(id);
       this.tafsirProvider=id;
+      if(selection){
+        this.tafsirId=selection.tafsirId;
+        this.tafsirLanguage=selection.tafsirLanguage;
+      }
+      this.renderQuranPane();
     }catch(error){
       this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir provider.');
+    }
+  }
+
+  private async loadTafsirLanguages(select:HTMLSelectElement):Promise<void>{
+    const providerId=this.tafsirProvider;
+    const token=++this.tafsirLanguageToken;
+    try{
+      const tafsirs=await this.config.listTafsirs?.(providerId,new AbortController().signal) ?? [];
+      if(token!==this.tafsirLanguageToken || !select.isConnected || providerId!==this.tafsirProvider) return;
+      const editions=tafsirLanguageEditions(tafsirs,this.tafsirId);
+      if(!editions.length){ select.replaceChildren(new Option('Unavailable','')); return; }
+      select.replaceChildren(...editions.map(edition=>new Option(languageName(edition.language),`${edition.id}\u0000${edition.language}`)));
+      const current=editions.find(edition=>edition.id===this.tafsirId)
+        ?? editions.find(edition=>edition.language.toLowerCase()===this.tafsirLanguage.toLowerCase())
+        ?? editions[0]!;
+      select.value=`${current.id}\u0000${current.language}`;
+      select.onchange=()=>{
+        const [id,language]=select.value.split('\u0000');
+        if(id&&language) void this.changeTafsirLanguage(id,language);
+      };
+    }catch{
+      if(token===this.tafsirLanguageToken && select.isConnected) select.replaceChildren(new Option('Unavailable',''));
+    }
+  }
+
+  private async changeTafsirLanguage(id:string,language:string):Promise<void>{
+    this.errorEl?.empty();
+    try{
+      await this.config.onTafsirChange?.(id,language);
+      this.tafsirId=id;
+      this.tafsirLanguage=language;
+    }catch(error){
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir language.');
     }
   }
 

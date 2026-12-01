@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- Added a Tafsir language selector to both All-in-one implementations. Language options stay within the selected Tafsir work.
+- Restored visible access-key underlines on buttons, settings, inputs, and selects using `text-decoration-line` while keeping the community-review-safe CSS.
+
 ## 1.3.1
 
 - Added a Tafsir provider selector to both the All-in-one dialog and the All-in-one workspace tab.

@@ -542,6 +542,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     await this.saveSettings();
   }
 
+  async setTafsirLanguage(id:string, language:string):Promise<void> {
+    this.pluginSettings.tafsirId=id;
+    this.pluginSettings.tafsirLanguage=language;
+    await this.saveSettings();
+  }
+
   private async pickTafsirBook():Promise<void> {
     try{
       const tafsirs=await this.listTafsirs(this.pluginSettings.tafsirProvider);
@@ -647,11 +653,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       quranProviderId:()=>this.pluginSettings.quranProvider,
       hadithProviderId:()=>this.pluginSettings.hadithProvider,
       tafsirProviderId:()=>this.pluginSettings.tafsirProvider,
+      tafsirId:()=>this.pluginSettings.tafsirId,
+      tafsirLanguage:()=>this.pluginSettings.tafsirLanguage,
       quranFootnotesSupported:()=>this.quranFootnotesSupported(),
       accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled && this.pluginSettings.accessKeysInAllInOneEnabled,
       setQuranProvider:id=>this.setQuranProvider(id),
       setHadithProvider:id=>this.setHadithProvider(id),
       setTafsirProvider:id=>this.setTafsirProvider(id),
+      setTafsirLanguage:(id,language)=>this.setTafsirLanguage(id,language),
+      listTafsirs:(providerId,signal)=>this.listTafsirs(providerId,signal),
       hadithCapabilities:collections=>this.hadithUiCapabilities(collections),
       fetchQuran:async(reference,options,target,back)=>{
         const operation=this.operations.begin();
@@ -711,6 +721,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       quranProvider:this.pluginSettings.quranProvider,
       hadithProvider:this.pluginSettings.hadithProvider,
       tafsirProvider:this.pluginSettings.tafsirProvider,
+      tafsirId:this.pluginSettings.tafsirId,
+      tafsirLanguage:this.pluginSettings.tafsirLanguage,
       quranFootnotesAvailable:this.quranFootnotesSupported(),
       initialTab:state?.tab ?? this.pluginSettings.lastAllInOneTab,
       initialSurah:state?.surah ?? this.pluginSettings.lastAllInOneSurah,
@@ -748,7 +760,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       },
       onTafsirProviderChange:async id=>{
         await this.setTafsirProvider(id);
+        return {tafsirId:this.pluginSettings.tafsirId,tafsirLanguage:this.pluginSettings.tafsirLanguage};
       },
+      listTafsirs:(providerId,signal)=>this.listTafsirs(providerId,signal),
+      onTafsirChange:async(id,language)=>{ await this.setTafsirLanguage(id,language); },
       onFetchQuran:async(reference,options)=>{
         await this.saveLastOptions('quran',options);
         const ayah=reference.startAyah===reference.endAyah?String(reference.startAyah):`${reference.startAyah}-${reference.endAyah}`;
