@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.6
+
+- Removed unused replacement-rule CSS classes and the duplicate `test:unit` npm script.
+
 ## 1.3.5
 
 - Reverted the custom drop-down navigation changes. Access-key activation opens the native select picker again, and drop-downs use the platform arrow-key behavior.

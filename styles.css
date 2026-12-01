@@ -38,10 +38,6 @@
 .qhf-url-template { width:100%; min-width:0; min-height:6rem; box-sizing:border-box; resize:vertical; }
 .qhf-replacement-rule { margin:0.75rem 0; padding:1rem; background:var(--background-secondary); border-radius:0.7rem; }
 .qhf-replacement-title { font-weight:600; margin-bottom:0.7rem; overflow-wrap:anywhere; line-height:1.35; }
-.qhf-replacement-fields { display:flex; align-items:center; gap:0.55rem; width:100%; }
-.qhf-replacement-enabled { flex:0 0 auto; width:1.15rem; height:1.15rem; }
-.qhf-replacement-input { flex:1 1 0; min-width:0; }
-.qhf-replacement-delete { flex:0 0 auto; }
 .qhf-settings-section-heading { margin-top:2rem; margin-bottom:0.75rem; padding-top:1.25rem; border-top:1px solid var(--background-modifier-border); }
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
