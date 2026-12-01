@@ -79,6 +79,15 @@ Plugin dialogs support access-key navigation. Hold **Alt** on Windows or Linux (
 
 On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
 
+| Action | Shortcut |
+|---|---|
+| Show access-key underlines | Hold **Alt** (Windows/Linux) or **Option** (macOS) |
+| Activate an underlined control | Modifier + underlined letter |
+| Move through a suggestion list | ArrowUp/ArrowDown, **Ctrl+J/K**, or **Alt+J/K** |
+| Move between controls | Tab / Shift+Tab |
+| Activate the focused control | Enter / Space |
+| Close the dialog | Escape |
+
 ## Other Commands
 
 These commands can be enabled from the settings
@@ -124,7 +133,7 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Quran  | [QuranEnc](https://quranenc.com/en/home)                            | Arabic text and English translations, including translation footnotes.                                           |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api)             | Collections and translations from its edition catalog, with Arabic and translation editions retrieved separately. |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
-| Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim)                              |
+| Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim). |
 | Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
 | Hadith | [Sunnah.com (offline use)](https://sunnah.com) | 17 books from the newest published Sunnah.com snapshot with Arabic, English, grading, and direct Sunnah.com links. Each book is downloaded on demand from the plugin's GitHub releases and then read entirely offline. |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev)               | English Hadith text and narrator headers from its published API endpoints.                                        |

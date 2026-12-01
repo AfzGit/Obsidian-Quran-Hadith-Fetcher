@@ -243,7 +243,9 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 
 The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
-Plugin modals also install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. The controller is attached per modal in `src/obsidian/access-keys.ts`, removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`. Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
+Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
+
+Plugin modals also install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller is attached per modal in `src/obsidian/access-keys.ts`, removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
 
 ## Settings and migration
 
