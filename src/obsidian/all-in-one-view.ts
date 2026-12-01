@@ -34,12 +34,15 @@ export interface AllInOneViewHost {
   saveHadithOptions(options:OutputOptions):Promise<void>;
   quranProviders():ReadonlyArray<{id:string;name:string}>;
   hadithProviders():ReadonlyArray<{id:string;name:string}>;
+  tafsirProviders():ReadonlyArray<{id:string;name:string}>;
   quranProviderId():string;
   hadithProviderId():string;
+  tafsirProviderId():string;
   quranFootnotesSupported():boolean;
   accessKeysEnabled():boolean;
   setQuranProvider(id:string):Promise<void>;
   setHadithProvider(id:string):Promise<void>;
+  setTafsirProvider(id:string):Promise<void>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>;
   hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
   fetchQuran(reference:QuranReference, options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
@@ -184,6 +187,12 @@ export class AllInOneView extends ItemView {
       for(const provider of this.host.quranProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.quranProviderId()).onChange(value=>{void this.changeProvider('quran',value);});
     });
+    const tafsirProviderSetting=new Setting(this.quranPane).setName('Tafsir provider');
+    setSettingNameIcon(tafsirProviderSetting,'book-open');
+    tafsirProviderSetting.addDropdown(dropdown=>{
+      for(const provider of this.host.tafsirProviders()) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.host.tafsirProviderId()).onChange(value=>{void this.changeTafsirProvider(value);});
+    });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
@@ -280,6 +289,16 @@ export class AllInOneView extends ItemView {
       const capabilities=this.host.hadithCapabilities(this.collections);
       this.providerReferenceToggle=capabilities.providerReferenceDefault;
       this.providerReferenceToggleComponent?.setValue(this.providerReferenceToggle);
+    }
+  }
+
+  private async changeTafsirProvider(id:string):Promise<void>{
+    this.errorEl?.empty();
+    try{
+      await this.host.setTafsirProvider(id);
+      this.clearPreview();
+    }catch(error){
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir provider.');
     }
   }
 

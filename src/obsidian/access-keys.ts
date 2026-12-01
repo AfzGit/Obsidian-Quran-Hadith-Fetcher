@@ -15,6 +15,11 @@ interface AccessKeyControllerOptions {
    * also stop unrelated Alt+letter chords from reaching Obsidian keybindings.
    */
   suppressOtherKeybinds?: boolean;
+  /**
+   * Workspace views listen on the window capture phase so the chord is handled
+   * before Obsidian's global keymap sees it.
+   */
+  captureWindow?: boolean;
 }
 
 let accessKeysEnabled: () => boolean = () => true;
@@ -52,6 +57,7 @@ export function installViewAccessKeys(root: HTMLElement, options: AccessKeyContr
   const controller = new AccessKeyController(root, {
     enabled: () => accessKeysEnabled() && (options.enabled?.() ?? true),
     suppressOtherKeybinds: options.suppressOtherKeybinds === true,
+    captureWindow: true,
   });
   controller.attach();
   return () => controller.destroy();
@@ -80,11 +86,12 @@ class AccessKeyController {
       this.clear();
       return;
     }
+    if (this.options.captureWindow && !event.composedPath().includes(this.root)) return;
     if (isAccessKeyModifier(event)) {
       if (this.visible || this.showTimer !== undefined) return;
       if (this.showDelay === 0) this.show();
       else {
-        this.showTimer = window.setTimeout(() => {
+        this.showTimer = this.ownerWindow.setTimeout(() => {
           this.showTimer = undefined;
           this.show();
         }, this.showDelay);
@@ -125,6 +132,14 @@ class AccessKeyController {
     private readonly options: AccessKeyControllerOptions = {},
   ) {}
 
+  private get keydownTarget(): Window | HTMLElement {
+    return this.options.captureWindow ? this.root.ownerDocument.defaultView ?? window : this.root;
+  }
+
+  private get ownerWindow(): Window {
+    return this.root.ownerDocument.defaultView ?? window;
+  }
+
   private isEnabled(): boolean {
     return this.options.enabled?.() ?? true;
   }
@@ -148,18 +163,18 @@ class AccessKeyController {
   }
 
   attach(): void {
-    this.root.addEventListener('keydown', this.keydown, true);
-    document.addEventListener('keyup', this.keyup, true);
-    document.addEventListener('visibilitychange', this.hide);
-    window.addEventListener('blur', this.hide);
+    this.keydownTarget.addEventListener('keydown', this.keydown as EventListener, true);
+    this.root.ownerDocument.addEventListener('keyup', this.keyup, true);
+    this.root.ownerDocument.addEventListener('visibilitychange', this.hide);
+    this.ownerWindow.addEventListener('blur', this.hide);
   }
 
   destroy(): void {
     this.clear();
-    this.root.removeEventListener('keydown', this.keydown, true);
-    document.removeEventListener('keyup', this.keyup, true);
-    document.removeEventListener('visibilitychange', this.hide);
-    window.removeEventListener('blur', this.hide);
+    this.keydownTarget.removeEventListener('keydown', this.keydown as EventListener, true);
+    this.root.ownerDocument.removeEventListener('keyup', this.keyup, true);
+    this.root.ownerDocument.removeEventListener('visibilitychange', this.hide);
+    this.ownerWindow.removeEventListener('blur', this.hide);
   }
 
   private show(): void {
@@ -173,7 +188,7 @@ class AccessKeyController {
 
   private cancelShowTimer(): void {
     if (this.showTimer === undefined) return;
-    window.clearTimeout(this.showTimer);
+    this.ownerWindow.clearTimeout(this.showTimer);
     this.showTimer = undefined;
   }
 
@@ -185,7 +200,7 @@ class AccessKeyController {
     for (const decoration of this.decorations) {
       const parent = decoration.parentNode;
       if (!parent) continue;
-      parent.replaceChild(document.createTextNode(decoration.textContent ?? ''), decoration);
+      parent.replaceChild(this.root.ownerDocument.createTextNode(decoration.textContent ?? ''), decoration);
       parent.normalize();
     }
     this.decorations.clear();
@@ -200,8 +215,8 @@ class AccessKeyController {
     // Reserve intuitive letters for modal actions before long lists of settings
     // consume the alphabet.
     const ordered = [
-      ...candidates.filter((target) => target instanceof HTMLButtonElement),
-      ...candidates.filter((target) => !(target instanceof HTMLButtonElement)),
+      ...candidates.filter((target) => target.instanceOf(HTMLButtonElement)),
+      ...candidates.filter((target) => !target.instanceOf(HTMLButtonElement)),
     ];
 
     for (const target of ordered) {
@@ -228,18 +243,18 @@ class AccessKeyController {
     if (target.closest('.qhf-offline-list,.prompt-results,.suggestion-item,[data-qhf-no-access-key]')) return false;
     if (target.closest('.setting-item')?.classList.contains('is-disabled')) return false;
     if (
-      target instanceof HTMLInputElement &&
+      target.instanceOf(HTMLInputElement) &&
       ['hidden', 'file', 'range', 'color', 'date', 'datetime-local', 'month', 'week', 'time'].includes(target.type)
     ) {
       return false;
     }
     const box =
-      target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')
+      target.instanceOf(HTMLInputElement) && (target.type === 'checkbox' || target.type === 'radio')
         ? target.closest('.checkbox-container') ?? target
         : target;
     const rect = box.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
-    const style = window.getComputedStyle(box);
+    const style = this.ownerWindow.getComputedStyle(box);
     return style.display !== 'none' && style.visibility !== 'hidden';
   }
 
@@ -247,19 +262,19 @@ class AccessKeyController {
     if (target.matches('button')) return target;
     const settingName = target.closest('.setting-item')?.querySelector<HTMLElement>('.setting-item-name');
     if (settingName) return settingName;
-    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+    if (target.instanceOf(HTMLInputElement) || target.instanceOf(HTMLSelectElement)) {
       const label = target.closest('label');
-      if (label) return label as HTMLElement;
+      if (label) return label;
     }
     const previous = target.previousElementSibling;
-    if (previous instanceof HTMLElement && (previous.textContent ?? '').trim() && !previous.matches('button,input,select')) {
+    if (previous?.instanceOf(HTMLElement) && (previous.textContent ?? '').trim() && !previous.matches('button,input,select')) {
       return previous;
     }
     return undefined;
   }
 
   private decorate(label: HTMLElement, key: string): boolean {
-    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    const walker = this.root.ownerDocument.createTreeWalker(label, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node) {
       if (!node.parentElement?.closest('svg')) {
@@ -268,13 +283,12 @@ class AccessKeyController {
         if (index >= 0) {
           const parent = node.parentNode;
           if (!parent) return false;
-          const decoration = document.createElement('span');
-          decoration.className = 'qhf-access-key-letter';
+          const decoration = createSpan({ cls: 'qhf-access-key-letter' });
           decoration.textContent = text.slice(index, index + 1);
           node.nodeValue = text.slice(0, index);
           parent.insertBefore(decoration, node.nextSibling);
           const rest = text.slice(index + 1);
-          if (rest) parent.insertBefore(document.createTextNode(rest), decoration.nextSibling);
+          if (rest) parent.insertBefore(this.root.ownerDocument.createTextNode(rest), decoration.nextSibling);
           this.decorations.add(decoration);
           return true;
         }
@@ -286,18 +300,18 @@ class AccessKeyController {
 
   private activate(target: HTMLElement): void {
     target.focus({ preventScroll: true });
-    if (target instanceof HTMLSelectElement) {
+    if (target.instanceOf(HTMLSelectElement)) {
       this.openSelect(target);
       return;
     }
     if (
-      target instanceof HTMLButtonElement ||
-      (target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio'))
+      target.instanceOf(HTMLButtonElement) ||
+      (target.instanceOf(HTMLInputElement) && (target.type === 'checkbox' || target.type === 'radio'))
     ) {
       target.click();
       return;
     }
-    if (target instanceof HTMLInputElement && target.type !== 'checkbox' && target.type !== 'radio') {
+    if (target.instanceOf(HTMLInputElement) && target.type !== 'checkbox' && target.type !== 'radio') {
       target.select();
     }
   }

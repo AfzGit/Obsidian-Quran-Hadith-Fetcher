@@ -226,6 +226,7 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 - `AbortSignal` is passed through HTTP providers and offline downloads.
 - `AppError` carries a user-facing message, kind (`network`, `http`, `timeout`, `parse`, `validation`, `cancelled`, `unknown`), and optional HTTP status.
 - HTTP retries cover transient statuses and network failures with bounded exponential backoff.
+- HTTP errors identify the failing online resource and include its URL, HTTP status, or retry/rate-limit context.
 - Provider health checks run concurrently; one provider throwing does not abort the others. Failures are reported together with the provider name/ID and HTTP or error code.
 
 ## UI architecture
@@ -246,7 +247,7 @@ Previous/Next navigate by the visible range step; right-click shifts the range b
 
 Plugin modals and the All-in-one view install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller in `src/obsidian/access-keys.ts` removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
 
-The All-in-one view reuses the same controller with `suppressOtherKeybinds`, so an unmatched Alt+letter chord cannot fall through to an Obsidian keybinding while the underlines are visible. Both the global **Keyboard access keys** setting and the **Access keys in the All-in-one view** setting are checked on every key event; both default to enabled. Hadith text options follow provider capabilities, so the Arabic toggle is omitted for English-only providers such as Hadith API (pages.dev).
+The All-in-one view reuses the same controller with `suppressOtherKeybinds` and window-capture key handling, so an Alt+letter chord is handled before Obsidian's global keymap and cannot trigger another keybinding. Both the global **Keyboard access keys** setting and the **Access keys in the All-in-one view** setting are checked on every key event; both default to enabled. Hadith text options follow provider capabilities, so the Arabic toggle is omitted for English-only providers such as Hadith API (pages.dev). Both All-in-one implementations also expose a Tafsir provider selector that updates the saved provider and resets its book/language to the provider's preferred edition.
 
 ## Settings and migration
 

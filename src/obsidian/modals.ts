@@ -126,7 +126,7 @@ abstract class ListNavigableSuggestModal<T> extends FuzzySuggestModal<T> {
 
   override onOpen():void{
     installModalAccessKeys(this);
-    super.onOpen();
+    void super.onOpen();
     this.listKeyHandler=event=>{
       const direction=listNavigationDirection(event);
       if(!direction) return;
@@ -349,8 +349,10 @@ export interface AllInOneOptions {
   providerReferenceDefault:boolean;
   quranProviders:AllInOneProviderOption[];
   hadithProviders:AllInOneProviderOption[];
+  tafsirProviders:AllInOneProviderOption[];
   quranProvider:string;
   hadithProvider:string;
+  tafsirProvider:string;
   quranFootnotesAvailable:boolean;
   initialTab:'quran'|'hadith';
   initialSurah?:number;
@@ -359,6 +361,7 @@ export interface AllInOneOptions {
   initialReference?:string;
   onSaveState?:(state:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string})=>void|Promise<void>;
   onProviderChange?:(kind:'quran'|'hadith',id:string)=>Promise<AllInOneProviderState>;
+  onTafsirProviderChange?:(id:string)=>void|Promise<void>;
   onFetchQuran:(reference:QuranReference,options:OutputOptions)=>void|Promise<void>;
   onFetchHadith:(collection:CollectionDefinition,references:HadithReference[],options:OutputOptions,useProviderReference:boolean)=>void|Promise<void>;
   onCancel:()=>void;
@@ -377,6 +380,7 @@ export class AllInOneModal extends Modal {
   private providerReferenceDefault:boolean;
   private quranProvider:string;
   private hadithProvider:string;
+  private tafsirProvider:string;
   private quranFootnotesAvailable:boolean;
   private quranPane!:HTMLElement;
   private hadithPane!:HTMLElement;
@@ -403,6 +407,7 @@ export class AllInOneModal extends Modal {
     this.providerReferenceDefault=config.providerReferenceDefault;
     this.quranProvider=config.quranProvider;
     this.hadithProvider=config.hadithProvider;
+    this.tafsirProvider=config.tafsirProvider;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable;
   }
 
@@ -453,6 +458,12 @@ export class AllInOneModal extends Modal {
     quranProviderSetting.addDropdown(dropdown=>{
       for(const provider of this.config.quranProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.quranProvider).onChange(value=>{void this.changeProvider('quran',value);});
+    });
+    const tafsirProviderSetting=new Setting(this.quranPane).setName('Tafsir provider');
+    setSettingNameIcon(tafsirProviderSetting,'book-open');
+    tafsirProviderSetting.addDropdown(dropdown=>{
+      for(const provider of this.config.tafsirProviders) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.tafsirProvider).onChange(value=>{void this.changeTafsirProvider(value);});
     });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
@@ -528,6 +539,16 @@ export class AllInOneModal extends Modal {
     if(this.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
     if(this.hadithSanadAvailable) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;});
+  }
+
+  private async changeTafsirProvider(id:string):Promise<void>{
+    this.errorEl?.empty();
+    try{
+      await this.config.onTafsirProviderChange?.(id);
+      this.tafsirProvider=id;
+    }catch(error){
+      this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir provider.');
+    }
   }
 
   private async changeProvider(kind:'quran'|'hadith',id:string):Promise<void>{

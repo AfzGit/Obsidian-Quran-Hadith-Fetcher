@@ -69,7 +69,7 @@ Run these commands in the command palette (`Ctrl-p`)
 
 ## Preview Window
 
-After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. Both the raw text area and the rendered view support normal text selection and show their own scrollbars. Toggling **Rendered view** preserves the scroll position, so the same narration stays visible in both views. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **Go to** box is editable and always shows the reference currently displayed, such as `2:2-3` or `1000-1010`. Left-click **Next** opens the next range at its top, while left-click **Previous** opens the previous range at its bottom; **Go** jumps to the top. Right-click **Previous** or **Next** shifts the entire selected range by one step while preserving its length, then jumps to the top or bottom respectively. Right-click **Decrease Range** or **Increase Range** changes the range by five steps. Right-click **Copy** copies without closing the preview. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab.
+After choosing output options for both the above commands, the plugin opens an editable preview. **Rendered view** is enabled by default; switch it off above the text area to edit raw Markdown. Both the raw text area and the rendered view support normal text selection and show their own scrollbars. Toggling **Rendered view** preserves the scroll position, so the same narration stays visible in both views. The preview also provides Previous/Next navigation, Decrease/Increase Range, a **Go to** reference jump, Copy, and Insert. The **Go to** box is editable and always shows the reference currently displayed, such as `2:2-3` or `1000-1010`. Left-click **Next** opens the next range at its top, while left-click **Previous** opens the previous range at its bottom; **Go** jumps to the top. Right-click **Previous** or **Next** shifts the entire selected range by one step while preserving its length, then jumps to the top or bottom respectively. Right-click **Decrease Range** or **Increase Range** changes the range by five steps. Right-click **Copy** copies without closing the preview. The **All-in-one fetcher** commands show these controls together with the Quran or Hadith book and reference inputs, either in a dialog or in a workspace tab. Both versions also include a **Tafsir provider** selector for choosing the source used when the Tafsir option is enabled.
 
 Lists used to choose providers, translations, Surahs, or Hadith collections support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the selection down or up.
 
@@ -79,7 +79,7 @@ Plugin dialogs and the All-in-one workspace tab support access-key navigation. H
 
 On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
 
-Access keys can be turned off under **Settings → General → Keyboard access keys**. A separate **Access keys in the All-in-one view** setting disables them only in the workspace tab; both are on by default. In the All-in-one tab, access-key chords are suppressed from triggering other keybindings while the underlines are visible.
+Access keys can be turned off under **Settings → General → Keyboard access keys**. A separate **Access keys in the All-in-one view** setting disables them only in the workspace tab; both are on by default. In the All-in-one tab, access-key chords are captured before Obsidian's keymap, so they do not trigger unrelated keybindings.
 
 | Action | Shortcut |
 |---|---|
@@ -120,9 +120,9 @@ The two fetch commands, both All-in-one fetcher commands, and provider health ch
 
 ## Providers
 
-Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change either provider directly from the Quran or Hadith tab. Available translations and collections depend on the selected provider.
+Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change the Quran, Hadith, and Tafsir providers directly from its Quran or Hadith tab. Available translations and collections depend on the selected provider.
 
-**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body.
+**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
 
 | Type   | Provider                                                            | Available data                                                                                                    |
 | ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -170,7 +170,7 @@ Text conversions run on fetched text before formatting. Settings can normalize c
 
 The **Normalize all salutations to ﷺ** and **Convert Variants of RA…** commands operate on the current editor selection, or on the current line when there is no selection. They do not process the entire note automatically.
 
-Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, or a custom template). Custom templates accept `$surah`, `$ayah`, and `$ayahlast`; `$surah` is required. Hadith links retain their provider URL by default. Choosing Sunnah.com or Hadith Hub overrides the provider URL for any Hadith provider; Hadith Datasets starts from each row's own Sunnah.com reference link. When using a destination link, verify that it opens the intended Hadith before relying on it in notes or research.
+Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, or a custom template). Quran Unlocked links always use the canonical `en-hilali-khan` route, regardless of which provider or translation supplied the fetched text. Custom templates accept `$surah`, `$ayah`, and `$ayahlast`; `$surah` is required. Hadith links retain their provider URL by default. Choosing Sunnah.com or Hadith Hub overrides the provider URL for any Hadith provider; Hadith Datasets starts from each row's own Sunnah.com reference link. When using a destination link, verify that it opens the intended Hadith before relying on it in notes or research.
 
 > Multiple spaces are converted into a single space automatically
 

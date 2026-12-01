@@ -149,7 +149,9 @@ export class ObsidianHttpClient implements HttpClient {
           return { status: response.status, text: response.text, headers };
         }
         if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
-          throw new AppError(response.status === 429 ? `Rate limited by ${providerLabelForUrl(url)}.` : `HTTP Code ${response.status}`, 'http', response.status);
+          throw new AppError(response.status === 429
+            ? `Rate limited by ${providerLabelForUrl(url)} (${url}).`
+            : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`, 'http', response.status);
         }
         const delay = retryAfterMs(headers) ?? backoffMs(attempt);
         await sleep(delay, signal);
@@ -162,12 +164,12 @@ export class ObsidianHttpClient implements HttpClient {
         }
         lastNetworkError = error;
         if (attempt >= policy.maxAttempts - 1) {
-          throw new AppError('Provider could not be reached.', 'network', undefined, { cause: error });
+          throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: error });
         }
         await sleep(backoffMs(attempt), signal);
       }
     }
-    throw new AppError('Provider could not be reached.', 'network', undefined, { cause: lastNetworkError });
+    throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
   }
 
   async getJson<T>(url: string, signal: AbortSignal) {
@@ -175,7 +177,7 @@ export class ObsidianHttpClient implements HttpClient {
     try {
       return { status: raw.status, json: JSON.parse(raw.text) as T, headers: raw.headers };
     } catch (e) {
-      throw new AppError('Malformed JSON response.', 'parse', raw.status, { cause: e });
+      throw new AppError(`Malformed JSON response from ${providerLabelForUrl(url)} (${url}).`, 'parse', raw.status, { cause: e });
     }
   }
 }

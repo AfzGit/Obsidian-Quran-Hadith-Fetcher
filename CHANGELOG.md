@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1
+
+- Added a Tafsir provider selector to both the All-in-one dialog and the All-in-one workspace tab.
+- Fixed All-in-one access keys so Alt/Option chords are captured before Obsidian's keymap instead of triggering global keybindings.
+- Quran Unlocked output links now always use the `en-hilali-khan` route, regardless of the selected text provider or translation.
+- HTTP failures now name the online resource and include its URL alongside the HTTP status or error code.
+- Addressed Obsidian community review warnings: cross-window `instanceOf` checks, `createSpan` usage, an ignored modal promise, and the access-key underline CSS.
+
 ## 1.3.0
 
 - Added Alt/Option access keys to the All-in-one workspace tab. While underlines are visible, access-key chords no longer trigger other keybindings.

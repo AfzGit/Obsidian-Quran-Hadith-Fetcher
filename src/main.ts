@@ -524,18 +524,22 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async pickTafsirProvider():Promise<void> {
     const providers=this.getTafsirProviderSummaries();
     new ChoiceModal(this.app,providers,p=>`${p.id===this.pluginSettings.tafsirProvider?'🚩 ':''}${p.name} — URL: ${p.url}`,async p=>{
-      this.pluginSettings.tafsirProvider=p.id;
-      try{
-        const tafsirs=await this.listTafsirs(p.id);
-        const preferred=preferredTafsirDefinition(tafsirs);
-        this.pluginSettings.tafsirId=preferred?.id ?? '';
-        this.pluginSettings.tafsirLanguage=preferred?.language ?? 'en';
-      }catch{
-        this.pluginSettings.tafsirId='';
-        this.pluginSettings.tafsirLanguage='en';
-      }
-      await this.saveSettings();
+      await this.setTafsirProvider(p.id);
     },'Select Tafsir provider').open();
+  }
+
+  async setTafsirProvider(id:string):Promise<void> {
+    this.pluginSettings.tafsirProvider=id;
+    try{
+      const tafsirs=await this.listTafsirs(id);
+      const preferred=preferredTafsirDefinition(tafsirs);
+      this.pluginSettings.tafsirId=preferred?.id ?? '';
+      this.pluginSettings.tafsirLanguage=preferred?.language ?? 'en';
+    }catch{
+      this.pluginSettings.tafsirId='';
+      this.pluginSettings.tafsirLanguage='en';
+    }
+    await this.saveSettings();
   }
 
   private async pickTafsirBook():Promise<void> {
@@ -639,12 +643,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       listCollections:signal=>this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}),
       quranProviders:()=>this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       hadithProviders:()=>this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
+      tafsirProviders:()=>this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProviderId:()=>this.pluginSettings.quranProvider,
       hadithProviderId:()=>this.pluginSettings.hadithProvider,
+      tafsirProviderId:()=>this.pluginSettings.tafsirProvider,
       quranFootnotesSupported:()=>this.quranFootnotesSupported(),
       accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled && this.pluginSettings.accessKeysInAllInOneEnabled,
       setQuranProvider:id=>this.setQuranProvider(id),
       setHadithProvider:id=>this.setHadithProvider(id),
+      setTafsirProvider:id=>this.setTafsirProvider(id),
       hadithCapabilities:collections=>this.hadithUiCapabilities(collections),
       fetchQuran:async(reference,options,target,back)=>{
         const operation=this.operations.begin();
@@ -700,8 +707,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       providerReferenceDefault:hadithCaps.providerReferenceDefault,
       quranProviders:this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       hadithProviders:this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
+      tafsirProviders:this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProvider:this.pluginSettings.quranProvider,
       hadithProvider:this.pluginSettings.hadithProvider,
+      tafsirProvider:this.pluginSettings.tafsirProvider,
       quranFootnotesAvailable:this.quranFootnotesSupported(),
       initialTab:state?.tab ?? this.pluginSettings.lastAllInOneTab,
       initialSurah:state?.surah ?? this.pluginSettings.lastAllInOneSurah,
@@ -736,6 +745,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         this.pluginSettings.lastAllInOneBook=state.book;
         this.pluginSettings.lastAllInOneReference=state.reference;
         this.scheduleSettingsSave();
+      },
+      onTafsirProviderChange:async id=>{
+        await this.setTafsirProvider(id);
       },
       onFetchQuran:async(reference,options)=>{
         await this.saveLastOptions('quran',options);
@@ -870,7 +882,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
         transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
       }
-      transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, translation.id);
+      // The generated Quran link is a stable website destination, not a
+      // provider-specific translation route. Keep Quran Unlocked's canonical
+      // Hilali-Khan route regardless of which provider supplied the text.
+      transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, 'hilali-khan');
       transformed.source.providerId = provider.metadata.id;
       const markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
       const modal=preview ?? new PreviewModal(
