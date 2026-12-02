@@ -93,7 +93,9 @@ export class QuranUnlockedProvider implements QuranProvider {
   }
 
   private withReference(result:QuranResult,reference:QuranReference,ayahs:Ayah[]):QuranResult{
-    return {...result,reference,ayahs};
+    // Cached results are shared in-process; clone the ayahs so a caller cannot
+    // mutate a value another fetch will read.
+    return {...result,reference,ayahs:ayahs.map(ayah=>structuredClone(ayah))};
   }
 
   private coversWholeSurah(reference:QuranReference):boolean{
