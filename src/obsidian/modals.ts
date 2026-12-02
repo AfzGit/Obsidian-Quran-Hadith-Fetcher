@@ -821,7 +821,9 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private renderedView=true;
   private pendingScroll:'top'|'bottom'|null=null;
   private viewGeneration=0;
-  private readonly renderComponent=new Component();
+  private renderComponent=new Component();
+  private renderTimer:number|null=null;
+  private renderGeneration=0;
   private markdown:string;
   private onBack?:()=>void;
   private onPrevious?:()=>void;
@@ -845,15 +847,35 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.onGoTo=onGoTo;
   }
   setMarkdown(markdown:string):void{
+    if(markdown===this.markdown){
+      if(this.textarea) this.textarea.value=markdown;
+      return;
+    }
     this.markdown=markdown;
     if(this.textarea) this.textarea.value=markdown;
-    if(this.renderedView) void this.renderMarkdown().then(()=>this.applyPendingScroll());
+    if(this.renderedView) this.scheduleRender();
     else this.applyPendingScroll();
+  }
+  private scheduleRender():void{
+    if(this.renderTimer!==null) window.clearTimeout(this.renderTimer);
+    // Rapid navigation can change the markdown several times per frame; render once.
+    this.renderTimer=window.setTimeout(()=>{
+      this.renderTimer=null;
+      void this.renderMarkdown().then(()=>this.applyPendingScroll());
+    },100);
   }
   private async renderMarkdown():Promise<void>{
     if(!this.renderedEl) return;
+    const generation=++this.renderGeneration;
     this.renderedEl.empty();
+    // MarkdownRenderer registers child components on the supplied Component. Reusing
+    // one across renders accumulates them until the modal closes, so rotate it.
+    const previous=this.renderComponent;
+    this.renderComponent=new Component();
+    this.renderComponent.load();
     await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+    previous.unload();
+    if(generation!==this.renderGeneration) return;
   }
   private async setRenderedView(value:boolean):Promise<void>{
     const ratio=this.capturePreviewRatio();
@@ -1048,7 +1070,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     });
     window.setTimeout(focusInsertButton,50);
   }
-  override onClose(){destroyModalAccessKeys(this);this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
+  override onClose(){destroyModalAccessKeys(this);if(this.renderTimer!==null){window.clearTimeout(this.renderTimer);this.renderTimer=null;}this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
 }
 
 

@@ -88,7 +88,9 @@ export class AllInOneView extends ItemView {
   private previewText?:HTMLTextAreaElement;
   private renderedEl?:HTMLElement;
   private renderedView=true;
-  private readonly renderComponent=new Component();
+  private renderComponent=new Component();
+  private renderTimer:number|null=null;
+  private renderGeneration=0;
   private markdown='';
   private previewNavigation:PreviewNavigation={};
   private goToRow?:HTMLElement;
@@ -136,6 +138,7 @@ export class AllInOneView extends ItemView {
     this.destroyAccessKeys?.();
     this.destroyAccessKeys=undefined;
     this.collectionsAbort?.abort();
+    if(this.renderTimer!==null){window.clearTimeout(this.renderTimer);this.renderTimer=null;}
     this.renderComponent.unload();
     this.contentEl.empty();
   }
@@ -501,12 +504,19 @@ export class AllInOneView extends ItemView {
   }
 
   private applyMarkdown(markdown:string):void{
+    if(markdown===this.markdown) return;
     this.markdown=markdown;
     if(this.previewText){
       this.previewText.value=markdown;
       this.previewText.scrollTop=0;
     }
-    if(this.renderedView) void this.renderRendered();
+    if(this.renderedView){
+      if(this.renderTimer!==null) window.clearTimeout(this.renderTimer);
+      this.renderTimer=window.setTimeout(()=>{
+        this.renderTimer=null;
+        void this.renderRendered();
+      },100);
+    }
     this.updatePreviewActions();
   }
 
@@ -553,8 +563,15 @@ export class AllInOneView extends ItemView {
 
   private async renderRendered():Promise<void>{
     if(!this.renderedEl) return;
+    const generation=++this.renderGeneration;
     this.renderedEl.empty();
+    // Rotate the component so repeated previews do not accumulate Markdown children.
+    const previous=this.renderComponent;
+    this.renderComponent=new Component();
+    this.renderComponent.load();
     await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+    previous.unload();
+    if(generation!==this.renderGeneration) return;
   }
 
   private async copyMarkdown():Promise<void>{
