@@ -7,6 +7,7 @@ import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import type { HttpClient } from '../../core/http';
 import { parseQuranUnlockedResponse } from './parser';
 import { contiguousRanges, mapWithConcurrency } from '../../core/fetch';
+import { QURAN_SURAH_AYAH_COUNTS } from '../../core/quran';
 
 const TRANSLATIONS: TranslationDefinition[] = [
   { id: 'hilali-khan', language: 'en', name: "Interpretation of the Meanings of the Noble Quran", author: 'Muhammad Taqi-ud-Din Al-Hilali and Muhammad Muhsin Khan', providerId: 'quran-unlocked' },
@@ -52,6 +53,15 @@ export class QuranUnlockedProvider implements QuranProvider {
   async fetchQuran(reference: QuranReference, translation: TranslationDefinition, ctx: FetchContext): Promise<QuranResult> {
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,i)=>reference.startAyah+i);
+    if(this.cacheEnabled()){
+      // A whole-surah entry avoids re-reading one cache record per ayah and is
+      // written whenever a fetch happens to cover the complete surah.
+      const surahEntry=await this.cache.get<QuranResult>(this.surahCacheKey(reference.surah,translation.id));
+      if(surahEntry?.value){
+        const ayahs=surahEntry.value.ayahs.filter(ayah=>numbers.includes(ayah.reference.startAyah));
+        if(ayahs.length===numbers.length) return this.withReference(surahEntry.value,reference,ayahs);
+      }
+    }
     const cached=new Map<number,CachedAyah>();
     if(this.cacheEnabled()){
       const entries=await Promise.all(numbers.map(async number=>({number,entry:await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translation.id))})));
@@ -61,12 +71,19 @@ export class QuranUnlockedProvider implements QuranProvider {
     if(missing.length){
       const ranges=contiguousRanges(missing);
       const fetched=await mapWithConcurrency(ranges,4,range=>this.fetchRange(reference.surah,range.start,range.end,translation,ctx));
+      const writes:Promise<void>[]=[];
       for(const result of fetched){
         for(const ayah of result.ayahs){
           const value={surahName:result.surahName,ayah};
           cached.set(ayah.reference.startAyah,value);
-          if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key:this.cacheKey(reference.surah,ayah.reference.startAyah,translation.id),storedAt:Date.now(),value});
+          if(this.cacheEnabled()) writes.push(setCacheBestEffort(this.cache,{version:1,key:this.cacheKey(reference.surah,ayah.reference.startAyah,translation.id),storedAt:Date.now(),value}));
         }
+      }
+      await Promise.all(writes);
+      if(this.cacheEnabled() && this.coversWholeSurah(reference)){
+        const surahAyahs=numbers.map(number=>cached.get(number)?.ayah).filter((ayah):ayah is Ayah=>Boolean(ayah));
+        const surahResult:QuranResult={kind:'quran',reference,surahName:cached.get(1)?.surahName??`Surah ${reference.surah}`,ayahs:surahAyahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:this.makeSourceUrl(reference,translation.id),retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
+        await setCacheBestEffort(this.cache,{version:1,key:this.surahCacheKey(reference.surah,translation.id),storedAt:Date.now(),value:surahResult});
       }
     }
     const ayahs=numbers.map(number=>cached.get(number)?.ayah).filter((ayah):ayah is Ayah=>Boolean(ayah));
@@ -75,7 +92,18 @@ export class QuranUnlockedProvider implements QuranProvider {
     return {kind:'quran',reference,surahName:first?.surahName??`Surah ${reference.surah}`,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:this.makeSourceUrl(reference,translation.id),retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
   }
 
+  private withReference(result:QuranResult,reference:QuranReference,ayahs:Ayah[]):QuranResult{
+    return {...result,reference,ayahs};
+  }
+
+  private coversWholeSurah(reference:QuranReference):boolean{
+    const total=QURAN_SURAH_AYAH_COUNTS[reference.surah-1];
+    return Boolean(total)&&reference.startAyah===1&&reference.endAyah===total;
+  }
+
   private cacheKey(surah:number,ayah:number,translation:string):string{return makeCacheKey({provider:this.metadata.id,surah,ayah,translation});}
+
+  private surahCacheKey(surah:number,translation:string):string{return makeCacheKey({provider:this.metadata.id,surah,translation,scope:'surah'});}
 
   private makeSourceUrl(reference:QuranReference,translationId:string):string{
     const routeId=translationId==='hilali-khan' ? 'en-hilali-khan' : translationId;

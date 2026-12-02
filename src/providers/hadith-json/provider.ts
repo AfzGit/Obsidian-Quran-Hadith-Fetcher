@@ -70,7 +70,9 @@ export class HadithJsonProvider implements HadithProvider{
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
   private readonly bookMemoryCache=new Map<string,unknown>();
   private readonly bookIndexCache=new Map<string,{source:unknown;index:Map<string,unknown>}>();
-  private readonly maxMemoryBooks=3;
+  // Whole books are large; two hot books keep navigation responsive without
+  // letting a long session hold several complete datasets in RAM.
+  private readonly maxMemoryBooks=2;
   private readonly bookLoads=new Map<string,Promise<unknown>>();
   private readonly canonicalIndexes=new Map<string,Promise<Map<string,string>>>();
   constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore){}

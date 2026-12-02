@@ -1,6 +1,8 @@
 import { Editor, MarkdownView, Modal, Notice, Plugin } from 'obsidian';
 import { ObsidianHttpClient } from './core/http';
 import { OperationManager } from './core/operation';
+import { mapWithConcurrency } from './core/fetch';
+import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
@@ -196,6 +198,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private settingsSaveQueue:Promise<void>=Promise.resolve();
   /** Coalesce high-frequency UI state writes into one persisted snapshot. */
   private settingsSaveTimer:number|null=null;
+  /** Shared signal for operations that are not tied to a user cancel action. */
+  private readonly ambientController=new AbortController();
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());
@@ -272,18 +276,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       this.flushScheduledSettingsSave();
       void this.saveSettings().catch(error=>console.warn('[Quran Hadith Fetcher] Settings write failed during unload.',error));
     }
+    this.ambientController.abort();
   }
 
   async listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]> {
-    return this.registry.getQuran(providerId).listTranslations({signal:signal ?? new AbortController().signal});
+    return this.registry.getQuran(providerId).listTranslations({signal:signal ?? this.ambientController.signal});
   }
 
   async listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]> {
-    return this.registry.getHadith(providerId).listTranslations({signal:signal ?? new AbortController().signal});
+    return this.registry.getHadith(providerId).listTranslations({signal:signal ?? this.ambientController.signal});
   }
 
   async listTafsirs(providerId:string, signal?:AbortSignal) {
-    return this.registry.getTafsir(providerId).listTafsirs({signal:signal ?? new AbortController().signal});
+    return this.registry.getTafsir(providerId).listTafsirs({signal:signal ?? this.ambientController.signal});
   }
 
   getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[]{ return this.registry.listQuran().map(p=>({id:p.metadata.id,name:p.metadata.name,url:p.metadata.projectUrl,kind:'quran'})); }
@@ -334,7 +339,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   async listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]> {
-    const ctx={signal:signal ?? new AbortController().signal};
+    const ctx={signal:signal ?? this.ambientController.signal};
     const manifest=await loadDataManifest(this.http,ctx.signal);
     let definitions=dataManifestDefinitions(manifest);
     definitions=prepareOfflineDefinitions(definitions);
@@ -374,10 +379,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async runHealthChecks():Promise<import('./domain/provider').ProviderHealth[]> {
     const providers = [...this.registry.listQuran(), ...this.registry.listHadith(), ...this.registry.listTafsir()];
-    const ctx = { signal:new AbortController().signal };
-    return Promise.all(providers.map(async provider=>{
+    const ctx = { signal:this.ambientController.signal };
+    // Bound both the per-provider wait and the fan-out: a stalled provider must
+    // not hold the whole report, and testing every provider at once can burst
+    // upstream rate limits.
+    return mapWithConcurrency(providers, 4, async provider=>{
       try{
-        const health=await provider.healthCheck(ctx);
+        const health=await withTimeout(provider.healthCheck(ctx), 10_000);
         return {...health, providerName:provider.metadata.name};
       }catch(error){
         return {
@@ -388,7 +396,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           message:error instanceof AppError ? error.userMessage : error instanceof Error ? error.message : 'Unknown error.',
         };
       }
-    }));
+    });
   }
 
   private getActiveEditor():Editor|null {

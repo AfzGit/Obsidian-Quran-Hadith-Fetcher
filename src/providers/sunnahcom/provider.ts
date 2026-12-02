@@ -195,7 +195,9 @@ export class SunnahComProvider implements HadithProvider{
   private readonly books=new Map<string,{revision:string|null;data:unknown}>();
   private readonly indexes=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   private readonly loads=new Map<string,Promise<unknown>>();
-  private readonly maxMemoryBooks=3;
+  // Whole books are large; two hot books keep navigation responsive without
+  // letting a long session hold several complete datasets in RAM.
+  private readonly maxMemoryBooks=2;
 
   constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient){}
 
