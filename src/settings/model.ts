@@ -24,7 +24,7 @@ export interface Settings {
   cacheEnabled:boolean;
   accessKeysEnabled:boolean;
   promptHadithBookDownload:boolean;
-  offlineDisabledLanguages:string[];
+  offlineLanguageFilter:string;
   romanEnglish:boolean;
   raNormalization:boolean;
   textConversionsEnabled:boolean;
@@ -89,13 +89,13 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion:17, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
+  schemaVersion:18, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
-  promptHadithBookDownload:true, offlineDisabledLanguages:[],
+  promptHadithBookDownload:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
@@ -175,7 +175,7 @@ export function migrateSettings(raw:unknown):Settings {
     ? knownDefaults
     : { ...knownDefaults, ...normalizedCommandVisibility };
   return {
-    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:17, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
+    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:18, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
     hadithProvider:removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : (typeof source.hadithProvider==='string' && source.hadithProvider.trim() ? source.hadithProvider : DEFAULT_SETTINGS.hadithProvider),
     hadithLinkDestination:source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion),
@@ -189,9 +189,9 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : (typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage),
     accessKeysEnabled:source.accessKeysEnabled !== false,
     promptHadithBookDownload:source.promptHadithBookDownload !== false,
-    offlineDisabledLanguages:Array.isArray(source.offlineDisabledLanguages)
-      ? source.offlineDisabledLanguages.filter((value):value is string => typeof value==='string' && value.trim().length>0)
-      : [],
+    offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim()
+      ? source.offlineLanguageFilter.trim()
+      : 'all',
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true,
     // Legacy setting was named `disableAllTextConversions`, so its boolean had the opposite meaning.

@@ -14,7 +14,7 @@
 - Added removal progress and success/failure notifications with freed size.
 - Added a missing Hadith book prompt with **Yes**, **No**, and **Don't ask me again**; downloads are backup-first with provider fallback, and the prompt can be re-enabled in settings.
 - Offline labels now use full language names, remove exact duplicate files, and disambiguate distinct editions that share a label.
-- Added persistent language filters below the type filters; all languages are enabled by default.
+- Added a persistent language dropdown below the type filters; it defaults to All and lists English and native language names.
 - Made offline database search fuzzy and order-independent, matching only book labels and provider text. Added type icons and `provider (Kind)` labels such as `hadith-api (Hadith)`.
 
 ## 1.4.0

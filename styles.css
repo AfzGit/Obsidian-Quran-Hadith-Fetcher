@@ -178,7 +178,6 @@
 
 .qhf-offline-filters { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem; }
 .qhf-offline-language-separator { margin:0.25rem 0 0.75rem; border:0; border-top:1px solid var(--background-modifier-border); }
-.qhf-offline-language-filters { margin-top:0.25rem; }
 .qhf-offline-filters .qhf-filter-button { transition:background-color 120ms ease, box-shadow 120ms ease, border-color 120ms ease; }
 .qhf-offline-filters button.qhf-filter-button.qhf-filter-active { background-color:var(--background-modifier-hover); border:1px solid var(--interactive-accent); box-shadow:inset 0 0 0 1px var(--interactive-accent); }
 .qhf-offline-filters .qhf-filter-button:not(.qhf-filter-active) { background-color:transparent; }

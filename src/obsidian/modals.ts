@@ -1229,7 +1229,7 @@ export class OfflineDatabaseModal extends Modal {
   private readonly providersWithDefinitions: Set<string>;
   private readonly searchText = new Map<string, string>();
   private readonly providerNames = new Map<string, string>();
-  private readonly disabledLanguages = new Set<string>();
+  private selectedLanguage = 'all';
   private readonly languages: string[] = [];
   private searchTimer: number | null = null;
   private showDownloadedOnly=false;
@@ -1245,8 +1245,8 @@ export class OfflineDatabaseModal extends Modal {
     providers:OfflineProviderSummary[],
     private readonly onInstall:(definition:OfflineDatabaseDefinition,signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>,
     private readonly onRemove:(databaseId:string)=>Promise<void>,
-    private readonly initialDisabledLanguages:readonly string[] = [],
-    private readonly onLanguageFilterChange:(disabled:string[])=>void = () => {},
+    private readonly initialLanguageFilter:string = 'all',
+    private readonly onLanguageFilterChange:(language:string)=>void = () => {},
   ) {
     super(app);
     for(const item of installed)this.states.set(item.id,item);
@@ -1267,7 +1267,9 @@ export class OfflineDatabaseModal extends Modal {
     const availableLanguages=new Set<string>();
     for(const definition of this.definitions) for(const code of definition.languages ?? []) availableLanguages.add(normalizeLanguageCode(code));
     this.languages=[...availableLanguages].sort((a,b)=>languageName(a).localeCompare(languageName(b)));
-    for(const code of initialDisabledLanguages) this.disabledLanguages.add(normalizeLanguageCode(code));
+    this.selectedLanguage = initialLanguageFilter && (initialLanguageFilter === 'all' || this.languages.includes(initialLanguageFilter))
+      ? initialLanguageFilter
+      : 'all';
     // The definition list and its searchable text are fixed for the modal's
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
     this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
@@ -1313,8 +1315,17 @@ export class OfflineDatabaseModal extends Modal {
 
     if(this.languages.length){
       this.contentEl.createEl('hr',{cls:'qhf-offline-language-separator'});
-      const languageRow=this.contentEl.createDiv({cls:'qhf-offline-filters qhf-offline-language-filters'});
-      for(const code of this.languages) this.createLanguageFilterButton(languageRow,code);
+      new Setting(this.contentEl)
+        .setName('Language')
+        .addDropdown(dropdown=>{
+          dropdown.addOption('all','All');
+          for(const code of this.languages) dropdown.addOption(code,this.languageLabel(code));
+          dropdown.setValue(this.selectedLanguage).onChange(value=>{
+            this.selectedLanguage=value;
+            this.onLanguageFilterChange(value);
+            this.render();
+          });
+        });
     }
 
     this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'});
@@ -1337,23 +1348,13 @@ export class OfflineDatabaseModal extends Modal {
     return button;
   }
 
-  private createLanguageFilterButton(parent:HTMLElement,code:string):HTMLButtonElement {
-    const button=parent.createEl('button',{text:languageName(code),cls:'qhf-filter-button'});
-    button.type='button';
-    const sync=()=>{
-      const active=!this.disabledLanguages.has(code);
-      button.setAttribute('aria-pressed',String(active));
-      button.toggleClass('qhf-filter-active',active);
-    };
-    button.onclick=()=>{
-      if(this.disabledLanguages.has(code)) this.disabledLanguages.delete(code);
-      else this.disabledLanguages.add(code);
-      this.onLanguageFilterChange([...this.disabledLanguages]);
-      sync();
-      this.render();
-    };
-    sync();
-    return button;
+  private languageLabel(code:string):string {
+    const english=languageName(code);
+    let native='';
+    try{ native=new Intl.DisplayNames([code],{type:'language'}).of(code) ?? ''; }catch{ /* unknown locale */ }
+    return native && native.toLocaleLowerCase('en-US') !== english.toLocaleLowerCase('en-US')
+      ? `${english} (${native})`
+      : english;
   }
 
   private matches(definition:OfflineDatabaseDefinition,query:string):boolean {
@@ -1368,7 +1369,7 @@ export class OfflineDatabaseModal extends Modal {
     if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
     const languages=definition.languages ?? [];
-    if(languages.length && !languages.some(code=>!this.disabledLanguages.has(normalizeLanguageCode(code)))) return false;
+    if(this.selectedLanguage!=='all' && languages.length && !languages.map(code=>normalizeLanguageCode(code)).includes(this.selectedLanguage)) return false;
     return offlineSearchMatches(this.searchText.get(definition.id) ?? '',query);
   }
 

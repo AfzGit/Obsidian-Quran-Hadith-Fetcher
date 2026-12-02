@@ -346,8 +346,8 @@ export class FetcherSettingTab extends PluginSettingTab {
           new OfflineDatabaseModal(this.app,definitions,installed,providers,
             async(definition,signal,progress)=>this.plugin.installOfflineDatabase(definition,signal,progress),
             async(databaseId)=>this.plugin.removeOfflineDatabase(databaseId),
-            this.plugin.pluginSettings.offlineDisabledLanguages ?? [],
-            disabled=>{ this.plugin.pluginSettings.offlineDisabledLanguages=disabled; void this.plugin.saveSettings(); },
+            this.plugin.pluginSettings.offlineLanguageFilter ?? 'all',
+            language=>{ this.plugin.pluginSettings.offlineLanguageFilter=language; void this.plugin.saveSettings(); },
           ).open();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }

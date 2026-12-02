@@ -644,8 +644,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       new OfflineDatabaseModal(this.app,definitions,installed,providers,
         async(definition,signal,progress)=>this.installOfflineDatabase(definition,signal,progress),
         async(databaseId)=>this.removeOfflineDatabase(databaseId),
-        this.pluginSettings.offlineDisabledLanguages ?? [],
-        disabled=>{ this.pluginSettings.offlineDisabledLanguages=disabled; void this.saveSettings(); },
+        this.pluginSettings.offlineLanguageFilter ?? 'all',
+        language=>{ this.pluginSettings.offlineLanguageFilter=language; void this.saveSettings(); },
       ).open();
     } catch(error) { new Notice(errorToNotice(error)); }
   }
