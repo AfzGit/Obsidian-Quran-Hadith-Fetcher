@@ -1261,7 +1261,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private shouldOfferHadithDownload(error:unknown):boolean {
     if(!(error instanceof AppError)) return false;
-    return shouldOfferOfflineBookDownload(error.kind, this.pluginSettings.promptHadithBookDownload !== false);
+    return shouldOfferOfflineBookDownload(error.kind, error.status, this.pluginSettings.promptHadithBookDownload !== false);
   }
 
   /**

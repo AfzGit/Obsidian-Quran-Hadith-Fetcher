@@ -44,6 +44,12 @@ test('Muslim validation accepts alphabetic suffixes but rejects them elsewhere',
 });
 
 
+test('Hadith validation rejects impossible numbers before any provider request',()=>{
+  const collections=[{id:'bukhari',name:'Bukhari',providerId:'hadith-api'}];
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:10000000},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:999999},collections),null);
+});
+
 test('Hadith validation enforces range limits',()=>{
   const collections=[{id:'bukhari',name:'Bukhari',providerId:'hadith-api'}];
   assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:5},collections,5),null);

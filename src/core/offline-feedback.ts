@@ -4,9 +4,21 @@ import type { AppError } from './errors';
 /** Errors that mean a remote provider could not supply the requested passage. */
 export type OfflineFetchErrorKind = AppError['kind'];
 
-/** Every remote failure except cancellation and input validation offers a book download. */
-export function shouldOfferOfflineBookDownload(kind: OfflineFetchErrorKind, promptEnabled: boolean): boolean {
-  return promptEnabled && kind !== 'cancelled' && kind !== 'validation';
+/**
+ * Only provider-availability failures offer a book download. A missing Hadith
+ * (`parse`/404) or invalid input will not be helped by downloading the book
+ * because the provider legitimately does not expose that narration.
+ */
+export function shouldOfferOfflineBookDownload(
+  kind: OfflineFetchErrorKind,
+  status: number | undefined,
+  promptEnabled: boolean,
+): boolean {
+  if (!promptEnabled) return false;
+  if (kind === 'network' || kind === 'timeout') return true;
+  if (kind !== 'http') return false;
+  if (status === undefined) return true;
+  return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 /** Hostname shown in download notices; falls back to a generic label. */

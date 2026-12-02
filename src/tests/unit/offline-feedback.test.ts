@@ -46,11 +46,20 @@ test('install and removal success messages include useful details', () => {
   assert.equal(removeSuccessMessage('Sahih Al-Bukhari', 0), 'Removed Sahih Al-Bukhari.');
 });
 
-test('every remote fetch failure offers a book download except cancellation and validation', () => {
-  for (const kind of ['network', 'http', 'timeout', 'parse', 'unknown'] as const) {
-    assert.equal(shouldOfferOfflineBookDownload(kind, true), true, kind);
-  }
-  assert.equal(shouldOfferOfflineBookDownload('cancelled', true), false);
-  assert.equal(shouldOfferOfflineBookDownload('validation', true), false);
-  assert.equal(shouldOfferOfflineBookDownload('http', false), false);
+test('only provider-availability failures offer a book download', () => {
+  assert.equal(shouldOfferOfflineBookDownload('network', undefined, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('timeout', undefined, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 429, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 500, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 503, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 408, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', undefined, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 404, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('http', 400, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('parse', undefined, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('parse', 404, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('unknown', undefined, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('cancelled', undefined, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('validation', undefined, true), false);
+  assert.equal(shouldOfferOfflineBookDownload('http', 429, false), false);
 });

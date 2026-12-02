@@ -35,7 +35,7 @@ function hadithNumberValue(value: HadithReference['hadithNumber']): number | nul
 }
 
 function isValidHadithNumber(value: HadithReference['hadithNumber'], allowAlphabetic: boolean, allowExtended=false): boolean {
-  if (typeof value === 'number') return Number.isInteger(value) && value > 0;
+  if (typeof value === 'number') return Number.isInteger(value) && value > 0 && value <= 999_999;
   if (allowExtended) return /^(?:[a-z]+)?\d{1,6}[a-z]{0,2}$/iu.test(value);
   return allowAlphabetic ? /^\d{1,6}[a-z]?$/iu.test(value) : /^\d{1,6}$/u.test(value);
 }
