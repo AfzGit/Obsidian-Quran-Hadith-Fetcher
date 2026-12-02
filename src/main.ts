@@ -27,7 +27,7 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
-import { fetchDatabaseBackupDefinitions } from './core/database-backup';
+import { fetchDatabaseBackupCatalog } from './core/database-backup';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
 import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, type PreviewTarget } from './obsidian/modals';
@@ -332,10 +332,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const ctx={signal:signal ?? new AbortController().signal};
     let definitions:OfflineDatabaseDefinition[]|undefined;
     // Prefer the published GitHub backup so opening the manager and downloading
-    // databases does not consume provider APIs. Any GitHub failure falls back to
-    // the providers' own definitions.
+    // databases does not consume provider APIs. Databases whose backup asset is
+    // missing fall back to their provider URL; 404 sources are omitted entirely.
     try{
-      definitions=await fetchDatabaseBackupDefinitions(this.http,ctx.signal);
+      const catalog=await fetchDatabaseBackupCatalog(this.http,ctx.signal);
+      if(catalog) definitions=[...catalog.databases,...catalog.fallbacks];
     }catch{
       definitions=undefined;
     }

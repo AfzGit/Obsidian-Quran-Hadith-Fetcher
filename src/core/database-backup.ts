@@ -1,5 +1,5 @@
 import type { HttpClient } from './http';
-import type { OfflineDatabaseCategory, OfflineDatabaseDefinition } from '../domain/offline';
+import type { OfflineDatabaseCategory, OfflineDatabaseDefinition, OfflineDatabasePart } from '../domain/offline';
 
 export const DATABASE_BACKUP_RELEASE_PREFIX = 'database-backup-';
 export const DATABASE_BACKUP_INDEX_FILE = 'index.json';
@@ -27,10 +27,28 @@ export interface DatabaseBackupEntry {
   sha256?: string;
 }
 
+export interface DatabaseBackupUnavailable {
+  id: string;
+  providerId: string;
+  kind: 'quran' | 'hadith' | 'tafsir';
+  label: string;
+  reason: string;
+}
+
 export interface DatabaseBackupIndex {
   version: 1;
   createdAt?: string;
   databases: readonly DatabaseBackupEntry[];
+  /** Databases that failed transiently and should still be offered via the provider. */
+  fallbacks?: readonly OfflineDatabaseDefinition[];
+  /** Databases whose upstream resource returned 404 and must not be offered. */
+  unavailable?: readonly DatabaseBackupUnavailable[];
+}
+
+export interface DatabaseBackupCatalog {
+  databases: OfflineDatabaseDefinition[];
+  fallbacks: OfflineDatabaseDefinition[];
+  unavailable: readonly DatabaseBackupUnavailable[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -130,6 +148,61 @@ function parseEntry(value: unknown): DatabaseBackupEntry | undefined {
   };
 }
 
+function parsePart(value: unknown): OfflineDatabasePart | undefined {
+  if (!isRecord(value)) return undefined;
+  const id = text(value.id);
+  const label = text(value.label);
+  const url = text(value.url);
+  const fileName = text(value.fileName);
+  if (!id || !label || !url || !fileName) return undefined;
+  if (!/^https?:\/\//iu.test(url)) return undefined;
+  return { id, label, url, fileName };
+}
+
+function parseFallbackDefinition(value: unknown): OfflineDatabaseDefinition | undefined {
+  if (!isRecord(value)) return undefined;
+  const id = text(value.id);
+  const providerId = text(value.providerId);
+  const kind = value.kind;
+  const label = text(value.label);
+  const description = text(value.description);
+  if (!id || !providerId || !label || !description) return undefined;
+  if (kind !== 'quran' && kind !== 'hadith' && kind !== 'tafsir') return undefined;
+  if (!Array.isArray(value.parts)) return undefined;
+  const parts: OfflineDatabasePart[] = [];
+  const seenParts = new Set<string>();
+  for (const part of value.parts) {
+    const parsed = parsePart(part);
+    if (!parsed || seenParts.has(parsed.id)) continue;
+    seenParts.add(parsed.id);
+    parts.push(parsed);
+  }
+  if (!parts.length) return undefined;
+  const category = CATEGORIES.includes(value.category as OfflineDatabaseCategory)
+    ? value.category as OfflineDatabaseCategory
+    : undefined;
+  const categories = Array.isArray(value.categories)
+    ? value.categories.filter((item): item is OfflineDatabaseCategory => CATEGORIES.includes(item as OfflineDatabaseCategory))
+    : undefined;
+  return {
+    id, providerId, kind, label, description, parts,
+    ...(category ? { category } : {}),
+    ...(categories?.length ? { categories } : {}),
+  };
+}
+
+function parseUnavailable(value: unknown): DatabaseBackupUnavailable | undefined {
+  if (!isRecord(value)) return undefined;
+  const id = text(value.id);
+  const providerId = text(value.providerId);
+  const kind = value.kind;
+  const label = text(value.label);
+  const reason = text(value.reason);
+  if (!id || !providerId || !label || !reason) return undefined;
+  if (kind !== 'quran' && kind !== 'hadith' && kind !== 'tafsir') return undefined;
+  return { id, providerId, kind, label, reason };
+}
+
 export function parseDatabaseBackupIndex(raw: unknown): DatabaseBackupIndex {
   if (!isRecord(raw) || raw.version !== DATABASE_BACKUP_INDEX_VERSION) {
     throw new Error('The database backup index has an unsupported format.');
@@ -143,7 +216,29 @@ export function parseDatabaseBackupIndex(raw: unknown): DatabaseBackupIndex {
     seen.add(entry.id);
     databases.push(entry);
   }
-  return { version: 1, ...(text(raw.createdAt) ? { createdAt: text(raw.createdAt) } : {}), databases };
+  const fallbacks: OfflineDatabaseDefinition[] = [];
+  if (Array.isArray(raw.fallbacks)) {
+    for (const value of raw.fallbacks) {
+      const definition = parseFallbackDefinition(value);
+      if (!definition || seen.has(definition.id) || fallbacks.some(item => item.id === definition.id)) continue;
+      fallbacks.push(definition);
+    }
+  }
+  const unavailable: DatabaseBackupUnavailable[] = [];
+  if (Array.isArray(raw.unavailable)) {
+    for (const value of raw.unavailable) {
+      const entry = parseUnavailable(value);
+      if (!entry || seen.has(entry.id) || unavailable.some(item => item.id === entry.id)) continue;
+      unavailable.push(entry);
+    }
+  }
+  return {
+    version: 1,
+    ...(text(raw.createdAt) ? { createdAt: text(raw.createdAt) } : {}),
+    databases,
+    ...(fallbacks.length ? { fallbacks } : {}),
+    ...(unavailable.length ? { unavailable } : {}),
+  };
 }
 
 export async function loadDatabaseBackupIndex(
@@ -183,17 +278,40 @@ export function databaseBackupDefinitions(
   }));
 }
 
+/** Provider-backed definitions for databases whose backup asset is unavailable. */
+export function databaseBackupFallbackDefinitions(index: DatabaseBackupIndex): OfflineDatabaseDefinition[] {
+  return (index.fallbacks ?? []).map(definition => ({
+    ...definition,
+    parts: definition.parts.map(part => ({ ...part })),
+  }));
+}
+
 /**
- * Load the latest backup definitions. Undefined means no backup release exists;
+ * Load the latest backup catalog. Undefined means no backup release exists;
  * callers should then use the providers' own download definitions.
+ */
+export async function fetchDatabaseBackupCatalog(
+  http: HttpClient,
+  signal: AbortSignal,
+): Promise<DatabaseBackupCatalog | undefined> {
+  const snapshot = await resolveLatestDatabaseBackup(http, signal);
+  if (!snapshot) return undefined;
+  const index = await loadDatabaseBackupIndex(http, snapshot, signal);
+  const databases = databaseBackupDefinitions(index, snapshot);
+  const fallbacks = databaseBackupFallbackDefinitions(index);
+  const unavailable = index.unavailable ?? [];
+  if (!databases.length && !fallbacks.length && !unavailable.length) return undefined;
+  return { databases, fallbacks, unavailable };
+}
+
+/**
+ * Backward-compatible wrapper returning only the backup-asset definitions.
  */
 export async function fetchDatabaseBackupDefinitions(
   http: HttpClient,
   signal: AbortSignal,
 ): Promise<OfflineDatabaseDefinition[] | undefined> {
-  const snapshot = await resolveLatestDatabaseBackup(http, signal);
-  if (!snapshot) return undefined;
-  const index = await loadDatabaseBackupIndex(http, snapshot, signal);
-  const definitions = databaseBackupDefinitions(index, snapshot);
-  return definitions.length ? definitions : undefined;
+  const catalog = await fetchDatabaseBackupCatalog(http, signal);
+  if (!catalog) return undefined;
+  return catalog.databases;
 }

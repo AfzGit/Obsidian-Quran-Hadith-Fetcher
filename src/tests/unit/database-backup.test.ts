@@ -4,6 +4,7 @@ import {
   databaseBackupAssetUrl,
   databaseBackupDefinitions,
   databaseBackupFileName,
+  fetchDatabaseBackupCatalog,
   fetchDatabaseBackupDefinitions,
   parseDatabaseBackupIndex,
   resolveLatestDatabaseBackup,
@@ -117,4 +118,38 @@ test('database backup definitions preserve categories and ordering', () => {
   }, { tag: 'database-backup-2026-12-02', date: '2026-12-02' });
   assert.equal(definitions[0]?.category, 'quran');
   assert.deepEqual(definitions[0]?.categories, ['quran']);
+});
+
+test('database backup catalog keeps provider fallbacks and omits 404 databases', async () => {
+  const indexUrl = databaseBackupAssetUrl('database-backup-2026-12-02', 'index.json');
+  const http = new FakeHttp({
+    [releasesUrl]: [{ tag_name: 'database-backup-2026-12-02', published_at: '2026-12-02T00:00:00Z' }],
+    [indexUrl]: {
+      version: 1,
+      databases: [],
+      fallbacks: [{
+        id: 'hadith-unlocked:bukhari',
+        providerId: 'hadith-unlocked',
+        kind: 'hadith',
+        label: 'Sahih Al-Bukhari',
+        description: 'Provider fallback',
+        parts: [{ id: 'book', label: 'Book', url: 'https://hadithunlocked.com/bukhari.json', fileName: 'book.json' }],
+      }],
+      unavailable: [{
+        id: 'tafsir-spa5k:missing',
+        providerId: 'tafsir-spa5k',
+        kind: 'tafsir',
+        label: 'Missing Tafsir',
+        reason: 'HTTP 404',
+      }],
+    },
+  });
+  const catalog = await fetchDatabaseBackupCatalog(http, signal());
+  assert.ok(catalog);
+  assert.equal(catalog.databases.length, 0);
+  assert.equal(catalog.fallbacks.length, 1);
+  assert.equal(catalog.fallbacks[0]?.parts[0]?.url, 'https://hadithunlocked.com/bukhari.json');
+  assert.equal(catalog.fallbacks[0]?.parts[0]?.bundle, undefined);
+  assert.equal(catalog.unavailable.length, 1);
+  assert.equal(catalog.unavailable[0]?.reason, 'HTTP 404');
 });

@@ -67,6 +67,22 @@ const files = fs.readdirSync(DIR).filter(file => file.endsWith('.json'));
 if (files.length !== index.databases.length + 1) {
   problems.push(`Expected ${index.databases.length + 1} JSON files, found ${files.length}`);
 }
+for (const fallback of index.fallbacks ?? []) {
+  if (!fallback?.id || !Array.isArray(fallback.parts) || !fallback.parts.length) {
+    problems.push('Invalid fallback definition');
+    continue;
+  }
+  if (seenIds.has(fallback.id)) problems.push(`Duplicate database ID: ${fallback.id}`);
+  seenIds.add(fallback.id);
+  for (const part of fallback.parts) {
+    if (!/^https?:\/\//u.test(String(part?.url ?? ''))) problems.push(`Invalid fallback URL: ${fallback.id}`);
+  }
+}
+for (const entry of index.unavailable ?? []) {
+  if (!entry?.id || !entry.reason) problems.push('Invalid unavailable entry');
+  if (seenIds.has(entry.id)) problems.push(`Duplicate database ID: ${entry.id}`);
+  seenIds.add(entry.id);
+}
 if (index.databases.length >= 1000) {
   problems.push(`GitHub allows fewer than 1,000 assets per release; found ${index.databases.length}`);
 }

@@ -348,13 +348,42 @@ async function main() {
   // never points at a missing or partial asset.
 
   index.sort((a, b) => `${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
-  const indexText = JSON.stringify({ version: 1, createdAt: new Date().toISOString(), databases: index }, null, 0);
+  const availableIds = new Set(index.map(entry => entry.id));
+  const failuresById = new Map();
+  for (const failure of failures) {
+    const list = failuresById.get(failure.id) ?? [];
+    list.push(failure);
+    failuresById.set(failure.id, list);
+  }
+  const fallbacks = [];
+  const unavailable = [];
+  for (const definition of list) {
+    if (availableIds.has(definition.id)) continue;
+    const dbFailures = failuresById.get(definition.id) ?? [];
+    if (!dbFailures.length) continue;
+    if (dbFailures.some(failure => /HTTP 404\b/u.test(failure.error))) {
+      unavailable.push({
+        id: definition.id,
+        providerId: definition.providerId,
+        kind: definition.kind,
+        label: definition.label,
+        reason: 'HTTP 404',
+      });
+    } else {
+      fallbacks.push(definition);
+    }
+  }
+  fallbacks.sort((a, b) => `${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+  unavailable.sort((a, b) => `${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+  const indexText = JSON.stringify({ version: 1, createdAt: new Date().toISOString(), databases: index, fallbacks, unavailable }, null, 0);
   fs.writeFileSync(path.join(OUT_DIR, DATABASE_BACKUP_INDEX_FILE), indexText);
 
   const totalBytes = index.reduce((sum, entry) => sum + entry.bytes, 0)
     + Buffer.byteLength(indexText);
   console.log('');
   console.log(`Wrote ${index.length} database files + ${DATABASE_BACKUP_INDEX_FILE}`);
+  console.log(`Provider fallbacks: ${fallbacks.length}`);
+  console.log(`Unavailable (404): ${unavailable.length}`);
   console.log(`Total size: ${(totalBytes / 1024 / 1024).toFixed(1)} MB`);
   if (failures.length) {
     console.log(`Skipped ${failures.length} failed database(s):`);
@@ -364,6 +393,8 @@ async function main() {
   fs.writeFileSync(path.join(ROOT, 'databases-download-report.json'), JSON.stringify({
     createdAt: new Date().toISOString(),
     databases: index.length,
+    fallbacks: fallbacks.map(item => item.id),
+    unavailable: unavailable.map(item => item.id),
     failures,
   }, null, 2));
 }
