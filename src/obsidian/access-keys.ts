@@ -29,6 +29,11 @@ export function setAccessKeysEnabled(predicate: () => boolean): void {
   accessKeysEnabled = predicate;
 }
 
+/** Disable access keys when the plugin unloads so a stale closure cannot survive. */
+export function resetAccessKeysEnabled(): void {
+  accessKeysEnabled = () => false;
+}
+
 const controllers = new WeakMap<Modal, AccessKeyController>();
 
 /**

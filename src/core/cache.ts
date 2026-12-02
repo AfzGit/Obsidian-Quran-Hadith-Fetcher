@@ -186,6 +186,13 @@ export function makeCacheKey(parts: Record<string, string | number | undefined>)
   return Object.keys(parts).sort().map((key) => `${key}=${encodeURIComponent(String(parts[key] ?? ''))}`).join('&');
 }
 
+/** Compact filename component for a persistent cache key (see PersistentJsonCache). */
+function hashKey(value: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 export interface JsonFileAdapter {
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
@@ -226,8 +233,10 @@ export class PersistentJsonCache implements PersistentJsonStore {
   }
 
   private path(key: string): string {
-    const safe = encodeURIComponent(key).replace(/%/gu, '_').slice(0, 180) || 'cache';
-    return `${this.root}/${safe}.json`;
+    // Hash instead of truncating: long URL-shaped keys could otherwise share a
+    // filename and evict each other. The stored key is still verified on read, so
+    // a collision becomes a cache miss rather than returning another entry.
+    return `${this.root}/${hashKey(key)}.json`;
   }
 
   async get<T>(key: string): Promise<T | null> {

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Binary database downloads now have a five-minute timeout instead of hanging indefinitely, and cancellation takes effect immediately while a request is in flight.
+- Unified the text and binary retry paths so timeout, backoff, and retry behavior cannot drift.
+- Offline install recovery is retried after a transient failure, and a second concurrent install can cancel its own wait without cancelling the shared install.
+- ZIP extraction now rejects truncated headers, too many entries, and oversized entries or archives before allocating unbounded memory.
+- Whole-book caches keep two hot books instead of three; health checks run with bounded concurrency and a 10-second per-provider limit.
+- Quranpedia falls back to known translations when its catalog request fails, and provider catalogs refresh after ten minutes.
+- Hadith and Tafsir ranges are capped before they expand into hundreds of requests.
+- Fetch limits are clamped to a safe maximum during settings migration.
+- Preview rendering is debounced, and Markdown child components are rotated so long preview sessions do not accumulate handlers.
+- The sql.js bundle patch now fails the build if sql.js changes, release tags accept an optional `v` prefix, and changelog extraction accepts bracketed headings.
+
 ## 1.5.5
 
 - Replaced the remaining `document.createDocumentFragment()` calls with Obsidian’s `createFragment()` helper to clear the `obsidianmd/prefer-create-el` review warning.

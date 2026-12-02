@@ -43,7 +43,7 @@ import { QURAN_WEBSITES } from './core/url';
 import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
-import { setAccessKeysEnabled } from './obsidian/access-keys';
+import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
 import { createLoadingNotice } from './obsidian/loading-notice';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
@@ -277,6 +277,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       void this.saveSettings().catch(error=>console.warn('[Quran Hadith Fetcher] Settings write failed during unload.',error));
     }
     this.ambientController.abort();
+    resetAccessKeysEnabled();
   }
 
   async listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]> {
