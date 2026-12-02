@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.5
+
+- Replaced the remaining `document.createDocumentFragment()` calls with Obsidian’s `createFragment()` helper to clear the `obsidianmd/prefer-create-el` review warning.
+- Loading notices and offline progress notices keep the same behavior and markup.
+
 ## 1.5.1
 
 - Replaced GitHub release-API discovery with a static manifest and a rolling `data` release, so catalog requests do not consume the GitHub REST rate limit.

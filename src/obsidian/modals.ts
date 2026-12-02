@@ -1130,7 +1130,7 @@ interface OfflineProgressNotice {
 }
 
 function createOfflineProgressNotice(title:string,indeterminate=false):OfflineProgressNotice {
-  const fragment=document.createDocumentFragment();
+  const fragment=createFragment();
   const container=createDiv({cls:'qhf-offline-notice'});
   const titleEl=container.createDiv({cls:'qhf-offline-notice-title',text:title});
   const progressEl=container.createEl('progress',{cls:'qhf-offline-notice-progress'});
