@@ -165,7 +165,7 @@ npm run clean:test && npx tsc -p tsconfig.test.json
 node scripts/backup-databases.cjs
 ```
 
-The generator writes `Databases/file-(index).json` and one `Databases/file-(<database-id>).json` bundle per database. It prefers installed vault copies and `release-sunnahcom/` assets before downloading, and it excludes databases that fail, so the index never points at a missing asset. Review `databases-download-report.json` for skipped databases and rerun before publishing if needed.
+The generator writes `Databases/file-index.json` and one `Databases/file-<database-id>.json` bundle per database. It prefers installed vault copies and `release-sunnahcom/` assets before downloading, and it excludes databases that fail, so the index never points at a missing asset. Review `databases-download-report.json` for skipped databases and rerun before publishing if needed.
 
 Upload the result as its own release. Keep each release under GitHub's 1,000-asset limit and do not overwrite an existing dated backup:
 
@@ -175,7 +175,7 @@ gh release create database-backup-2026-12-02 Databases/*.json \
   --notes "Flat offline database backup for the plugin." --latest=false
 ```
 
-The release title is the human-facing **Database Backup YYYY-MM-DD** name; the tag must keep the `database-backup-` prefix because that is what the plugin resolves. Publish a new dated release instead of replacing assets in place.
+The release title is the human-facing **Database Backup YYYY-MM-DD** name; the tag must keep the `database-backup-` prefix because that is what the plugin resolves. Asset names avoid parentheses because GitHub normalizes them during upload, which would break the index-to-asset URL. Publish a new dated release instead of replacing assets in place.
 
 ## Ongoing maintenance
 

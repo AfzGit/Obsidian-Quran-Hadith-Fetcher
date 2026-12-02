@@ -2,7 +2,7 @@ import type { HttpClient } from './http';
 import type { OfflineDatabaseCategory, OfflineDatabaseDefinition } from '../domain/offline';
 
 export const DATABASE_BACKUP_RELEASE_PREFIX = 'database-backup-';
-export const DATABASE_BACKUP_INDEX_FILE = 'file-(index).json';
+export const DATABASE_BACKUP_INDEX_FILE = 'file-index.json';
 export const DATABASE_BACKUP_INDEX_VERSION = 1;
 
 const RELEASES_API = 'https://api.github.com/repos/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases?per_page=100';
@@ -53,9 +53,9 @@ function databaseBackupTitleDate(name: string): string | undefined {
 }
 
 /**
- * Stable asset name for one offline database. The database ID is flattened so
- * every release asset stays in the requested `file-(name).json` shape without
- * creating subdirectories.
+ * Stable asset name for one offline database. Parentheses are deliberately
+ * avoided: GitHub normalizes them when uploading release assets, which would
+ * make the index URL differ from the stored asset name.
  */
 export function databaseBackupFileName(databaseId: string): string {
   const slug = databaseId
@@ -63,7 +63,7 @@ export function databaseBackupFileName(databaseId: string): string {
     .replace(/-+/gu, '-')
     .replace(/^-+|-+$/gu, '')
     .slice(0, 180) || 'database';
-  return `file-(${slug}).json`;
+  return `file-${slug}.json`;
 }
 
 function encodeAsset(file: string): string {
@@ -108,7 +108,7 @@ function parseEntry(value: unknown): DatabaseBackupEntry | undefined {
   const file = text(value.file);
   if (!id || !providerId || !label || !description || !file) return undefined;
   if (kind !== 'quran' && kind !== 'hadith' && kind !== 'tafsir') return undefined;
-  if (!file.startsWith('file-(') || !file.endsWith(').json')) return undefined;
+  if (!file.startsWith('file-') || !file.endsWith('.json')) return undefined;
   const category = CATEGORIES.includes(value.category as OfflineDatabaseCategory)
     ? value.category as OfflineDatabaseCategory
     : undefined;

@@ -267,9 +267,12 @@ async function main() {
   if (index.length) console.log(`Resuming with ${index.length} existing database file(s)`);
 
   const queue = [];
-  for (const state of states) {
-    if (state.written) continue;
-    for (const part of state.definition.parts) queue.push({ state, part });
+  const indexOnly = process.argv.includes('--index-only');
+  if (!indexOnly) {
+    for (const state of states) {
+      if (state.written) continue;
+      for (const part of state.definition.parts) queue.push({ state, part });
+    }
   }
 
   let downloadedParts = 0;
