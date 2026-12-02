@@ -1,6 +1,7 @@
 import type { OfflineDatabaseCategory, OfflineDatabaseDefinition, InstalledOfflineDatabase } from '../domain/offline';
 import type { ProviderKind } from '../domain/models';
 import type { HttpClient } from './http';
+import { isInternetUnavailable } from './errors';
 
 export const DATA_RELEASE_TAG = 'data';
 export const DATA_RELEASE_BASE_URL = `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/${DATA_RELEASE_TAG}`;
@@ -263,7 +264,10 @@ export async function loadDataManifest(
     );
   } catch (error) {
     if (manifestCache) return manifestCache.manifest;
-    throw new DataManifestUnavailableError(undefined, { cause: error });
+    throw new DataManifestUnavailableError(
+      isInternetUnavailable(error) ? 'Internet is not reachable. Check your connection.' : undefined,
+      { cause: error },
+    );
   }
   if (raw.status === 304 && manifestCache) {
     manifestCache.fetchedAt = now;

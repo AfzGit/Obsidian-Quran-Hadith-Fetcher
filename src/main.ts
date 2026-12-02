@@ -1,7 +1,7 @@
 import { Editor, MarkdownView, Notice, Plugin } from 'obsidian';
 import { ObsidianHttpClient } from './core/http';
 import { OperationManager } from './core/operation';
-import { errorToNotice, AppError } from './core/errors';
+import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
@@ -1201,13 +1201,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       }
       if (!this.operations.isCurrent(id)) return;
       const collectionId=refs[0]?.collectionId;
+      const detail=errorToNotice(error);
+      if(collectionId && isInternetUnavailable(error)){
+        new Notice(`Internet is not reachable. Check your connection.\n${detail}`,12000);
+        return;
+      }
       if(collectionId && this.shouldOfferHadithDownload(error)){
+        new Notice(detail,8000);
         void this.promptForMissingHadithBook(this.pluginSettings.hadithProvider,collectionId,error,()=>{
           if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,refs,id,signal,opts,collections,preview,back);
         });
         return;
       }
-      new Notice(errorToNotice(error));
+      new Notice(detail);
     }
   }
 

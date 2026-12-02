@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
+import { AppError } from '../../core/errors.js';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition } from '../../domain/offline.js';
 import {
   DataManifestError,
@@ -167,6 +168,18 @@ test('manifest loading sends and honors an ETag', async () => {
   const second = await loadDataManifest(http, signal, 10 * 60 * 1000 + 1);
   assert.equal(second.datasets['hadith-api__bukhari__eng']?.version, 3);
   assert.deepEqual(headersSeen[1], { 'If-None-Match': '"v1"' });
+});
+
+test('manifest loading reports an unreachable internet connection clearly', async () => {
+  resetDataManifestCache();
+  const offline: HttpClient = {
+    getText: async () => { throw new AppError('Could not reach github.com.', 'network'); },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await assert.rejects(
+    () => loadDataManifest(offline, new AbortController().signal, 1_000),
+    (error: unknown) => error instanceof DataManifestUnavailableError && /Internet is not reachable/u.test(error.message),
+  );
 });
 
 test('an unsupported manifest is reported as a manifest error, not a network error', async () => {
