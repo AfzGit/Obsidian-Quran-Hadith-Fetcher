@@ -8,6 +8,8 @@
 - Added interrupted-install recovery on startup: complete backups or temporary copies are restored, and stale leftovers are cleaned up.
 - Added `scripts/build-manifest.mjs`, deterministic manifest versioning, workflow input validation, and a manual **Publish offline data** workflow.
 - Updated offline documentation for manifest-driven publishing and known mobile limits.
+## 1.5.2
+
 - Refactored offline distribution to be GitHub-only: removed provider-URL fallbacks, removed runtime provider `listOfflineDatabases()` discovery, rejected non-data-release install definitions, and made missing-book prompts manifest-only. Installed books remain readable when the manifest is unavailable, but new installs and updates are disabled.
 - The missing-book prompt now appears only for provider-availability failures—network, timeout, 408/425/429, and 5xx responses. Invalid references, missing Hadith numbers, numbers the selected provider does not carry, malformed responses, and client validation errors no longer offer a download. The underlying error is shown first, an unreachable internet connection shows a connection notification instead of the download prompt, and the prompt displays the published download size.
 - Opening the offline database manager now shows a loading notice describing manifest lookup, catalog preparation, and installed-metadata loading.
