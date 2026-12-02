@@ -274,6 +274,8 @@ test('Hadith API discovers all books exposed by its editions catalog',async()=>{
     },
   };
   const provider=new HadithApiProvider(http,()=>false);
+  await provider.listCollections({signal:abortSignal()});
+  await new Promise(resolve=>setTimeout(resolve,0));
   const collections=await provider.listCollections({signal:abortSignal()});
   assert.equal(collections.length,2);
   assert.deepEqual(collections.find(c=>c.id==='custom'),{id:'custom',name:'Custom Collection',providerId:'hadith-api',author:'Author',arabicEdition:'ara-custom',englishEdition:'eng-custom'});
