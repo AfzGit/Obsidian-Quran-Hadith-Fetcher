@@ -4,8 +4,7 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../doma
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { normalizeLanguageCode } from '../../core/languages';
-import { parseQuranApiEdition } from './parser';
+import { languageName, normalizeLanguageCode } from '../../core/languages';import { parseQuranApiEdition } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
 
@@ -94,6 +93,7 @@ export class QuranApiProvider implements QuranProvider {
         categories:['quran'],
         label:'Quran Arabic — Quran Academy',
         description:'Complete Arabic Quran edition for offline use; shared by all Quran API translations.',
+        languages:['ar'],
         parts:[{id:'arabic',label:'Arabic Quran',url:`${BASE}/editions/${ARABIC_EDITION}.min.json`,fileName:'arabic.json'}],
       },
       ...translations.map(t=>({
@@ -102,8 +102,9 @@ export class QuranApiProvider implements QuranProvider {
         kind:'quran' as const,
         category:'quran-translation' as const,
         categories:['quran-translation'] as const,
-        label:`${t.author ?? t.name} — ${t.language.toUpperCase()}`,
-        description:`Complete ${t.language} translation for offline use.`,
+        label:`${t.author ?? t.name} — ${languageName(t.language)}`,
+        description:`Complete ${languageName(t.language)} translation for offline use.`,
+        languages:[t.language],
         parts:[{id:'translation',label:`${t.author ?? t.name}`,url:`${BASE}/editions/${encodeURIComponent(t.id)}.min.json`,fileName:'translation.json'}],
       })),
     ];

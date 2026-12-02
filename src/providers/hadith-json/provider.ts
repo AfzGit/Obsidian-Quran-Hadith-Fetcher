@@ -76,7 +76,7 @@ export class HadithJsonProvider implements HadithProvider{
   constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore){}
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{return COLLECTIONS.map(x=>normalizeHadithCollectionMetadata(x));}
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{return COLLECTIONS.map(c=>({id:`hadith-json:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Arabic and English hadith database for ${c.name}, pinned to hadith-json v1.2.0.`,parts:[{id:'book',label:c.name,url:`${BASE}/db/by_book/${BOOK_PATHS[c.id]}.json`,fileName:'book.json'}]}));}
+  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{return COLLECTIONS.map(c=>({id:`hadith-json:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Arabic and English hadith database for ${c.name}, pinned to hadith-json v1.2.0.`,languages:['ar','en'],parts:[{id:'book',label:c.name,url:`${BASE}/db/by_book/${BOOK_PATHS[c.id]}.json`,fileName:'book.json'}]}));}
 
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const collection=this.getCollection(reference.collectionId);

@@ -29,7 +29,7 @@ export class HadithUnlockedProvider implements HadithProvider {
 
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> { return [{id:'en',language:'en',name:'English',providerId:this.metadata.id}]; }
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> {
-    return (await this.listCollections(_ctx)).map(c=>({id:`hadith-unlocked:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Complete Arabic and English ${c.name} database from Hadith Unlocked.`,parts:[{id:'book',label:c.name,url:`${this.metadata.baseUrl}/${c.id}.json`,fileName:'book.json'}]}));
+    return (await this.listCollections(_ctx)).map(c=>({id:`hadith-unlocked:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Complete Arabic and English ${c.name} database from Hadith Unlocked.`,languages:['ar','en'],parts:[{id:'book',label:c.name,url:`${this.metadata.baseUrl}/${c.id}.json`,fileName:'book.json'}]}));
   }
 
 

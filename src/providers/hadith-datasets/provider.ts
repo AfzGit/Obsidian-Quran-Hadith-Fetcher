@@ -92,6 +92,7 @@ export class HadithDatasetsProvider implements HadithProvider {
       kind:'hadith',
       label:collection.name,
       description:`Arabic and English Hadith database for ${collection.name} from the pinned meeAtif/hadith_datasets snapshot.`,
+      languages:['ar','en'],
       parts:[{id:'book',label:collection.name,url:this.bookUrl(collection.id),fileName:'book.json'}],
     }));
   }

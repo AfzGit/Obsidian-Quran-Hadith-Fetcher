@@ -28,9 +28,11 @@ import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { fetchDatabaseBackupCatalog } from './core/database-backup';
+import { prepareOfflineDefinitions } from './core/offline-catalog';
+import { downloadDomain, installSuccessMessage } from './core/offline-feedback';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -345,6 +347,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const results=await Promise.all(providers.map(provider=>provider.listOfflineDatabases(ctx)));
       definitions=results.flat();
     }
+    definitions=prepareOfflineDefinitions(definitions);
     definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
     // Definitions describe static download sources; caching them avoids repeat
     // provider metadata requests every time the offline database manager opens.
@@ -624,6 +627,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       new OfflineDatabaseModal(this.app,definitions,installed,providers,
         async(definition,signal,progress)=>this.installOfflineDatabase(definition,signal,progress),
         async(databaseId)=>this.removeOfflineDatabase(databaseId),
+        this.pluginSettings.offlineDisabledLanguages ?? [],
+        disabled=>{ this.pluginSettings.offlineDisabledLanguages=disabled; void this.saveSettings(); },
       ).open();
     } catch(error) { new Notice(errorToNotice(error)); }
   }
@@ -1192,6 +1197,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         return;
       }
       if (!this.operations.isCurrent(id)) return;
+      const collectionId=refs[0]?.collectionId;
+      if(collectionId && this.shouldOfferHadithDownload(error)){
+        void this.promptForMissingHadithBook(this.pluginSettings.hadithProvider,collectionId,error,()=>{
+          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,refs,id,signal,opts,collections,preview,back);
+        });
+        return;
+      }
       new Notice(errorToNotice(error));
     }
   }
@@ -1231,6 +1243,61 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       onDownloadRequested:(signal,progress)=>install([requested],signal,progress),
       onDownloadAll:(signal,progress)=>install(available,signal,progress),
       onComplete:retry,
+    }).open();
+  }
+
+  private shouldOfferHadithDownload(error:unknown):boolean {
+    if(this.pluginSettings.promptHadithBookDownload === false || !(error instanceof AppError)) return false;
+    if(error.kind==='network' || error.kind==='timeout') return true;
+    return error.kind==='http' && (error.status===undefined || error.status===429 || error.status>=500);
+  }
+
+  private async findHadithOfflineDefinition(providerId:string,collectionId:string):Promise<OfflineDatabaseDefinition|undefined>{
+    const matches=(definition:OfflineDatabaseDefinition):boolean=>definition.providerId===providerId
+      && (definition.id===`${providerId}:${collectionId}`
+        || definition.id===`${providerId}:${collectionId}:eng`
+        || definition.id.startsWith(`${providerId}:${collectionId}:`));
+    try{
+      const found=(await this.listOfflineDatabases()).find(matches);
+      if(found) return found;
+    }catch{
+      // Fall through to the provider's own definitions.
+    }
+    try{
+      const provider=this.registry.getHadith(providerId);
+      return (await provider.listOfflineDatabases({signal:new AbortController().signal})).find(matches);
+    }catch{
+      return undefined;
+    }
+  }
+
+  /**
+   * Offer a backup-first download when an online Hadith fetch cannot reach the
+   * provider. Declining is silent; disabling the prompt is persisted.
+   */
+  private async promptForMissingHadithBook(providerId:string,collectionId:string,error:unknown,retry:()=>void):Promise<void>{
+    const definition=await this.findHadithOfflineDefinition(providerId,collectionId);
+    if(!definition){
+      new Notice(errorToNotice(error));
+      return;
+    }
+    new MissingHadithBookPromptModal(this.app,{
+      bookLabel:definition.label,
+      onDownload:async(signal,onProgress)=>{
+        let domain=downloadDomain(definition.parts[0]?.url);
+        const installed=await this.installOfflineDatabase(definition,signal,progress=>{
+          domain=downloadDomain(progress.url ?? definition.parts[0]?.url);
+          onProgress(progress);
+        });
+        new Notice(`${installSuccessMessage(installed,domain)} Manage offline databases in: Quran and Hadith Fetcher → General → Offline Databases → Manage.`,12000);
+        return installed;
+      },
+      onComplete:retry,
+      onDisablePrompt:()=>{
+        this.pluginSettings.promptHadithBookDownload=false;
+        void this.saveSettings();
+        new Notice('Download prompts disabled. Re-enable in Settings → General → Offline Databases.',8000);
+      },
     }).open();
   }
 }

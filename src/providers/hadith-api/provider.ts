@@ -108,7 +108,7 @@ export class HadithApiProvider implements HadithProvider {
   }
 
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> {
-    return (await this.listCollections(_ctx)).filter(c=>c.arabicEdition&&c.englishEdition).map(c=>({id:`hadith-api:${c.id}:eng`,providerId:this.metadata.id,kind:'hadith',label:`${c.name} — English`,description:'Arabic and English full edition for offline use.',parts:[{id:'arabic',label:'Arabic',url:`${BASE}/editions/${c.arabicEdition}.min.json`,fileName:'arabic.json'},{id:'translation',label:'English',url:`${BASE}/editions/${c.englishEdition}.min.json`,fileName:'translation.json'}]}));
+    return (await this.listCollections(_ctx)).filter(c=>c.arabicEdition&&c.englishEdition).map(c=>({id:`hadith-api:${c.id}:eng`,providerId:this.metadata.id,kind:'hadith',label:`${c.name} — English`,description:'Arabic and English full edition for offline use.',languages:['ar','en'],parts:[{id:'arabic',label:'Arabic',url:`${BASE}/editions/${c.arabicEdition}.min.json`,fileName:'arabic.json'},{id:'translation',label:'English',url:`${BASE}/editions/${c.englishEdition}.min.json`,fileName:'translation.json'}]}));
   }
 
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {

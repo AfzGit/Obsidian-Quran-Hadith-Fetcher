@@ -4,7 +4,7 @@ import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefi
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { normalizeLanguageCode } from '../../core/languages';
+import { languageName, normalizeLanguageCode } from '../../core/languages';
 import { tafsirGroupKey } from '../../core/tafsir';
 
 const VERSION='v1.2.3';
@@ -133,8 +133,9 @@ export class Spa5kTafsirProvider implements TafsirProvider {
       providerId:this.metadata.id,
       kind:'tafsir',
       category:'tafsir',
-      label:`${tafsir.name} — ${tafsir.language}`,
+      label:`${tafsir.name} — ${languageName(tafsir.language)}`,
       description:`Complete ${tafsir.name} tafsir for offline use.`,
+      languages:[tafsir.language],
       parts:Array.from({length:TOTAL_SURAHS},(_,index)=>{
         const surah=index+1;
         return {id:`surah-${surah}`,label:`Surah ${surah}`,url:`${BASE}/${encodeURIComponent(tafsir.id)}/${surah}.json`,fileName:`surah-${surah}.json`};

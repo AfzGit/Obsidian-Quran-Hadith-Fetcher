@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  normalizeOfflineLabel,
+  offlineDefinitionLanguages,
+  prepareOfflineDefinitions,
+} from '../../core/offline-catalog.js';
+import type { OfflineDatabaseDefinition } from '../../domain/offline.js';
+
+function definition(overrides: Partial<OfflineDatabaseDefinition> & Pick<OfflineDatabaseDefinition, 'id' | 'label'>): OfflineDatabaseDefinition {
+  return {
+    providerId: 'quran-api',
+    kind: 'quran',
+    description: '',
+    parts: [{ id: 'translation', label: 'Translation', url: `https://example.com/${overrides.id}.json`, fileName: 'translation.json' }],
+    ...overrides,
+  };
+}
+
+test('offline labels replace short language codes with full names', () => {
+  assert.equal(normalizeOfflineLabel('Author — EN'), 'Author — English');
+  assert.equal(normalizeOfflineLabel('Author — MALAYALAM'), 'Author — Malayalam');
+  assert.equal(normalizeOfflineLabel('Tafsir — ur'), 'Tafsir — Urdu');
+  assert.equal(normalizeOfflineLabel('Sahih Al-Bukhari'), 'Sahih Al-Bukhari');
+});
+
+test('offline languages use declarations, labels, and provider defaults', () => {
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:a', label: 'A — EN', languages: ['en'] })), ['en']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:b', label: 'B — MALAYALAM' })), ['ml']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:arabic', label: 'Quran Arabic — Quran Academy' })), ['ar']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'hadith-json:bukhari', label: 'Sahih Al-Bukhari', providerId: 'hadith-json', kind: 'hadith' })), ['ar', 'en']);
+});
+
+test('distinct editions with the same label are disambiguated', () => {
+  const prepared = prepareOfflineDefinitions([
+    definition({ id: 'quran-api:mal-a', label: 'Author — MALAYALAM' }),
+    definition({ id: 'quran-api:mal-b', label: 'Author — ml' }),
+  ]);
+  assert.deepEqual(prepared.map(item => item.label), [
+    'Author — Malayalam (mal-a)',
+    'Author — Malayalam (mal-b)',
+  ]);
+  assert.deepEqual(prepared[0]?.languages, ['ml']);
+});
+
+test('identical files are removed as duplicates', () => {
+  const prepared = prepareOfflineDefinitions([
+    definition({ id: 'quran-api:a', label: 'Author — English', parts: [{ id: 'translation', label: 'Translation', url: 'https://example.com/same.json', fileName: 'translation.json' }] }),
+    definition({ id: 'quran-api:b', label: 'Author — English', parts: [{ id: 'translation', label: 'Translation', url: 'https://example.com/same.json', fileName: 'translation.json' }] }),
+  ]);
+  assert.equal(prepared.length, 1);
+  assert.equal(prepared[0]?.id, 'quran-api:a');
+});

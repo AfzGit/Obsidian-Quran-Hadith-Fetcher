@@ -26,6 +26,7 @@ export interface OfflineDatabaseDefinition {
   categories?: readonly OfflineDatabaseCategory[];
   label: string;
   description: string;
+  languages?: readonly string[];
   parts: readonly OfflineDatabasePart[];
   /**
    * Present when this definition points at a bundled GitHub backup release.

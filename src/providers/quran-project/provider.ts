@@ -36,7 +36,7 @@ export class QuranProjectProvider implements QuranProvider {
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
 
   async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]> {
-    return [{id:'quran-project:complete',providerId:this.metadata.id,kind:'quran',category:'quran',categories:['quran','quran-translation'],label:'Quran Project — Complete Quran',description:'Complete Arabic Quran plus English, Bengali and Urdu translations across all 114 Surahs.',parts:Array.from({length:114},(_,index)=>({id:String(index+1),label:`Surah ${index+1}`,url:`${BASE}/${index+1}.json`,fileName:`${index+1}.json`}))}];
+    return [{id:'quran-project:complete',providerId:this.metadata.id,kind:'quran',category:'quran',categories:['quran','quran-translation'],label:'Quran Project — Complete Quran',description:'Complete Arabic Quran plus English, Bengali and Urdu translations across all 114 Surahs.',languages:['ar','en','bn','ur'],parts:Array.from({length:114},(_,index)=>({id:String(index+1),label:`Surah ${index+1}`,url:`${BASE}/${index+1}.json`,fileName:`${index+1}.json`}))}];
   }
 
   async fetchQuran(reference:QuranReference, translation:TranslationDefinition, ctx:FetchContext):Promise<QuranResult> {

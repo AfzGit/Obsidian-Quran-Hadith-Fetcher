@@ -213,6 +213,7 @@ export class SunnahComProvider implements HadithProvider{
       kind:'hadith',
       label:book.name,
       description:`Arabic and English Hadith database for ${book.name} from the Sunnah.com export dated ${snapshot.date}.`,
+      languages:['ar','en'],
       parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
     }));
   }

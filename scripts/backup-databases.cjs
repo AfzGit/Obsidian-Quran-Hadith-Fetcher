@@ -252,6 +252,7 @@ async function main() {
     ...(definition.categories ? { categories: definition.categories } : {}),
     label: definition.label,
     description: definition.description.replace(/\s+from the pinned.*$/u, '').replace(/\s+from the Sunnah\.com export dated .*$/u, ''),
+    ...(definition.languages ? { languages: definition.languages } : {}),
     file,
     bytes: Buffer.byteLength(text),
     sha256: sha256(text),

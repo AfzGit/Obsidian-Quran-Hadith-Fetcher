@@ -223,6 +223,8 @@ Installed databases are authoritative over runtime and persistent caches.
 
 `ObsidianOfflineDatabaseStore` splits a bundle into the normal part files during installation, so provider code keeps reading the same part IDs. The backup index hash is checked before a bundle is accepted. The index also records `fallbacks` (provider-backed definitions for transient failures such as 503) and `unavailable` (databases whose source returned 404). Available backups are listed first, fallbacks remain downloadable from the provider, and unavailable databases are omitted. When the release API, index, or an asset fails, the install is retried from the provider definition. The release generator is `scripts/backup-databases.cjs`; it reuses provider definitions and prefers installed vault copies and staged Sunnah.com assets before downloading.
 
+Before display, `core/offline-catalog.ts` normalizes language labels to full names, infers each definition's languages, drops exact duplicate files, and disambiguates distinct editions that share a label. The manager's language toggles are stored in `offlineDisabledLanguages`; a definition is visible when at least one of its languages is enabled. When an online Hadith fetch fails, `main.ts` can offer a backup-first download for that collection. The prompt stores its enabled state in `promptHadithBookDownload`.
+
 ## Caching
 
 There are several deliberately separate cache layers:

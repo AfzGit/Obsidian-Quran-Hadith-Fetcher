@@ -8,7 +8,8 @@ import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
-import { languageName } from '../core/languages';
+import { languageName, normalizeLanguageCode } from '../core/languages';
+import { normalizeOfflineLabel, offlineDefinitionLanguages } from '../core/offline-catalog';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
@@ -1140,6 +1141,83 @@ function offlineIconFor(definition:OfflineDatabaseDefinition):IconName {
   return 'database';
 }
 
+export interface MissingHadithBookPromptOptions {
+  bookLabel:string;
+  onDownload:(signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>;
+  onComplete:()=>void;
+  onDisablePrompt:()=>void;
+}
+
+/**
+ * Offers to download a missing Hadith book when the online provider is
+ * unreachable. "Don't ask me again" persists a settings toggle.
+ */
+export class MissingHadithBookPromptModal extends Modal {
+  private readonly controller=new AbortController();
+  private finished=false;
+  private buttons:HTMLButtonElement[]=[];
+  private statusEl!:HTMLElement;
+  private progressEl!:HTMLProgressElement;
+
+  constructor(app:App,private readonly options:MissingHadithBookPromptOptions){super(app);}
+
+  override onOpen():void{
+    installModalAccessKeys(this);
+    this.contentEl.empty();
+    this.titleEl.setText('Download missing Hadith book?');
+    this.contentEl.createEl('p',{text:`Try Downloading ${this.options.bookLabel} and try again?`});
+    this.contentEl.createEl('p',{text:'The plugin will use the latest database backup first, then the provider website if the backup is unreachable.',cls:'qhf-offline-description'});
+    this.progressEl=this.contentEl.createEl('progress',{cls:'qhf-offline-notice-progress'});
+    this.progressEl.max=100;
+    this.progressEl.value=0;
+    this.progressEl.hide();
+    this.statusEl=this.contentEl.createDiv({cls:'qhf-input-error',attr:{role:'status','aria-live':'polite'}});
+    const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
+    const yes=row.createEl('button',{text:'Yes',cls:'mod-cta'});
+    setButtonIcon(yes,'download');
+    const no=row.createEl('button',{text:'No'});
+    setButtonIcon(no,'x');
+    const never=row.createEl('button',{text:"Don't ask me again"});
+    setButtonIcon(never,'bell-off');
+    this.buttons=[yes,no,never];
+    yes.onclick=()=>void this.download();
+    no.onclick=()=>{this.finished=true;this.close();};
+    never.onclick=()=>{
+      this.finished=true;
+      this.options.onDisablePrompt();
+      this.close();
+    };
+    window.setTimeout(()=>yes.focus(),0);
+  }
+
+  private async download():Promise<void>{
+    for(const button of this.buttons) button.disabled=true;
+    this.progressEl.show();
+    this.statusEl.setText('Starting download…');
+    try{
+      await this.options.onDownload(this.controller.signal,progress=>{
+        const percent=progress.total>0 ? Math.round((progress.completed/progress.total)*100) : 0;
+        this.progressEl.value=percent;
+        this.statusEl.setText(`${percent}% (${progress.completed}/${progress.total}) · ${progress.partLabel}`);
+      });
+      this.finished=true;
+      this.close();
+      this.options.onComplete();
+    }catch(error){
+      if(this.controller.signal.aborted) return;
+      this.statusEl.setText(error instanceof Error ? error.message : 'The book could not be downloaded.');
+      new Notice('Download failed. Try changing the Hadith provider in settings.',10000);
+      for(const button of this.buttons) button.disabled=false;
+    }
+  }
+
+  override onClose():void{
+    destroyModalAccessKeys(this);
+    if(!this.finished) this.controller.abort();
+    this.contentEl.empty();
+  }
+}
+
 export class OfflineDatabaseModal extends Modal {
   private readonly states = new Map<string, InstalledOfflineDatabase>();
   private readonly controllers = new Set<AbortController>();
@@ -1151,6 +1229,8 @@ export class OfflineDatabaseModal extends Modal {
   private readonly providersWithDefinitions: Set<string>;
   private readonly searchText = new Map<string, string>();
   private readonly providerNames = new Map<string, string>();
+  private readonly disabledLanguages = new Set<string>();
+  private readonly languages: string[] = [];
   private searchTimer: number | null = null;
   private showDownloadedOnly=false;
   private showQuran=true;
@@ -1165,6 +1245,8 @@ export class OfflineDatabaseModal extends Modal {
     providers:OfflineProviderSummary[],
     private readonly onInstall:(definition:OfflineDatabaseDefinition,signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>,
     private readonly onRemove:(databaseId:string)=>Promise<void>,
+    private readonly initialDisabledLanguages:readonly string[] = [],
+    private readonly onLanguageFilterChange:(disabled:string[])=>void = () => {},
   ) {
     super(app);
     for(const item of installed)this.states.set(item.id,item);
@@ -1172,13 +1254,20 @@ export class OfflineDatabaseModal extends Modal {
     const installedDefinitions:OfflineDatabaseDefinition[]=installed
       .filter(item=>!known.has(item.id))
       .map(item=>({
-        id:item.id,providerId:item.providerId,kind:item.kind,label:item.label,
+        id:item.id,providerId:item.providerId,kind:item.kind,label:normalizeOfflineLabel(item.label),
         ...(item.category ? {category:item.category} : {}),
         ...(item.categories ? {categories:item.categories} : {}),
         description:item.description || 'Installed offline database.',parts:[],
+        languages:offlineDefinitionLanguages({id:item.id,providerId:item.providerId,kind:item.kind,label:item.label,description:item.description,parts:[]}),
       }));
-    this.definitions=[...definitions,...installedDefinitions];
+    this.definitions=[...definitions,...installedDefinitions].map(definition=>
+      definition.languages ? definition : {...definition,languages:offlineDefinitionLanguages(definition)}
+    );
     for (const provider of providers) this.providerNames.set(provider.id, provider.name);
+    const availableLanguages=new Set<string>();
+    for(const definition of this.definitions) for(const code of definition.languages ?? []) availableLanguages.add(normalizeLanguageCode(code));
+    this.languages=[...availableLanguages].sort((a,b)=>languageName(a).localeCompare(languageName(b)));
+    for(const code of initialDisabledLanguages) this.disabledLanguages.add(normalizeLanguageCode(code));
     // The definition list and its searchable text are fixed for the modal's
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
     this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
@@ -1222,6 +1311,12 @@ export class OfflineDatabaseModal extends Modal {
       this.render();
     },()=>this.showTafsir,'book');
 
+    if(this.languages.length){
+      this.contentEl.createEl('hr',{cls:'qhf-offline-language-separator'});
+      const languageRow=this.contentEl.createDiv({cls:'qhf-offline-filters qhf-offline-language-filters'});
+      for(const code of this.languages) this.createLanguageFilterButton(languageRow,code);
+    }
+
     this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'});
     this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
     this.render();
@@ -1242,6 +1337,25 @@ export class OfflineDatabaseModal extends Modal {
     return button;
   }
 
+  private createLanguageFilterButton(parent:HTMLElement,code:string):HTMLButtonElement {
+    const button=parent.createEl('button',{text:languageName(code),cls:'qhf-filter-button'});
+    button.type='button';
+    const sync=()=>{
+      const active=!this.disabledLanguages.has(code);
+      button.setAttribute('aria-pressed',String(active));
+      button.toggleClass('qhf-filter-active',active);
+    };
+    button.onclick=()=>{
+      if(this.disabledLanguages.has(code)) this.disabledLanguages.delete(code);
+      else this.disabledLanguages.add(code);
+      this.onLanguageFilterChange([...this.disabledLanguages]);
+      sync();
+      this.render();
+    };
+    sync();
+    return button;
+  }
+
   private matches(definition:OfflineDatabaseDefinition,query:string):boolean {
     const downloaded=this.states.has(definition.id);
     if(this.showDownloadedOnly && !downloaded) return false;
@@ -1253,6 +1367,8 @@ export class OfflineDatabaseModal extends Modal {
     if(hasHadith && !this.showHadith) return false;
     if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
+    const languages=definition.languages ?? [];
+    if(languages.length && !languages.some(code=>!this.disabledLanguages.has(normalizeLanguageCode(code)))) return false;
     return offlineSearchMatches(this.searchText.get(definition.id) ?? '',query);
   }
 

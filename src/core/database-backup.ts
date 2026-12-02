@@ -25,6 +25,7 @@ export interface DatabaseBackupEntry {
   file: string;
   bytes?: number;
   sha256?: string;
+  languages?: readonly string[];
 }
 
 export interface DatabaseBackupUnavailable {
@@ -139,12 +140,16 @@ function parseEntry(value: unknown): DatabaseBackupEntry | undefined {
   const sha256 = typeof value.sha256 === 'string' && /^[0-9a-f]{64}$/iu.test(value.sha256)
     ? value.sha256
     : undefined;
+  const languages = Array.isArray(value.languages)
+    ? value.languages.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : undefined;
   return {
     id, providerId, kind, label, description, file,
     ...(category ? { category } : {}),
     ...(categories?.length ? { categories } : {}),
     ...(bytes !== undefined ? { bytes } : {}),
     ...(sha256 ? { sha256 } : {}),
+    ...(languages?.length ? { languages } : {}),
   };
 }
 
@@ -184,10 +189,14 @@ function parseFallbackDefinition(value: unknown): OfflineDatabaseDefinition | un
   const categories = Array.isArray(value.categories)
     ? value.categories.filter((item): item is OfflineDatabaseCategory => CATEGORIES.includes(item as OfflineDatabaseCategory))
     : undefined;
+  const languages = Array.isArray(value.languages)
+    ? value.languages.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : undefined;
   return {
     id, providerId, kind, label, description, parts,
     ...(category ? { category } : {}),
     ...(categories?.length ? { categories } : {}),
+    ...(languages?.length ? { languages } : {}),
   };
 }
 
@@ -266,6 +275,7 @@ export function databaseBackupDefinitions(
     ...(entry.categories ? { categories: entry.categories } : {}),
     label: entry.label,
     description: entry.description,
+    ...(entry.languages ? { languages: entry.languages } : {}),
     parts: [{
       id: 'bundle',
       label: entry.label,

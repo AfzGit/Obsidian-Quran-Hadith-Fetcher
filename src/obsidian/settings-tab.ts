@@ -346,11 +346,23 @@ export class FetcherSettingTab extends PluginSettingTab {
           new OfflineDatabaseModal(this.app,definitions,installed,providers,
             async(definition,signal,progress)=>this.plugin.installOfflineDatabase(definition,signal,progress),
             async(databaseId)=>this.plugin.removeOfflineDatabase(databaseId),
+            this.plugin.pluginSettings.offlineDisabledLanguages ?? [],
+            disabled=>{ this.plugin.pluginSettings.offlineDisabledLanguages=disabled; void this.plugin.saveSettings(); },
           ).open();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }
         });
       });
+
+    new Setting(containerEl)
+      .setName('Prompt to download missing Hadith books')
+      .setDesc('When a Hadith fetch cannot reach its provider, offer to download the book for offline use. Re-enable prompts here if they were disabled.')
+      .addToggle(t=>t
+        .setValue(this.plugin.pluginSettings.promptHadithBookDownload !== false)
+        .onChange(async value=>{
+          this.plugin.pluginSettings.promptHadithBookDownload=value;
+          await this.plugin.saveSettings();
+        }));
 
     new Setting(containerEl)
       .setName('Check provider health')

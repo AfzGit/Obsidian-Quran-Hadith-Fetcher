@@ -1,7 +1,9 @@
 const LANGUAGE_ALIASES: Record<string, string> = {
   arabic: 'ar', bengali: 'bn', english: 'en', french: 'fr', german: 'de', hindi: 'hi',
   indonesian: 'id', malay: 'ms', persian: 'fa', russian: 'ru', spanish: 'es', tamil: 'ta',
-  telugu: 'te', turkish: 'tr', urdu: 'ur',
+  telugu: 'te', turkish: 'tr', urdu: 'ur', hausa: 'ha', italian: 'it', korean: 'ko',
+  kurdish: 'ku', malayalam: 'ml', dutch: 'nl', norwegian: 'no', portuguese: 'pt',
+  sindhi: 'sd', somali: 'so', swedish: 'sv', uzbek: 'uz', chinese: 'zh',
 };
 
 const FALLBACK_LANGUAGE_NAMES: Record<string, string> = {
