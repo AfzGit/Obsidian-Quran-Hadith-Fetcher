@@ -88,6 +88,9 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
   return [...byId.values()];
 }
 
+// Every field here must have a matching migration/default entry below and a
+// settings test. Adding a persisted field without that safety net leaves existing
+// users with `undefined` after upgrade.
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion:18, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
@@ -112,6 +115,16 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
     tafsir:source.tafsir === true,
     hadithSeparateIsnad:source.hadithSeparateIsnad !== false,
   };
+}
+
+// Fetch limits only control how much text a single command may insert. Bound
+// them so malformed or hand-edited settings cannot request an unbounded payload.
+const MAX_FETCH_LIMIT = 500;
+
+function normalizeFetchLimit(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? Math.min(value, MAX_FETCH_LIMIT)
+    : fallback;
 }
 
 function normalizeFormatting(raw: FormattingConfig): FormattingConfig {
@@ -200,9 +213,9 @@ export function migrateSettings(raw:unknown):Settings {
       : typeof _legacyDisableAllTextConversions === 'boolean'
         ? !_legacyDisableAllTextConversions
         : DEFAULT_SETTINGS.textConversionsEnabled,
-    quranFetchLimit:typeof source.quranFetchLimit==='number' && Number.isInteger(source.quranFetchLimit) && source.quranFetchLimit > 0 ? source.quranFetchLimit : DEFAULT_SETTINGS.quranFetchLimit,
-    hadithFetchLimit:typeof source.hadithFetchLimit==='number' && Number.isInteger(source.hadithFetchLimit) && source.hadithFetchLimit > 0 ? source.hadithFetchLimit : DEFAULT_SETTINGS.hadithFetchLimit,
-    tafsirFetchLimit:typeof source.tafsirFetchLimit==='number' && Number.isInteger(source.tafsirFetchLimit) && source.tafsirFetchLimit > 0 ? source.tafsirFetchLimit : DEFAULT_SETTINGS.tafsirFetchLimit,
+    quranFetchLimit:normalizeFetchLimit(source.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit),
+    hadithFetchLimit:normalizeFetchLimit(source.hadithFetchLimit,DEFAULT_SETTINGS.hadithFetchLimit),
+    tafsirFetchLimit:normalizeFetchLimit(source.tafsirFetchLimit,DEFAULT_SETTINGS.tafsirFetchLimit),
     commandVisibility:migratedCommandVisibility,
     lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran),
     lastHadithOptions:normalizeOptions(source.lastHadithOptions,legacyHadith),

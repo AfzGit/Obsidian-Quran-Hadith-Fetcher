@@ -277,6 +277,24 @@ test('invalid fetch limits fall back to safe defaults',()=>{
   assert.equal(migrated.hadithFetchLimit,15);
 });
 
+test('fetch limits above the cap are clamped',()=>{
+  const migrated=migrateSettings({schemaVersion:18,quranFetchLimit:10_000,hadithFetchLimit:501,tafsirFetchLimit:500});
+  assert.equal(migrated.quranFetchLimit,500);
+  assert.equal(migrated.hadithFetchLimit,500);
+  assert.equal(migrated.tafsirFetchLimit,500);
+});
+
+test('an empty persisted object receives every current default',()=>{
+  const migrated=migrateSettings({});
+  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.quranProvider,DEFAULT_SETTINGS.quranProvider);
+  assert.equal(migrated.hadithProvider,DEFAULT_SETTINGS.hadithProvider);
+  assert.equal(migrated.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit);
+  assert.equal(migrated.lastAllInOneSurah,1);
+  assert.ok(Array.isArray(migrated.replacementRules));
+  assert.ok(migrated.lastQuranOptions && migrated.lastHadithOptions);
+});
+
 
 test('new custom conversion is not persisted until save',()=>{
   const before=DEFAULT_SETTINGS.replacementRules.length;
