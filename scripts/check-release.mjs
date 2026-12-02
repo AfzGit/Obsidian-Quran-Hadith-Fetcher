@@ -18,8 +18,11 @@ if (versions[manifest.version] !== manifest.minAppVersion) {
   throw new Error(`versions.json must map ${manifest.version} to minAppVersion ${manifest.minAppVersion}`);
 }
 const isTag = process.env.GITHUB_REF_TYPE === 'tag' || process.env.GITHUB_REF?.startsWith('refs/tags/');
-if (isTag && process.env.GITHUB_REF_NAME && process.env.GITHUB_REF_NAME !== manifest.version) {
-  throw new Error(`Release tag ${process.env.GITHUB_REF_NAME} must exactly match manifest version ${manifest.version}`);
+// Accept both `1.2.3` and the common `v1.2.3` tag style; the normalized value
+// must still match the manifest exactly.
+const tagName = process.env.GITHUB_REF_NAME?.replace(/^v/u, '');
+if (isTag && tagName && tagName !== manifest.version) {
+  throw new Error(`Release tag ${process.env.GITHUB_REF_NAME} must match manifest version ${manifest.version}`);
 }
 
 const bundle = await readFile(new URL('../main.js', import.meta.url), 'utf8').catch(() => '');

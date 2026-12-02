@@ -29,7 +29,11 @@ jobs:
             release/styles.css
       - name: Extract release notes from changelog
         run: |
-          awk -v heading="## $GITHUB_REF_NAME" '$0 == heading { capture=1; next } capture && /^## / { exit } capture { print }' CHANGELOG.md > release-notes.md
+          awk -v version="${GITHUB_REF_NAME#v}" '
+            index($0, "## " version) == 1 || index($0, "## [" version "]") == 1 { capture=1; next }
+            capture && /^## / { exit }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
           test -s release-notes.md
       - name: Publish GitHub release assets
         env:

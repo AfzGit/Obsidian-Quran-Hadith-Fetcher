@@ -6,7 +6,7 @@
 	"scripts": {
 		"build": "node build.mjs",
 		"check": "tsc --noEmit",
-		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test dist-test/tests/unit/*.test.js && node --test scripts/tools/data-manifest-builder.test.mjs",
+		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test 'dist-test/tests/**/*.test.js' && node --test scripts/tools/data-manifest-builder.test.mjs",
 		"clean:test": "node -e \"require('fs').rmSync('dist-test',{recursive:true,force:true})\"",
 		"release:check": "node scripts/check-release.mjs",
 		"release:package": "node scripts/package-release.mjs",
@@ -24,6 +24,6 @@
 	},
 	"dependencies": {
 		"fflate": "^0.8.3",
-		"sql.js": "^1.17.0"
+		"sql.js": "1.17.0"
 	}
 }
