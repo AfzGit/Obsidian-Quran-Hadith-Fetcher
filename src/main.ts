@@ -11,7 +11,6 @@ import { parseHadithReferences, parseQuranReference } from './parsing/references
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
 import { AYAH_COUNTS, validateHadithReference, validateQuranReference } from './parsing/validation';
 import { ProviderRegistry } from './providers/registry';
-import type { HadithProvider } from './domain/provider';
 import { QuranUnlockedProvider } from './providers/quran-unlocked/provider';
 import { AlQuranCloudProvider } from './providers/alquran-cloud/provider';
 import { HadithUnlockedProvider } from './providers/hadith-unlocked/provider';
@@ -191,10 +190,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private offlineStore!: ObsidianOfflineDatabaseStore;
   private hadithJsonBookCache!: ObsidianPersistentJsonStore;
   private hadithDatasetBookCache!: ObsidianPersistentJsonStore;
-  private hadithCollectionCache!: ObsidianPersistentJsonStore;
-  private readonly hadithCollectionsMemory = new Map<string, CollectionDefinition[]>();
-  private readonly hadithCollectionRefreshes = new Set<string>();
-  private readonly hadithCollectionLoads = new Map<string, Promise<CollectionDefinition[]>>();
   /** The last Markdown editor keeps insert-from-tab working while the fetcher tab is focused. */
   private lastActiveEditor:Editor|null=null;
   /** Serialize settings writes so rapid UI changes cannot race saveData(). */
@@ -208,7 +203,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
     this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');
-    this.hadithCollectionCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-collections');
     this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new AlQuranCloudProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
@@ -224,7 +218,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.primeHadithCollections();
     this.registerView(ALL_IN_ONE_VIEW_TYPE, leaf => new AllInOneView(leaf, this.createAllInOneHost()));
     this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{
       const editor=this.getActiveEditor();
@@ -284,70 +277,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   async listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]> {
     return this.registry.getHadith(providerId).listTranslations({signal:signal ?? new AbortController().signal});
-  }
-
-  private copyCollections(collections: readonly CollectionDefinition[]): CollectionDefinition[] {
-    return collections.map(item => ({...item}));
-  }
-
-  private collectionKey(providerId: string): string {
-    return `${providerId}:collections`;
-  }
-
-  /**
-   * Return the local collection catalog immediately when one exists, then refresh
-   * it in the background. The first online use populates the persistent cache, so
-   * later modal opens are instant and work offline.
-   */
-  async listHadithCollections(provider: HadithProvider, signal: AbortSignal): Promise<CollectionDefinition[]> {
-    const key = this.collectionKey(provider.metadata.id);
-    const memory = this.hadithCollectionsMemory.get(key);
-    if (memory?.length) {
-      this.refreshHadithCollections(provider, key);
-      return this.copyCollections(memory);
-    }
-    if (this.pluginSettings.cacheEnabled) {
-      const cached = await this.hadithCollectionCache.get<CollectionDefinition[]>(key).catch(() => null);
-      if (cached?.length) {
-        this.hadithCollectionsMemory.set(key, this.copyCollections(cached));
-        this.refreshHadithCollections(provider, key);
-        return this.copyCollections(cached);
-      }
-    }
-    const existing = this.hadithCollectionLoads.get(key);
-    if (existing) return this.copyCollections(await existing);
-    const load = (async () => {
-      const collections = await provider.listCollections({signal});
-      if (collections.length) {
-        this.hadithCollectionsMemory.set(key, this.copyCollections(collections));
-        if (this.pluginSettings.cacheEnabled) void this.hadithCollectionCache.set(key, collections).catch(() => {});
-      }
-      return collections;
-    })();
-    this.hadithCollectionLoads.set(key, load);
-    try {
-      return this.copyCollections(await load);
-    } finally {
-      if (this.hadithCollectionLoads.get(key) === load) this.hadithCollectionLoads.delete(key);
-    }
-  }
-
-  private refreshHadithCollections(provider: HadithProvider, key: string): void {
-    if (this.hadithCollectionRefreshes.has(key)) return;
-    this.hadithCollectionRefreshes.add(key);
-    void provider.listCollections({signal:new AbortController().signal})
-      .then(collections => {
-        if (!collections.length) return;
-        this.hadithCollectionsMemory.set(key, this.copyCollections(collections));
-        if (this.pluginSettings.cacheEnabled) void this.hadithCollectionCache.set(key, collections).catch(() => {});
-      })
-      .catch(() => { /* the cached catalog remains usable */ })
-      .finally(() => this.hadithCollectionRefreshes.delete(key));
-  }
-
-  private primeHadithCollections(): void {
-    const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
-    void this.listHadithCollections(provider, new AbortController().signal).catch(() => {});
   }
 
   async listTafsirs(providerId:string, signal?:AbortSignal) {
@@ -717,6 +646,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         loading.setProgress(55,`Preparing ${definitions.length} published database${definitions.length===1?'':'s'}…`);
       } catch(error) {
         manifestError=error instanceof DataManifestError ? error.message : 'The database list is unavailable. Check your connection and try again.';
+        new Notice(manifestError,10000);
         loading.setProgress(45,'Manifest unavailable; loading installed databases…');
       }
       loading.setProgress(75,'Reading installed database metadata…');
@@ -794,7 +724,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       hadithOptions:()=>this.pluginSettings.lastHadithOptions,
       saveQuranOptions:async options=>{ this.saveLastOptionsSoon('quran',options); },
       saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
-      listCollections:signal=>this.listHadithCollections(this.registry.getHadith(this.pluginSettings.hadithProvider),signal),
+      listCollections:signal=>this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}),
       quranProviders:()=>this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       hadithProviders:()=>this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       tafsirProviders:()=>this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
@@ -851,7 +781,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const operation=this.operations.begin();
     const provider=this.registry.getHadith(this.pluginSettings.hadithProvider);
     let collections:CollectionDefinition[];
-    try { collections=await this.listHadithCollections(provider,operation.signal); }
+    try { collections=await provider.listCollections({signal:operation.signal}); }
     catch(error){ new Notice(errorToNotice(error)); return; }
     if(!this.operations.isCurrent(operation.id)) return;
     const hadithCaps=this.hadithUiCapabilities(collections);
@@ -886,7 +816,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         await this.setHadithProvider(id);
         const nextProvider=this.registry.getHadith(this.pluginSettings.hadithProvider);
         let nextCollections:CollectionDefinition[]=[];
-        try{ nextCollections=await this.listHadithCollections(nextProvider,operation.signal); }
+        try{ nextCollections=await nextProvider.listCollections({signal:operation.signal}); }
         catch(error){ new Notice(errorToNotice(error)); }
         collections=nextCollections;
         const caps=this.hadithUiCapabilities(nextCollections);
@@ -1100,7 +1030,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if (selectedRefs) {
       const provider=this.registry.getHadith(this.pluginSettings.hadithProvider);
       try {
-        const collections=await this.listHadithCollections(provider,operation.signal);
+        const collections=await provider.listCollections({signal:operation.signal});
         if(!this.operations.isCurrent(operation.id)) return;
         const error=selectedRefs.map(ref=>validateHadithReference(ref,collections)).find((value): value is string => value !== null);
         if(error){new Notice(`ERROR: ${error}`);return;}
@@ -1110,7 +1040,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     }
     const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
     let collections;
-    try { collections = await this.listHadithCollections(provider,operation.signal); }
+    try { collections = await provider.listCollections({signal:operation.signal}); }
     catch (error) { new Notice(errorToNotice(error)); return; }
     if(!this.operations.isCurrent(operation.id)) return;
     let offlineCollectionIds = new Set<string>();
@@ -1220,7 +1150,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
     let collections = knownCollections;
     if (!collections) {
-      try { collections = await this.listHadithCollections(provider,signal); }
+      try { collections = await provider.listCollections({signal}); }
       catch (error) { new Notice(errorToNotice(error)); return; }
       if(!this.operations.isCurrent(id)) return;
     }

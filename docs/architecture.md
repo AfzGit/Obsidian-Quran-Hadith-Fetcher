@@ -251,11 +251,11 @@ There are several deliberately separate cache layers:
 
 1. **Offline databases** — user-installed complete datasets; durable and authoritative.
 2. **Provider memory caches** — bounded, process-local, often per-book, e.g. Hadith JSON/Hadith Datasets/Sunnah.com.
-3. **Persistent provider caches** — optional vault files for expensive whole-book downloads and Hadith collection catalogs.
+3. **Persistent provider caches** — optional vault files for expensive whole-book downloads.
 4. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
 5. **Single-flight guards** — prevent concurrent identical downloads.
 
-Hadith collection catalogs are returned from memory or `cache/hadith-collections` immediately, then refreshed in the background. Text/JSON HTTP requests use a bounded timeout; binary database downloads do not, because large assets may legitimately take longer.
+Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded timeout; binary database downloads do not, because large assets may legitimately take longer.
 
 Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
 

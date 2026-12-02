@@ -34,51 +34,11 @@ export class HadithApiProvider implements HadithProvider {
   private muslimReferenceIndex: Promise<Map<string,number>> | null = null;
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
 
-  private collectionsRefresh: Promise<void> | null = null;
-
   async listCollections(_ctx: FetchContext): Promise<CollectionDefinition[]> {
     if (!this.collectionsCache) {
-      // Return a bundled catalog immediately; refresh it in the background so
-      // the book picker never waits on a network request.
       this.collectionsCache = HADITH_API_COLLECTIONS.map(item => normalizeHadithCollectionMetadata(item));
-      void this.refreshCollections();
     }
     return this.collectionsCache.map(x=>({...x}));
-  }
-
-  private refreshCollections(): Promise<void> {
-    if (this.collectionsRefresh) return this.collectionsRefresh;
-    const refresh = (async () => {
-      try {
-        const raw=await this.http.getJson<unknown>(EDITIONS_URL,new AbortController().signal);
-        const root=raw.json && typeof raw.json==='object' ? raw.json as Record<string,unknown> : {};
-        const fallbackById=new Map(HADITH_API_COLLECTIONS.map(item=>[item.id,item]));
-        const discovered:CollectionDefinition[]=[];
-        for(const [bookId,value] of Object.entries(root)){
-          if(!value || typeof value!=='object') continue;
-          const book=value as Record<string,unknown>;
-          const collection=Array.isArray(book.collection) ? book.collection : [];
-          const editions=collection.filter(item=>item && typeof item==='object') as Record<string,unknown>[];
-          const arabic=editions.find(item=>typeof item.name==='string' && typeof item.language==='string' && /^Arabic$/iu.test(item.language));
-          const english=editions.find(item=>typeof item.name==='string' && typeof item.language==='string' && /^English$/iu.test(item.language));
-          const fallback=fallbackById.get(bookId);
-          const name=typeof book.name==='string' && book.name.trim() ? book.name.trim() : fallback?.name;
-          if(!name) continue;
-          const arabicEdition=typeof arabic?.name==='string' ? arabic.name : fallback?.arabicEdition;
-          const englishEdition=typeof english?.name==='string' ? english.name : fallback?.englishEdition;
-          const rawAuthor=typeof english?.author==='string' && english.author.trim() && !/^unknown$/iu.test(english.author.trim()) ? english.author.trim() : fallback?.author;
-          discovered.push(normalizeHadithCollectionMetadata({id:bookId,name,providerId:this.metadata.id,author:rawAuthor,arabicEdition,englishEdition}));
-        }
-        if(discovered.length) this.collectionsCache=discovered.sort((a,b)=>a.name.localeCompare(b.name));
-      } catch {
-        // Keep the bundled catalog when the refresh cannot complete.
-      }
-    })();
-    this.collectionsRefresh = refresh;
-    void refresh.finally(() => {
-      if (this.collectionsRefresh === refresh) this.collectionsRefresh = null;
-    });
-    return refresh;
   }
 
   async listTranslations(ctx: FetchContext): Promise<TranslationDefinition[]> {

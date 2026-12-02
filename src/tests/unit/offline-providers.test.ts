@@ -265,20 +265,22 @@ test('Hadith Unlocked reloads the installed book when its revision changes',asyn
   assert.equal(reads,2);
 });
 
-test('Hadith API discovers all books exposed by its editions catalog',async()=>{
+test('Hadith API returns its bundled collection catalog without a network request',async()=>{
   const http:HttpClient={
-    getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{
-      assert.equal(url,'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions.min.json');
-      return {status:200,json:{bukhari:{name:'Sahih al Bukhari',collection:[{name:'ara-bukhari',language:'Arabic'},{name:'eng-bukhari',language:'English',author:'Muhsin Khan'}]},custom:{name:'Custom Collection',collection:[{name:'ara-custom',language:'Arabic'},{name:'eng-custom',language:'English',author:'Author'}]}},headers:{}} as {status:number;json:T;headers:Record<string,string>};
-    },
+    getText:async()=>{throw new Error('network should not be used');},
+    getJson:async()=>{throw new Error('network should not be used');},
   };
   const provider=new HadithApiProvider(http,()=>false);
-  await provider.listCollections({signal:abortSignal()});
-  await new Promise(resolve=>setTimeout(resolve,0));
   const collections=await provider.listCollections({signal:abortSignal()});
-  assert.equal(collections.length,2);
-  assert.deepEqual(collections.find(c=>c.id==='custom'),{id:'custom',name:'Custom Collection',providerId:'hadith-api',author:'Author',arabicEdition:'ara-custom',englishEdition:'eng-custom'});
+  assert.equal(collections.length,10);
+  assert.deepEqual(collections.find(c=>c.id==='bukhari'), {
+    id:'bukhari',
+    name:'Sahih Al-Bukhari',
+    providerId:'hadith-api',
+    author:'Imam Muhammad Ibn Ismail Al-Bukhari',
+    arabicEdition:'ara-bukhari',
+    englishEdition:'eng-bukhari',
+  });
 });
 
 test('Hadith API uses installed English and Arabic editions without pinging edition URLs',async()=>{
