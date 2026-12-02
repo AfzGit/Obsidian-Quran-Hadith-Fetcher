@@ -146,7 +146,7 @@ function bytesHttp(bytes: Uint8Array): HttpClient {
   };
 }
 
-function definition(content: string, sha256?: string): OfflineDatabaseDefinition {
+function definition(_content: string, sha256?: string): OfflineDatabaseDefinition {
   return {
     id: ID,
     providerId: 'test',

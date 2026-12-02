@@ -241,10 +241,6 @@ export function resetDataManifestCache(): void {
   manifestCache = null;
 }
 
-export function cachedDataManifest(): DataManifest | undefined {
-  return manifestCache?.manifest;
-}
-
 /**
  * Fetch the rolling data manifest with a short in-memory cache. On failure, an
  * existing copy (even an expired one) is used so installed databases remain
