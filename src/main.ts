@@ -1043,17 +1043,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try { collections = await provider.listCollections({signal:operation.signal}); }
     catch (error) { new Notice(errorToNotice(error)); return; }
     if(!this.operations.isCurrent(operation.id)) return;
-    let offlineCollectionIds = new Set<string>();
-    try {
-      const installed = await this.offlineStore.listInstalled();
-      offlineCollectionIds = this.getOfflineHadithCollectionIds(provider.metadata.id, installed);
-    } catch {
-      // Offline status is only UI decoration; collection selection must still work.
-    }
-    if(!this.operations.isCurrent(operation.id)) return;
-    this.openCommandModal('hadith-flow', new CollectionModal(this.app, collections, collection => {
+    const modal=new CollectionModal(this.app, collections, collection => {
       void this.chooseHadithReference(editor,collection,collections,operation.id,operation.signal);
-    }, offlineCollectionIds));
+    });
+    this.openCommandModal('hadith-flow', modal);
+    // Installed badges are decoration only; load them without delaying the picker.
+    void this.offlineStore.listInstalled().then(installed => {
+      if(!this.operations.isCurrent(operation.id)) return;
+      modal.updateOfflineCollectionIds(this.getOfflineHadithCollectionIds(provider.metadata.id, installed));
+    }).catch(() => { /* keep the picker usable without installed badges */ });
   }
 
   private chooseHadithReference(editor:Editor, collection:CollectionDefinition, collections:CollectionDefinition[], id:number, signal:AbortSignal, initialValue='', initialProviderReference=false):void {

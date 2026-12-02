@@ -208,14 +208,23 @@ export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;na
 export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinition> {
   private sortedItems?:CollectionDefinition[];
   private readonly itemTexts=new Map<string,string>();
+  private offlineCollectionIds:ReadonlySet<string>;
   constructor(
     app:App,
     private readonly collections:CollectionDefinition[],
     private readonly onChoose:(collection:CollectionDefinition)=>void,
-    private readonly offlineCollectionIds:ReadonlySet<string>=new Set(),
+    offlineCollectionIds:ReadonlySet<string>=new Set(),
   ){
     super(app);
+    this.offlineCollectionIds=offlineCollectionIds;
     this.setPlaceholder('Search collection…');
+  }
+  /** Update installed markers after the modal is already visible. */
+  updateOfflineCollectionIds(ids:ReadonlySet<string>):void{
+    this.offlineCollectionIds=ids;
+    this.itemTexts.clear();
+    if(!this.containerEl.isConnected) return;
+    this.inputEl.dispatchEvent(new Event('input',{bubbles:true}));
   }
   override getItems(){
     // The collection list is fixed for the life of the modal; sort it once instead

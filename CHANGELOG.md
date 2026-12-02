@@ -13,7 +13,7 @@
 - Opening the offline database manager now shows a loading notice describing manifest lookup, catalog preparation, and installed-metadata loading.
 - Offline database removal now renames the folder out of the installed set immediately and deletes it in the background, avoiding UI hangs on slow OneDrive/Windows recursive deletes.
 - Command execution now suppresses duplicate in-flight runs and keeps only one modal per command flow open, preventing repeated async actions from stacking overlapping modals.
-- Hadith collection lists are bundled locally per provider and loaded without any online catalog check, so the book picker opens instantly and works offline.
+- Hadith collection lists are bundled locally per provider and loaded without any online catalog check, so the book picker opens instantly and works offline. Installed-book badges are loaded in the background instead of blocking the picker.
 - Text/JSON requests now time out instead of waiting forever on an unreachable connection, and the offline-manager loading notice has a progress bar with explicit steps. Offline-manager manifest checks use a longer timeout, and manifest errors are shown in a notification.
 
 ## 1.5.0
