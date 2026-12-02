@@ -1,0 +1,59 @@
+name: Publish offline data
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: >
+          Dataset directory or comma/newline-separated .json.gz paths, relative to the
+          repository checkout. Examples: "data", "data/new__book.json.gz", or
+          "data/a__book.json.gz,data/b__book.json.gz". Commit the files to the branch
+          you select when running this workflow.
+        required: false
+        default: ""
+      remove:
+        description: Comma/newline-separated dataset IDs to mark removed (tombstones), e.g. "hadith-api__old__eng".
+        required: false
+        default: ""
+      metadata:
+        description: Optional metadata.json path mapping dataset IDs to display metadata.
+        required: false
+        default: ""
+      dry_run:
+        description: Show added, updated, unchanged, and removed datasets without uploading.
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: publish-offline-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p tsconfig.test.json
+      - name: Publish changed datasets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATASET_FILES: ${{ inputs.files }}
+          DATASET_REMOVE: ${{ inputs.remove }}
+          DATASET_METADATA: ${{ inputs.metadata }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--files "$DATASET_FILES" --remove "$DATASET_REMOVE")
+          if [ -n "$DATASET_METADATA" ]; then args+=(--metadata "$DATASET_METADATA"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node scripts/publish-data.mjs "${args[@]}"

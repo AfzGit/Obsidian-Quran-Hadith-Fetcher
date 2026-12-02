@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+/*
+ * Build a deterministic manifest.json for the rolling `data` release.
+ *
+ * Usage:
+ *   node scripts/build-manifest.mjs --files data --previous manifest.json --out manifest.json
+ *   node scripts/build-manifest.mjs --files a.json.gz,b.json.gz --remove old__dataset --dry-run
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { buildDataManifest, formatDataManifest } from '../dist-test/tools/data-manifest-builder.js';
+import { keyForDatasetFile, validatePublishInputs } from '../dist-test/tools/publish-inputs.js';
+import { parseDataManifest } from '../dist-test/core/data-manifest.js';
+
+function arg(name, fallback) {
+  const index = process.argv.indexOf(`--${name}`);
+  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback;
+}
+
+function has(name) {
+  return process.argv.includes(`--${name}`);
+}
+
+const root = process.cwd();
+const previousPath = arg('previous', '');
+const outPath = arg('out', 'data-manifest.json');
+const metadataPath = arg('metadata', '');
+const now = arg('now', undefined);
+const dryRun = has('dry-run');
+
+const inputs = validatePublishInputs(root, arg('files', ''), arg('remove', ''));
+const previous = previousPath && existsSync(previousPath)
+  ? parseDataManifest(JSON.parse(readFileSync(previousPath, 'utf8')))
+  : undefined;
+const metadata = metadataPath && existsSync(metadataPath)
+  ? JSON.parse(readFileSync(metadataPath, 'utf8'))
+  : {};
+if (metadata && typeof metadata !== 'object') throw new Error('Metadata must be a JSON object keyed by dataset ID.');
+
+const files = inputs.files.map(file => {
+  const key = keyForDatasetFile(file);
+  const supplied = metadata[key];
+  return {
+    key,
+    data: new Uint8Array(readFileSync(file)),
+    ...(supplied && typeof supplied === 'object' ? { metadata: supplied } : {}),
+  };
+});
+
+const next = buildDataManifest({ files, previous, removed: inputs.removed, now });
+const text = formatDataManifest(next);
+if (!dryRun) writeFileSync(outPath, text);
+
+const previousDatasets = previous?.datasets ?? {};
+const added = [];
+const updated = [];
+const unchanged = [];
+for (const [key, entry] of Object.entries(next.datasets)) {
+  const old = previousDatasets[key];
+  if (!old) added.push(key);
+  else if (old.sha256 !== entry.sha256) updated.push(key);
+  else if (!old.removed && entry.removed) continue;
+  else unchanged.push(key);
+}
+const removed = Object.entries(next.datasets).filter(([key, entry]) => entry.removed && !previousDatasets[key]?.removed).map(([key]) => key);
+
+console.log(`Manifest: ${Object.keys(next.datasets).length} dataset(s)`);
+console.log(`  added: ${added.length}${added.length ? ` (${added.join(', ')})` : ''}`);
+console.log(`  updated: ${updated.length}${updated.length ? ` (${updated.join(', ')})` : ''}`);
+console.log(`  unchanged: ${unchanged.length}`);
+console.log(`  removed: ${removed.length}${removed.length ? ` (${removed.join(', ')})` : ''}`);
+console.log(dryRun ? 'Dry run: manifest not written.' : `Wrote ${path.relative(root, outPath)}.`);
