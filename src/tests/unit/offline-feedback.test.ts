@@ -6,6 +6,7 @@ import {
   formatByteSize,
   installSuccessMessage,
   removeSuccessMessage,
+  shouldOfferOfflineBookDownload,
 } from '../../core/offline-feedback.js';
 import type { InstalledOfflineDatabase } from '../../domain/offline.js';
 
@@ -43,4 +44,13 @@ test('install and removal success messages include useful details', () => {
   );
   assert.equal(removeSuccessMessage('Sahih Al-Bukhari', 15 * 1024 * 1024), 'Removed Sahih Al-Bukhari. Freed 15 MB.');
   assert.equal(removeSuccessMessage('Sahih Al-Bukhari', 0), 'Removed Sahih Al-Bukhari.');
+});
+
+test('every remote fetch failure offers a book download except cancellation and validation', () => {
+  for (const kind of ['network', 'http', 'timeout', 'parse', 'unknown'] as const) {
+    assert.equal(shouldOfferOfflineBookDownload(kind, true), true, kind);
+  }
+  assert.equal(shouldOfferOfflineBookDownload('cancelled', true), false);
+  assert.equal(shouldOfferOfflineBookDownload('validation', true), false);
+  assert.equal(shouldOfferOfflineBookDownload('http', false), false);
 });

@@ -1,4 +1,13 @@
 import type { InstalledOfflineDatabase } from '../domain/offline';
+import type { AppError } from './errors';
+
+/** Errors that mean a remote provider could not supply the requested passage. */
+export type OfflineFetchErrorKind = AppError['kind'];
+
+/** Every remote failure except cancellation and input validation offers a book download. */
+export function shouldOfferOfflineBookDownload(kind: OfflineFetchErrorKind, promptEnabled: boolean): boolean {
+  return promptEnabled && kind !== 'cancelled' && kind !== 'validation';
+}
 
 /** Hostname shown in download notices; falls back to a generic label. */
 export function downloadDomain(url: string | undefined): string {

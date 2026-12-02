@@ -5,12 +5,11 @@ import { formatHealthReport } from '../core/health';
 import type { Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
-import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
-import { CommandVisibilityModal, OfflineDatabaseModal, ReplacementRuleModal } from './modals';
+import { CommandVisibilityModal, ReplacementRuleModal } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 
@@ -101,13 +100,10 @@ export class FetcherSettingTab extends PluginSettingTab {
       listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
       listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>;
       listTafsirs(providerId:string, signal?:AbortSignal):Promise<TafsirDefinition[]>;
-      listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]>;
+      openOfflineDatabaseManager():Promise<void>;
       getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[];
       getHadithProviderSummaries():{id:string;name:string;url:string;kind:'hadith'}[];
       getTafsirProviderSummaries():{id:string;name:string;url:string;kind:'tafsir'}[];
-      listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]>;
-      installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>;
-      removeOfflineDatabase(databaseId:string):Promise<void>;
     },
     private readonly healthChecks:()=>Promise<ProviderHealth[]>,
   ) { super(app, plugin); }
@@ -337,26 +333,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         b.onClick(async()=>{
         b.setDisabled(true);
         try {
-          let definitions:OfflineDatabaseDefinition[]=[];
-          let manifestError='';
-          try {
-            definitions=await this.plugin.listOfflineDatabases();
-          } catch(error) {
-            manifestError=error instanceof Error ? error.message : 'The database list is unavailable. Check your connection and try again.';
-          }
-          const installed=await this.plugin.listInstalledOfflineDatabases();
-          const providers=[
-            ...this.plugin.getQuranProviderSummaries(),
-            ...this.plugin.getHadithProviderSummaries(),
-            ...this.plugin.getTafsirProviderSummaries(),
-          ];
-          new OfflineDatabaseModal(this.app,definitions,installed,providers,
-            async(definition,signal,progress)=>this.plugin.installOfflineDatabase(definition,signal,progress),
-            async(databaseId)=>this.plugin.removeOfflineDatabase(databaseId),
-            this.plugin.pluginSettings.offlineLanguageFilter ?? 'all',
-            language=>{ this.plugin.pluginSettings.offlineLanguageFilter=language; void this.plugin.saveSettings(); },
-            manifestError,
-          ).open();
+          await this.plugin.openOfflineDatabaseManager();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }
         });

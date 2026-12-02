@@ -30,7 +30,7 @@ import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
 import { DataManifestError, dataManifestDefinitions, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
 import { findHadithOfflineDefinition } from './core/offline-filter';
 import { prepareOfflineDefinitions } from './core/offline-catalog';
-import { downloadDomain, installSuccessMessage } from './core/offline-feedback';
+import { downloadDomain, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
 import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, type PreviewTarget } from './obsidian/modals';
@@ -605,17 +605,22 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     }catch(error){ new Notice(errorToNotice(error)); }
   }
 
-  private async openOfflineDatabaseManager():Promise<void> {
+  async openOfflineDatabaseManager():Promise<void> {
+    const loading=new Notice('Loading offline database catalog…\nChecking the published GitHub data manifest.',0);
     try {
       let definitions:OfflineDatabaseDefinition[]=[];
       let manifestError='';
       try {
         definitions=await this.listOfflineDatabases();
+        loading.setMessage(`Preparing the offline catalog…\nFound ${definitions.length} published database${definitions.length===1?'':'s'}.`);
       } catch(error) {
         manifestError=error instanceof DataManifestError ? error.message : 'The database list is unavailable. Check your connection and try again.';
+        loading.setMessage('Loading offline database catalog…\nThe published manifest is unavailable; reading installed databases.');
       }
       const installed=await this.listInstalledOfflineDatabases();
+      loading.setMessage(`Opening offline databases…\n${installed.length} installed, ${definitions.length} published.`);
       const providers=[...this.getQuranProviderSummaries(),...this.getHadithProviderSummaries(),...this.getTafsirProviderSummaries()];
+      loading.hide();
       new OfflineDatabaseModal(this.app,definitions,installed,providers,
         async(definition,signal,progress)=>this.installOfflineDatabase(definition,signal,progress),
         async(databaseId)=>this.removeOfflineDatabase(databaseId),
@@ -623,7 +628,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         language=>{ this.pluginSettings.offlineLanguageFilter=language; void this.saveSettings(); },
         manifestError,
       ).open();
-    } catch(error) { new Notice(errorToNotice(error)); }
+    } catch(error) {
+      loading.hide();
+      new Notice(errorToNotice(error));
+    }
   }
 
   private async showProviderHealth():Promise<void> {
@@ -1246,9 +1254,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   private shouldOfferHadithDownload(error:unknown):boolean {
-    if(this.pluginSettings.promptHadithBookDownload === false || !(error instanceof AppError)) return false;
-    if(error.kind==='network' || error.kind==='timeout') return true;
-    return error.kind==='http' && (error.status===undefined || error.status===429 || error.status>=500);
+    if(!(error instanceof AppError)) return false;
+    return shouldOfferOfflineBookDownload(error.kind, this.pluginSettings.promptHadithBookDownload !== false);
   }
 
   /**
