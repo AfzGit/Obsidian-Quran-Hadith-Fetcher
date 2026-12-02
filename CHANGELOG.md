@@ -4,7 +4,7 @@
 
 - Added live download/redownload progress notifications showing the book, source domain, percentage, part count, and completion details.
 - Added removal progress and success/failure notifications with freed size.
-- Made offline database search fuzzy and able to match both book names and provider/website names.
+- Made offline database search fuzzy and order-independent, matching only book labels and provider text. Added type icons and `provider (Kind)` labels such as `hadith-api (Hadith)`.
 
 ## 1.4.0
 

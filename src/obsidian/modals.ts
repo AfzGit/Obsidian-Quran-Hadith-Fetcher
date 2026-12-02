@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, prepareFuzzySearch, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
+import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -13,6 +13,7 @@ import { parseHadithReferences, parseQuranReference } from '../parsing/reference
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 import { downloadDomain, downloadProgressTitle, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
+import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 
@@ -1130,6 +1131,15 @@ function createOfflineProgressNotice(title:string,indeterminate=false):OfflinePr
   return {notice:new Notice(fragment,0),titleEl,detailEl,progressEl};
 }
 
+function offlineIconFor(definition:OfflineDatabaseDefinition):IconName {
+  const categories=definition.categories?.length ? definition.categories : (definition.category ? [definition.category] : [definition.kind]);
+  if(categories.includes('quran-translation') && !categories.includes('quran')) return 'languages';
+  if(categories.includes('quran')) return 'book-open';
+  if(categories.includes('hadith')) return 'library';
+  if(categories.includes('tafsir')) return 'book';
+  return 'database';
+}
+
 export class OfflineDatabaseModal extends Modal {
   private readonly states = new Map<string, InstalledOfflineDatabase>();
   private readonly controllers = new Set<AbortController>();
@@ -1173,8 +1183,8 @@ export class OfflineDatabaseModal extends Modal {
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
     this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
     for(const definition of this.definitions){
-      const providerName=this.providerNames.get(definition.providerId) ?? definition.providerId;
-      this.searchText.set(definition.id,`${providerName} ${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US'));
+      const providerName=this.providerNames.get(definition.providerId);
+      this.searchText.set(definition.id,offlineSearchText({label:definition.label,providerId:definition.providerId,providerName,kind:definition.kind}));
     }
     this.providersWithDefinitions=new Set(this.definitions.map(definition=>definition.providerId));
     this.sortedProviders=[...providers].sort((a,b)=>a.name.localeCompare(b.name));
@@ -1232,7 +1242,7 @@ export class OfflineDatabaseModal extends Modal {
     return button;
   }
 
-  private matches(definition:OfflineDatabaseDefinition,search:((text:string)=>SearchResult|null)|null):boolean {
+  private matches(definition:OfflineDatabaseDefinition,query:string):boolean {
     const downloaded=this.states.has(definition.id);
     if(this.showDownloadedOnly && !downloaded) return false;
     const categories=definition.categories?.length ? definition.categories : (definition.category ? [definition.category] : [definition.kind]);
@@ -1243,15 +1253,15 @@ export class OfflineDatabaseModal extends Modal {
     if(hasHadith && !this.showHadith) return false;
     if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
-    return !search || Boolean(search(this.searchText.get(definition.id) ?? ''));
+    return offlineSearchMatches(this.searchText.get(definition.id) ?? '',query);
   }
 
-  private providerMatches(provider:OfflineProviderSummary,search:((text:string)=>SearchResult|null)|null):boolean {
+  private providerMatches(provider:OfflineProviderSummary,query:string):boolean {
     if(this.showDownloadedOnly) return false;
     if(provider.kind==='hadith' && !this.showHadith) return false;
     if(provider.kind==='tafsir' && !this.showTafsir) return false;
     if(provider.kind==='quran' && !this.showQuran && !this.showQuranTranslation) return false;
-    return !search || Boolean(search(`${provider.name} ${provider.id}`.toLocaleLowerCase('en-US')));
+    return offlineSearchMatches(`${provider.name} ${provider.id} ${offlineKindLabel(provider.kind)}`.toLocaleLowerCase('en-US'),query);
   }
 
   private scheduleRender():void {
@@ -1264,11 +1274,10 @@ export class OfflineDatabaseModal extends Modal {
 
   private render():void {
     const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? '';
-    const search=query ? prepareFuzzySearch(query) : null;
-    const matches=this.definitions.filter(def=>this.matches(def,search));
+    const matches=this.definitions.filter(def=>this.matches(def,query));
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
     const emptyProviders=this.sortedProviders.filter(provider=>
-      !matchingProviderIds.has(provider.id) && this.providerMatches(provider,search) &&
+      !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
       !this.providersWithDefinitions.has(provider.id)
     );
 
@@ -1284,7 +1293,7 @@ export class OfflineDatabaseModal extends Modal {
       const info=row.createDiv({cls:'qhf-offline-info'});
       info.createDiv({text:provider.name,cls:'qhf-offline-label'});
       info.createDiv({text:'No downloadable offline database is currently implemented for this provider.',cls:'qhf-offline-description'});
-      info.createDiv({text:provider.id,cls:'qhf-offline-provider'});
+      info.createDiv({text:offlineProviderText(provider.id,provider.kind),cls:'qhf-offline-provider'});
     }
 
     if(!visible.length && !emptyProviders.length){
@@ -1295,9 +1304,12 @@ export class OfflineDatabaseModal extends Modal {
     for(const definition of visible){
       const row=this.listEl.createDiv({cls:'qhf-offline-row'});
       const info=row.createDiv({cls:'qhf-offline-info'});
-      info.createDiv({text:definition.label,cls:'qhf-offline-label'});
+      const labelEl=info.createDiv({cls:'qhf-offline-label'});
+      const iconEl=labelEl.createSpan({cls:'qhf-offline-label-icon'});
+      setIcon(iconEl,offlineIconFor(definition));
+      labelEl.createSpan({text:definition.label});
       info.createDiv({text:definition.description,cls:'qhf-offline-description'});
-      info.createDiv({text:definition.providerId,cls:'qhf-offline-provider'});
+      info.createDiv({text:offlineProviderText(definition.providerId,definition.kind),cls:'qhf-offline-provider'});
       if(this.states.has(definition.id)){
         if(definition.parts.length){
           const reinstall=row.createEl('button',{text:'Reinstall'});
