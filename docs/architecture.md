@@ -280,6 +280,8 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 
 The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
+Command dispatch suppresses duplicate in-flight executions of the same command, and command-owned modals are tracked by flow key so a new Quran, Hadith, All-in-one, settings, or offline-manager modal closes the previous modal in that flow instead of stacking.
+
 Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
 
 Plugin modals and the All-in-one view install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller in `src/obsidian/access-keys.ts` removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.

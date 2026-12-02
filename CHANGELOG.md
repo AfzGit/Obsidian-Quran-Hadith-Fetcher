@@ -12,6 +12,7 @@
 - The missing-book prompt now appears only for provider-availability failures—network, timeout, 408/425/429, and 5xx responses. Invalid references, missing Hadith numbers, numbers the selected provider does not carry, malformed responses, and client validation errors no longer offer a download. The underlying error is shown first, an unreachable internet connection shows a connection notification instead of the download prompt, and the prompt displays the published download size.
 - Opening the offline database manager now shows a loading notice describing manifest lookup, catalog preparation, and installed-metadata loading.
 - Offline database removal now renames the folder out of the installed set immediately and deletes it in the background, avoiding UI hangs on slow OneDrive/Windows recursive deletes.
+- Command execution now suppresses duplicate in-flight runs and keeps only one modal per command flow open, preventing repeated async actions from stacking overlapping modals.
 
 ## 1.5.0
 
