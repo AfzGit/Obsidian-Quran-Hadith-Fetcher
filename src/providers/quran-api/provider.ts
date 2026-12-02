@@ -4,7 +4,7 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../doma
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { languageName, normalizeLanguageCode } from '../../core/languages';import { parseQuranApiEdition } from './parser';
+import { languageName, normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';import { parseQuranApiEdition } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
 
@@ -51,8 +51,8 @@ export class QuranApiProvider implements QuranProvider {
         .filter(item=>item.providerId===this.metadata.id && item.id.startsWith('quran-api:') && item.id!=='quran-api:arabic')
         .map(item=>{
           const edition=item.id.slice('quran-api:'.length);
-          const language=edition.split('-')[0]?.toLowerCase() || 'en';
           const separator=item.label.lastIndexOf(' — ');
+          const language=sanitizeLanguageCode(separator>0 ? item.label.slice(separator+3) : '') ?? 'en';
           const author=separator>0 ? item.label.slice(0,separator) : item.label;
           return normalizeQuranTranslationMetadata({id:edition,language,name:author,author,providerId:this.metadata.id});
         });

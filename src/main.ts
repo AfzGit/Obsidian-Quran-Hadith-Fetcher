@@ -38,7 +38,7 @@ import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
 import { QURAN_WEBSITES } from './core/url';
 import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
-import { languageName } from './core/languages';
+import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled } from './obsidian/access-keys';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
@@ -518,12 +518,20 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async pickQuranLanguage():Promise<void> {
     try {
       const translations=await this.listQuranTranslations(this.pluginSettings.quranProvider);
-      const groups=[...new Map(translations.map(t=>[t.language.toLowerCase(),t.language])).entries()]
-        .sort((a,b)=>languageName(a[0]).localeCompare(languageName(b[0])));
+      const languages=new Map<string,string>();
+      for(const translation of translations){
+        const code=sanitizeLanguageCode(translation.language);
+        if(code && !languages.has(code)) languages.set(code,translation.language);
+      }
+      const groups=[...languages.entries()].sort((a,b)=>languageName(a[0]).localeCompare(languageName(b[0])));
+      if(!groups.length){
+        new Notice('No valid Quran translation languages are available from this provider.');
+        return;
+      }
       const items=groups.map(([id,name])=>({id,name}));
       new ChoiceModal(this.app,items,item=>languageName(item.id),async item=>{
         this.pluginSettings.quranLanguage=item.id;
-        const match=translations.find(t=>t.language.toLowerCase()===item.id.toLowerCase());
+        const match=translations.find(t=>sanitizeLanguageCode(t.language)===item.id);
         if(match)this.pluginSettings.quranTranslation=match.id;
         await this.saveSettings();
       },'Select Quran translation language').open();
@@ -533,9 +541,20 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async pickQuranTranslation():Promise<void> {
     try {
       const translations=await this.listQuranTranslations(this.pluginSettings.quranProvider);
-      const language=this.pluginSettings.quranLanguage.toLowerCase();
-      const matches=translations.filter(t=>t.language.toLowerCase()===language);
-      const items=(matches.length?matches:translations).map(t=>({translation:t,label:`${languageName(t.language)} — ${t.author ?? t.name}`}));
+      const stored=this.pluginSettings.quranLanguage.trim();
+      const storedCode=sanitizeLanguageCode(stored);
+      const language=storedCode ?? 'en';
+      if(stored && !storedCode){
+        new Notice(`The saved Quran translation language "${stored}" is not valid; showing English.`);
+      } else if(!stored){
+        new Notice('No Quran translation language is saved; showing English.');
+      }
+      const matches=translations.filter(t=>sanitizeLanguageCode(t.language)===language);
+      if(!matches.length){
+        new Notice(`No ${languageName(language)} Quran translation is available from this provider.`);
+        return;
+      }
+      const items=matches.map(t=>({translation:t,label:`${languageName(t.language)} — ${t.author ?? t.name}`}));
       new ChoiceModal(this.app,items,item=>item.label,async item=>{
         this.pluginSettings.quranLanguage=item.translation.language;
         this.pluginSettings.quranTranslation=item.translation.id;
@@ -625,7 +644,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async pickTafsirLanguage():Promise<void> {
     try{
-      const tafsirs=await this.listTafsirs(this.pluginSettings.tafsirProvider);
+      const tafsirs=(await this.listTafsirs(this.pluginSettings.tafsirProvider))
+        .filter(item=>sanitizeLanguageCode(item.language));
+      if(!tafsirs.length){
+        new Notice('No valid Tafsir languages are available from this provider.');
+        return;
+      }
       const current=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId);
       const group=current ? tafsirs.filter(item=>item.groupId===current.groupId) : tafsirs;
       const items=group.map(item=>({tafsir:item,label:`${languageName(item.language)} — ${item.name}`}));
@@ -913,11 +937,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
       if(opts.quranFootnotes && provider.capabilities.quranFootnotes!==true) opts={...opts,quranFootnotes:false};
       const translations = await provider.listTranslations({signal});
-      const translation = translations.find(t => t.id === this.pluginSettings.quranTranslation && t.language.toLowerCase() === this.pluginSettings.quranLanguage.toLowerCase())
+      const storedQuranLanguage=sanitizeLanguageCode(this.pluginSettings.quranLanguage);
+      const translation = translations.find(t => t.id === this.pluginSettings.quranTranslation && sanitizeLanguageCode(t.language) === storedQuranLanguage)
         ?? translations.find(t => t.id === this.pluginSettings.quranTranslation)
         ?? translations.find(t => t.id === 'hilali-khan')
         ?? translations.find(t => t.id === 'en.hilali')
-        ?? translations.find(t => t.language.toLowerCase() === 'en')
+        ?? translations.find(t => sanitizeLanguageCode(t.language) === 'en')
         ?? translations[0];
       if (!translation && opts.english) throw new AppError('No English translation is configured for this provider.', 'validation');
       if (!translation) throw new AppError('No Quran translation is available for this provider.', 'validation');
@@ -946,7 +971,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const tafsirRange=ref.endAyah-ref.startAyah+1;
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
         const tafsirs=await tafsirProvider.listTafsirs({signal});
-        const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && item.language.toLowerCase()===this.pluginSettings.tafsirLanguage.toLowerCase())
+        const storedTafsirLanguage=sanitizeLanguageCode(this.pluginSettings.tafsirLanguage);
+        const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && sanitizeLanguageCode(item.language)===storedTafsirLanguage)
           ?? tafsirs.find(item=>item.id===this.pluginSettings.tafsirId)
           ?? tafsirs.find(item=>item.groupId===this.pluginSettings.tafsirId)
           ?? preferredTafsirDefinition(tafsirs);

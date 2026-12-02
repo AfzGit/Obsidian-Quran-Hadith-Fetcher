@@ -6,7 +6,7 @@ import type { Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
-import { languageName } from '../core/languages';
+import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
@@ -434,20 +434,31 @@ export class FetcherSettingTab extends PluginSettingTab {
     try{
       const translations=await this.getTranslations('quran',providerId);
       if(token!==this.displayToken)return;
-      const groups=[...new Map(translations.map(t=>[t.language.toLowerCase(),t.language])).entries()]
+      const languages=new Map<string,string>();
+      for(const translation of translations){
+        const code=sanitizeLanguageCode(translation.language);
+        if(code && !languages.has(code)) languages.set(code,translation.language);
+      }
+      const groups=[...languages.entries()]
         .sort((a,b)=>languageName(a[0]).localeCompare(languageName(b[0])));
-      const storedLang=this.plugin.pluginSettings.quranLanguage.toLowerCase();
+      if(!groups.length){
+        languageSelect.replaceChildren(new Option('Unavailable',''));
+        translationSelect.replaceChildren(new Option('Unavailable',''));
+        return;
+      }
+      const storedLang=sanitizeLanguageCode(this.plugin.pluginSettings.quranLanguage) ?? '';
       const storedTranslation=this.plugin.pluginSettings.quranTranslation;
       const selectedTranslation=translations.find(t=>t.id===storedTranslation);
-      const initial=groups.find(([code])=>code===storedLang)?.[0]
-        ?? selectedTranslation?.language.toLowerCase()
-        ?? 'en';
+      const selectedLanguage=selectedTranslation ? sanitizeLanguageCode(selectedTranslation.language) : undefined;
+      const initial=groups.some(([code])=>code===storedLang) ? storedLang
+        : selectedLanguage && groups.some(([code])=>code===selectedLanguage) ? selectedLanguage
+        : 'en';
 
       languageSelect.replaceChildren(...groups.map(([code])=>new Option(languageName(code),code)));
       languageSelect.value=groups.some(([code])=>code===initial) ? initial : (groups[0]?.[0] ?? '');
 
       const renderTranslations=(lang:string,preferred:string):void=>{
-        let matches=translations.filter(t=>t.language.toLowerCase()===lang.toLowerCase());
+        let matches=translations.filter(t=>sanitizeLanguageCode(t.language)===lang.toLowerCase());
         if(lang.toLowerCase()==='ur') matches=[...matches].sort((a,b)=>{
           const aJun=/junag[aei]r|جوناگڑھی/iu.test(`${a.id} ${a.name} ${a.author ?? ''}`);
           const bJun=/junag[aei]r|جوناگڑھی/iu.test(`${b.id} ${b.name} ${b.author ?? ''}`);
@@ -502,7 +513,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     tafsirSetting.addDropdown(d=>{tafsirSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
     languageSetting.addDropdown(d=>{languageSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
     try{
-      const tafsirs=await this.plugin.listTafsirs(providerId);
+      const tafsirs=(await this.plugin.listTafsirs(providerId))
+        .filter(item=>sanitizeLanguageCode(item.language));
       if(token!==this.displayToken)return;
       const groups=groupTafsirDefinitions(tafsirs);
       tafsirSelect.replaceChildren(...groups.map(group=>new Option(group.name,group.id)));

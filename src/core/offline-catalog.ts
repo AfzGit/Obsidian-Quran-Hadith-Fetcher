@@ -1,23 +1,41 @@
 import type { OfflineDatabaseDefinition } from '../domain/offline';
-import { languageName, normalizeLanguageCode } from './languages';
+import { languageName, sanitizeLanguageCode } from './languages';
 
 const HADITH_LANGUAGES = ['ar', 'en'];
 const QURAN_PROJECT_LANGUAGES = ['ar', 'en', 'bn', 'ur'];
 
-function uniqueLanguageCodes(values: readonly string[]): string[] {
-  return [...new Set(values.map(value => normalizeLanguageCode(value)).filter(Boolean))];
+const loggedInvalidLanguages = new Set<string>();
+
+function debugDroppedLanguage(definitionId: string, value: string): void {
+  const key = `${definitionId}\u0000${value}`;
+  if (loggedInvalidLanguages.has(key)) return;
+  loggedInvalidLanguages.add(key);
+  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
+    console.debug(`[quran-hadith-fetcher] Ignoring invalid language "${value}" on offline database "${definitionId}".`);
+  }
+}
+
+function uniqueLanguageCodes(values: readonly string[], definitionId: string): string[] {
+  const codes: string[] = [];
+  for (const value of values) {
+    const code = sanitizeLanguageCode(value);
+    if (code) {
+      if (!codes.includes(code)) codes.push(code);
+    } else if (value.trim()) {
+      debugDroppedLanguage(definitionId, value);
+    }
+  }
+  return codes;
 }
 
 function trailingLanguageCode(label: string): string | undefined {
   const separator = label.lastIndexOf(' — ');
   if (separator < 0) return undefined;
-  const segment = label.slice(separator + 3).trim();
-  const code = normalizeLanguageCode(segment);
-  return /^[a-z]{2,3}$/u.test(code) ? code : undefined;
+  return sanitizeLanguageCode(label.slice(separator + 3).trim());
 }
 
 export function offlineDefinitionLanguages(definition: OfflineDatabaseDefinition): string[] {
-  const declared = definition.languages ? uniqueLanguageCodes(definition.languages) : [];
+  const declared = definition.languages ? uniqueLanguageCodes(definition.languages, definition.id) : [];
   if (declared.length) return declared;
   const fromLabel = trailingLanguageCode(definition.label);
   if (fromLabel) return [fromLabel];

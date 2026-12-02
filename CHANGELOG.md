@@ -7,6 +7,7 @@
 - QuranEnc: official Hafs Arabic ZIP plus every downloadable SQLite translation from the official catalog.
 - Added ZIP extraction, gzip decompression, binary storage, SQLite querying, and installed SQLite/CSV-based Quran retrieval.
 - Preserved complete Hadith API edition downloads from the existing complete-edition dataset.
+- Fixed offline language filtering: full language names (such as `thai` and `pashto`) now normalize to ISO codes, and the language dropdown only offers languages that have a usable edition for the selected types. Invalid or missing language codes are dropped, and a specific-language filter with no matches shows an explicit empty state instead of falling back to all languages.
 
 ## 1.4.1
 

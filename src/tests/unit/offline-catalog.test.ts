@@ -31,6 +31,20 @@ test('offline languages use declarations, labels, and provider defaults', () => 
   assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'hadith-json:bukhari', label: 'Sahih Al-Bukhari', providerId: 'hadith-json', kind: 'hadith' })), ['ar', 'en']);
 });
 
+test('offline languages understand full language names used by tafsir catalogs', () => {
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:thai', label: 'Thai Mokhtasar — thai', kind: 'tafsir' })), ['th']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:pashto', label: 'Pashto Mokhtasar — pashto', kind: 'tafsir' })), ['ps']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:khmer', label: 'Khmer Abridged — central khmer', kind: 'tafsir' })), ['km']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:tagalog', label: 'Filipino (Tagalog) — tagalog', kind: 'tafsir' })), ['tl']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quranpedia:translation-1', label: 'French Translation — Français', providerId: 'quranpedia' })), ['fr']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quranpedia:translation-2', label: 'Kurdish Translation — Kurdî \\/ كوردی', providerId: 'quranpedia' })), ['ku']);
+});
+
+test('offline languages drop unknown codes and names', () => {
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:bad', label: 'Broken — not-a-language', kind: 'tafsir', languages: ['not-a-language'] })), []);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tafsir-spa5k:blank', label: 'Broken — ', kind: 'tafsir', languages: ['  '] })), []);
+});
+
 test('distinct editions with the same label are disambiguated', () => {
   const prepared = prepareOfflineDefinitions([
     definition({ id: 'quran-api:mal-a', label: 'Author — MALAYALAM' }),

@@ -8,8 +8,9 @@ import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
-import { languageName, normalizeLanguageCode } from '../core/languages';
+import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { normalizeOfflineLabel, offlineDefinitionLanguages } from '../core/offline-catalog';
+import { filterOfflineDefinitions, offlineLanguageCodes, type OfflineTypeFilters } from '../core/offline-filter';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
@@ -1230,7 +1231,12 @@ export class OfflineDatabaseModal extends Modal {
   private readonly searchText = new Map<string, string>();
   private readonly providerNames = new Map<string, string>();
   private selectedLanguage = 'all';
-  private readonly languages: string[] = [];
+  private languages: string[] = [];
+  private languageSelect?: HTMLSelectElement;
+  private languageSetting?: Setting;
+  private languageSeparator?: HTMLElement;
+  private languageOptionsKey = '';
+  private readonly initialLanguageWasInvalid: boolean;
   private searchTimer: number | null = null;
   private showDownloadedOnly=false;
   private showQuran=true;
@@ -1264,12 +1270,13 @@ export class OfflineDatabaseModal extends Modal {
       definition.languages ? definition : {...definition,languages:offlineDefinitionLanguages(definition)}
     );
     for (const provider of providers) this.providerNames.set(provider.id, provider.name);
-    const availableLanguages=new Set<string>();
-    for(const definition of this.definitions) for(const code of definition.languages ?? []) availableLanguages.add(normalizeLanguageCode(code));
-    this.languages=[...availableLanguages].sort((a,b)=>languageName(a).localeCompare(languageName(b)));
-    this.selectedLanguage = initialLanguageFilter && (initialLanguageFilter === 'all' || this.languages.includes(initialLanguageFilter))
-      ? initialLanguageFilter
-      : 'all';
+    this.languages = offlineLanguageCodes(this.definitions);
+    const requestedLanguage = initialLanguageFilter?.trim() || 'all';
+    const normalizedLanguage = requestedLanguage.toLowerCase() === 'all'
+      ? 'all'
+      : (sanitizeLanguageCode(requestedLanguage) ?? requestedLanguage);
+    this.initialLanguageWasInvalid = normalizedLanguage !== 'all' && !this.languages.includes(normalizedLanguage);
+    this.selectedLanguage = this.initialLanguageWasInvalid ? 'all' : normalizedLanguage;
     // The definition list and its searchable text are fixed for the modal's
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
     this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
@@ -1313,19 +1320,21 @@ export class OfflineDatabaseModal extends Modal {
       this.render();
     },()=>this.showTafsir,'book');
 
-    if(this.languages.length){
-      this.contentEl.createEl('hr',{cls:'qhf-offline-language-separator'});
-      new Setting(this.contentEl)
-        .setName('Language')
-        .addDropdown(dropdown=>{
-          dropdown.addOption('all','All');
-          for(const code of this.languages) dropdown.addOption(code,this.languageLabel(code));
-          dropdown.setValue(this.selectedLanguage).onChange(value=>{
-            this.selectedLanguage=value;
-            this.onLanguageFilterChange(value);
-            this.render();
-          });
-        });
+    this.languageSeparator=this.contentEl.createEl('hr',{cls:'qhf-offline-language-separator'});
+    this.languageSetting=new Setting(this.contentEl).setName('Language');
+    this.languageSetting.addDropdown(dropdown=>{
+      this.languageSelect=dropdown.selectEl;
+      this.syncLanguageOptions();
+      dropdown.setValue(this.selectedLanguage).onChange(value=>{
+        this.selectedLanguage=value;
+        this.onLanguageFilterChange(value);
+        this.render();
+      });
+    });
+    this.syncLanguageOptions();
+    if(this.initialLanguageWasInvalid){
+      new Notice(`The saved offline language filter "${this.initialLanguageFilter}" is not available; showing All.`);
+      this.onLanguageFilterChange('all');
     }
 
     this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'});
@@ -1357,20 +1366,60 @@ export class OfflineDatabaseModal extends Modal {
       : english;
   }
 
-  private matches(definition:OfflineDatabaseDefinition,query:string):boolean {
-    const downloaded=this.states.has(definition.id);
-    if(this.showDownloadedOnly && !downloaded) return false;
-    const categories=definition.categories?.length ? definition.categories : (definition.category ? [definition.category] : [definition.kind]);
-    const hasQuran=categories.includes('quran');
-    const hasQuranTranslation=categories.includes('quran-translation');
-    const hasHadith=categories.includes('hadith');
-    const hasTafsir=categories.includes('tafsir');
-    if(hasHadith && !this.showHadith) return false;
-    if(hasTafsir && !this.showTafsir) return false;
-    if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
-    const languages=definition.languages ?? [];
-    if(this.selectedLanguage!=='all' && languages.length && !languages.map(code=>normalizeLanguageCode(code)).includes(this.selectedLanguage)) return false;
-    return offlineSearchMatches(this.searchText.get(definition.id) ?? '',query);
+  private filterOptions(): { types: OfflineTypeFilters; downloadedOnly: boolean; isDownloaded: (definition: OfflineDatabaseDefinition) => boolean } {
+    return {
+      types: {
+        quran: this.showQuran,
+        quranTranslation: this.showQuranTranslation,
+        hadith: this.showHadith,
+        tafsir: this.showTafsir,
+      } satisfies OfflineTypeFilters,
+      downloadedOnly: this.showDownloadedOnly,
+      isDownloaded: definition => this.states.has(definition.id),
+    };
+  }
+
+  /**
+   * Keep the language dropdown in sync with the editions that survive the
+   * current type/downloaded filters. A language is only listed when it has at
+   * least one usable edition for the selected types.
+   */
+  private syncLanguageOptions(codes = offlineLanguageCodes(this.definitions, this.filterOptions())): void {
+    this.languages = codes;
+    const key = codes.join('\u0000');
+    if (key === this.languageOptionsKey) {
+      if (this.languageSelect && this.languageSelect.value !== this.selectedLanguage) {
+        this.languageSelect.value = this.selectedLanguage;
+      }
+      return;
+    }
+    this.languageOptionsKey = key;
+    const hidden = codes.length === 0;
+    this.languageSetting?.settingEl.toggleClass('qhf-hidden', hidden);
+    this.languageSeparator?.toggleClass('qhf-hidden', hidden);
+    if (!this.languageSelect) return;
+    this.languageSelect.replaceChildren(
+      new Option('All', 'all'),
+      ...codes.map(code => new Option(this.languageLabel(code), code)),
+    );
+    this.languageSelect.value = codes.includes(this.selectedLanguage) ? this.selectedLanguage : 'all';
+  }
+
+  private emptyStateMessage(query: string): string {
+    const language = this.selectedLanguage;
+    if (language !== 'all') {
+      const types = this.filterOptions().types;
+      const enabled: string[] = [];
+      if (types.quran) enabled.push('Quran');
+      if (types.quranTranslation) enabled.push('Quran translation');
+      if (types.hadith) enabled.push('Hadith');
+      if (types.tafsir) enabled.push('Tafsir');
+      const typeLabel = enabled.length === 1 ? ` ${enabled[0]}` : '';
+      return query
+        ? `No ${languageName(language)}${typeLabel} databases match this search.`
+        : `No ${languageName(language)}${typeLabel} databases are available.`;
+    }
+    return 'No matching offline databases.';
   }
 
   private providerMatches(provider:OfflineProviderSummary,query:string):boolean {
@@ -1391,7 +1440,18 @@ export class OfflineDatabaseModal extends Modal {
 
   private render():void {
     const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? '';
-    const matches=this.definitions.filter(def=>this.matches(def,query));
+    const options=this.filterOptions();
+    const availableLanguages=offlineLanguageCodes(this.definitions,options);
+    if(this.selectedLanguage!=='all' && !availableLanguages.includes(this.selectedLanguage)){
+      this.selectedLanguage='all';
+      this.onLanguageFilterChange('all');
+    }
+    this.syncLanguageOptions(availableLanguages);
+    const matches=filterOfflineDefinitions(this.definitions,{
+      ...options,
+      language:this.selectedLanguage,
+      search:definition=>offlineSearchMatches(this.searchText.get(definition.id) ?? '',query),
+    });
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
     const emptyProviders=this.sortedProviders.filter(provider=>
       !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
@@ -1414,7 +1474,7 @@ export class OfflineDatabaseModal extends Modal {
     }
 
     if(!visible.length && !emptyProviders.length){
-      this.listEl.createDiv({text:'No matching offline databases.'});
+      this.listEl.createDiv({text:this.emptyStateMessage(query)});
       return;
     }
 
