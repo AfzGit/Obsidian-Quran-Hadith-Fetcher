@@ -90,17 +90,17 @@ export interface OfflineInstallProgress {
 /**
  * Raised when a provider that only reads installed databases is asked for a
  * collection that has not been downloaded yet. The UI catches this specific
- * error to offer a download instead of reporting a generic fetch failure.
+ * error to look up the published dataset and offer a download.
  */
 export class OfflineDatabaseRequiredError extends Error {
   constructor(
     public readonly providerId: string,
     public readonly databaseId: string,
-    public readonly definition: OfflineDatabaseDefinition,
+    public readonly label: string,
     public readonly snapshotDate?: string,
     public readonly snapshotTag?: string,
   ) {
-    super(`The offline database “${definition.label}” is not installed yet.`);
+    super(`The offline database “${label}” is not installed yet.`);
     this.name = 'OfflineDatabaseRequiredError';
   }
 }

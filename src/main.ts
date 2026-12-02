@@ -27,7 +27,8 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
-import { DataManifestError, DataManifestUnavailableError, dataManifestDefinitions, loadDataManifest } from './core/data-manifest';
+import { DataManifestError, dataManifestDefinitions, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
+import { findHadithOfflineDefinition } from './core/offline-filter';
 import { prepareOfflineDefinitions } from './core/offline-catalog';
 import { downloadDomain, installSuccessMessage } from './core/offline-feedback';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
@@ -339,6 +340,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   /** Install the published dataset. Manifest definitions carry their own checksum. */
   async installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase> {
+    if(!isPublishedOfflineDataset(definition)){
+      throw new AppError('Offline datasets can only be installed from the published GitHub data release.','validation');
+    }
     return this.offlineStore.install(definition,this.http,signal,onProgress);
   }
 
@@ -1209,12 +1213,16 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     let definitions:OfflineDatabaseDefinition[]=[];
     try{
       definitions=await this.listOfflineDatabases();
-    }catch{
-      definitions=[error.definition];
+    }catch(manifestError){
+      new Notice(manifestError instanceof DataManifestError ? manifestError.message : 'The offline library is unavailable. No download was offered.');
+      return;
     }
-    const all=definitions.filter(definition=>definition.providerId===error.providerId);
-    const available=all.length?all:[error.definition];
-    const requested=available.find(definition=>definition.id===error.databaseId) ?? error.definition;
+    const available=definitions.filter(definition=>definition.providerId===error.providerId && !definition.dataset?.removed);
+    const requested=available.find(definition=>definition.id===error.databaseId);
+    if(!requested){
+      new Notice(`${error.label} is not available in the published offline library.`);
+      return;
+    }
     const install=async(items:readonly OfflineDatabaseDefinition[],signal:AbortSignal,progress:(message:string)=>void):Promise<void>=>{
       for(let index=0;index<items.length;index++){
         const definition=items[index]!;
@@ -1243,33 +1251,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return error.kind==='http' && (error.status===undefined || error.status===429 || error.status>=500);
   }
 
-  private async findHadithOfflineDefinition(providerId:string,collectionId:string):Promise<OfflineDatabaseDefinition|undefined>{
-    const matches=(definition:OfflineDatabaseDefinition):boolean=>definition.providerId===providerId
-      && (definition.id===`${providerId}:${collectionId}`
-        || definition.id===`${providerId}:${collectionId}:eng`
-        || definition.id.startsWith(`${providerId}:${collectionId}:`));
-    try{
-      const found=(await this.listOfflineDatabases()).find(matches);
-      return found;
-    }catch(error){
-      if(!(error instanceof DataManifestUnavailableError)) return undefined;
-      // Only the legacy path uses provider definitions when the manifest itself
-      // is unavailable; a manifest that is present is the source of truth.
-    }
-    try{
-      const provider=this.registry.getHadith(providerId);
-      return (await provider.listOfflineDatabases({signal:new AbortController().signal})).find(matches);
-    }catch{
-      return undefined;
-    }
-  }
-
   /**
-   * Offer a backup-first download when an online Hadith fetch cannot reach the
+   * Offer a GitHub-only download when an online Hadith fetch cannot reach the
    * provider. Declining is silent; disabling the prompt is persisted.
    */
   private async promptForMissingHadithBook(providerId:string,collectionId:string,error:unknown,retry:()=>void):Promise<void>{
-    const definition=await this.findHadithOfflineDefinition(providerId,collectionId);
+    let definitions:OfflineDatabaseDefinition[]=[];
+    try{
+      definitions=await this.listOfflineDatabases();
+    }catch(manifestError){
+      new Notice(manifestError instanceof DataManifestError ? manifestError.message : 'The offline library is unavailable. No download was offered.');
+      return;
+    }
+    const definition=findHadithOfflineDefinition(definitions,providerId,collectionId);
     if(!definition){
       new Notice(errorToNotice(error));
       return;

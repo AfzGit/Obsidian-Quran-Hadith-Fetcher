@@ -10,7 +10,7 @@ import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithColl
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { normalizeOfflineLabel, offlineDefinitionLanguages } from '../core/offline-catalog';
-import { filterOfflineDefinitions, offlineLanguageCodes, type OfflineTypeFilters } from '../core/offline-filter';
+import { filterOfflineDefinitions, offlineInstallAction, offlineLanguageCodes, type OfflineTypeFilters } from '../core/offline-filter';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
@@ -1496,17 +1496,17 @@ export class OfflineDatabaseModal extends Modal {
       info.createDiv({text:this.stateLabel(state),cls:'qhf-offline-provider'});
       const details=this.stateDetails(definition,installed);
       if(details) info.createDiv({text:details,cls:'qhf-offline-description'});
-      const actionsEnabled=!this.manifestUnavailableReason && definition.parts.length>0;
+      const action=offlineInstallAction(state,definition.parts.length>0,Boolean(this.manifestUnavailableReason));
       if(installed){
-        if(actionsEnabled && state!=='removed'){
-          const update=row.createEl('button',{text:state==='update-available'?'Update':'Reinstall'});
+        if(action==='update'||action==='reinstall'){
+          const update=row.createEl('button',{text:action==='update'?'Update':'Reinstall'});
           setButtonIcon(update,'refresh-cw');
           update.onclick=()=>void this.install(definition,update);
         }
         const remove=row.createEl('button',{text:'Remove'});
         setButtonIcon(remove,'trash-2');
         remove.onclick=()=>void this.remove(definition,remove);
-      }else if(actionsEnabled && state==='not-installed'){
+      }else if(action==='install'){
         const install=row.createEl('button',{text:'Install'});
         setButtonIcon(install,'download');
         install.onclick=()=>void this.install(definition,install);

@@ -70,7 +70,7 @@ test('Sunnah.com reports a missing collection as a download request',async()=>{
   const provider=new SunnahComProvider(new FakeOfflineStore());
   await assert.rejects(
     () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()}),
-    (error:unknown)=>error instanceof OfflineDatabaseRequiredError && error.databaseId==='sunnahcom:bukhari' && error.definition.label==='Sahih Al-Bukhari',
+    (error:unknown)=>error instanceof OfflineDatabaseRequiredError && error.databaseId==='sunnahcom:bukhari' && error.label==='Sahih Al-Bukhari',
   );
 });
 

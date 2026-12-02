@@ -252,6 +252,15 @@ test('a checksum mismatch installs nothing', async () => {
   assert.deepEqual(await service.listInstalled(), []);
 });
 
+test('installed data remains readable without any catalog or manifest', async () => {
+  const adapter = new FakeAdapter();
+  await store(adapter).install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  // A new store instance represents an Obsidian restart with no manifest request.
+  const restarted = store(adapter);
+  assert.deepEqual(await restarted.getJson(ID, 'book'), { v: 1 });
+  assert.equal((await restarted.listInstalled())[0]?.id, ID);
+});
+
 test('a corrupted gzip bundle fails cleanly and keeps the prior install', async () => {
   const adapter = new FakeAdapter();
   const service = store(adapter);

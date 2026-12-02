@@ -4,7 +4,9 @@ import type { OfflineDatabaseDefinition } from '../../domain/offline.js';
 import {
   ALL_OFFLINE_TYPES,
   filterOfflineDefinitions,
+  findHadithOfflineDefinition,
   offlineDefinitionMatches,
+  offlineInstallAction,
   offlineLanguageCodes,
   offlineTypeMatches,
 } from '../../core/offline-filter.js';
@@ -158,4 +160,34 @@ test('type filters still allow definitions that belong to several categories', (
   assert.equal(offlineTypeMatches(bundle, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: true, hadith: false, tafsir: false }), true);
   assert.equal(offlineTypeMatches(bundle, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: false, hadith: false, tafsir: false }), false);
   assert.equal(offlineDefinitionMatches(bundle, { language: 'ar' }), true);
+});
+
+test('Hadith lookup only searches the supplied published catalog', () => {
+  const collection = definition({
+    id: 'hadith-api:bukhari:eng',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    categories: ['hadith'],
+    label: 'Sahih Al-Bukhari — English',
+  });
+  assert.equal(findHadithOfflineDefinition([collection], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari:eng');
+  assert.equal(findHadithOfflineDefinition([], 'hadith-api', 'bukhari'), undefined);
+  assert.equal(findHadithOfflineDefinition([collection], 'hadith-json', 'bukhari'), undefined);
+  const removed = {
+    ...collection,
+    dataset: { key: 'hadith-api__bukhari__eng', version: 1, sha256: 'a'.repeat(64), size: 1, updatedAt: '2026-12-02T00:00:00Z', removed: true },
+  };
+  assert.equal(findHadithOfflineDefinition([removed], 'hadith-api', 'bukhari'), undefined);
+});
+
+test('install and update actions are disabled without a manifest or usable parts', () => {
+  assert.equal(offlineInstallAction('not-installed', true, false), 'install');
+  assert.equal(offlineInstallAction('update-available', true, false), 'update');
+  assert.equal(offlineInstallAction('up-to-date', true, false), 'reinstall');
+  assert.equal(offlineInstallAction('differs', true, false), 'reinstall');
+  assert.equal(offlineInstallAction('installed-unknown', true, false), 'reinstall');
+  assert.equal(offlineInstallAction('removed', true, false), 'none');
+  assert.equal(offlineInstallAction('not-installed', true, true), 'none');
+  assert.equal(offlineInstallAction('update-available', true, true), 'none');
+  assert.equal(offlineInstallAction('not-installed', false, false), 'none');
 });

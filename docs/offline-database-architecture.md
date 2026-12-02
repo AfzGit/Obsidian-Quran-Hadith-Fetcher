@@ -16,12 +16,12 @@ The catalog is assembled in `src/main.ts`:
 
 Manifest keys use the existing database ID with `:` replaced by `__` (for example `hadith-api__bukhari__eng`), which is lossless because existing IDs never contain `__`. Optional display metadata (`providerId`, `kind`, `label`, `description`, categories, languages) keeps the catalog readable; the publisher fills defaults when it is absent.
 
-The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives definitions, installed records, provider summaries, callbacks for install/remove, and an optional manifest-unavailable reason. Its type/language filtering is shared in `src/core/offline-filter.ts`.
+The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives definitions, installed records, provider summaries, callbacks for install/remove, and an optional manifest-unavailable reason. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
 
 ## 2. Download
 
 - `OfflineDatabaseModal.install()` creates an `AbortController`, a progress notice, and calls `onInstall(definition, signal, onProgress)`.
-- `src/main.ts` `installOfflineDatabase()` calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback in the manifest path.
+- `src/main.ts` `installOfflineDatabase()` first calls `isPublishedOfflineDataset()` and rejects provider definitions, legacy backup definitions, and any URL outside the data release. It then calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback and no provider-definition fallback.
 - `src/obsidian/offline-store.ts` performs the downloads.
   - JSON text parts use `HttpClient.getText()`.
   - ZIP, SQLite/binary, and gzip parts use `HttpClient.getBytes()`.
@@ -136,6 +136,7 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - Gzipped JSON bundle assets installed through `encoding: 'gzip'` plus `bundle: true`.
 - Startup recovery for interrupted replacement.
 - Update, differs, removed, and legacy-unknown states plus the manifest-unavailable UI path.
+- `isPublishedOfflineDataset()` rejects provider, legacy backup, and non-data-release definitions before installation; missing-book prompts use the manifest-only lookup helper and never call a provider's `listOfflineDatabases()`.
 - `scripts/build-manifest.mjs`, `scripts/publish-data.mjs`, and the manual **Publish offline data** workflow.
 - Installed-first lookup order and all per-provider parsers are unchanged.
 - The old `database-backup-*` tooling remains as a legacy publisher for the historical dated release; the plugin runtime no longer reads it.
@@ -166,12 +167,12 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - **Read-time checksums are skipped when `crypto.subtle` is unavailable.** Installation now refuses to continue when a manifest checksum is present but cannot be verified. Lazy re-verification of already installed parts is best-effort on such platforms.
 - **`DecompressionStream` covers both gzip and ZIP deflate.** A gzip-only fallback would still leave ZIP extraction broken on older mobile WebViews. Any fallback must implement raw DEFLATE as well.
 - **Bundle assets currently carry text JSON only.** `parseOfflineBundle()` returns values that the store writes with `writeTextPart()`. SQLite and ZIP datasets need either a binary encoding (for example base64) or separate raw assets before they can live in one manifest release asset.
-- **Installed metadata is not self-describing enough for updates.** It records per-part hashes but not the dataset version, dataset hash, update time, or tombstone state. Task 2 adds those fields; until then the manager cannot distinguish “up to date” from “differs from installed”.
-- **The catalog has no update/removal state.** A dataset that disappears upstream is simply absent, and a locally installed copy is never flagged.
+- **Installed metadata is self-describing for updates.** It records per-part hashes plus dataset version, dataset hash, update time, and removal state, so the manager can distinguish “up to date” from “differs from installed”.
+- **The catalog exposes update and removal state.** Tombstones are shown for installed copies and hidden for new installs.
 - **Downloaded Quranpedia Tafsir datasets are not consumed by a Tafsir provider.** Users can install them, but the Tafsir selector still uses spa5k. This is wasted storage and a confusing UI until a Tafsir provider is wired to them.
-- **Hadith Unlocked still has transient 503/429 failures.** Those books are provider fallbacks in the backup index and may fail to install until upstream recovers.
+- **Hadith Unlocked still has transient 503/429 failures.** Those books may fail to install until upstream recovers; there is no automatic provider fallback.
 - **Collision handling can produce a misleading extension.** `uniqueFileName()` only strips a `.json` suffix; a colliding `foo.sqlite` becomes `foo.sqlite-2.json`. The manifest's `binary` flag keeps reads correct, but the name is misleading and may confuse manual inspection.
 - **Long database IDs become long encoded directory names.** `safeDatabaseName()` uses `encodeURIComponent`, and some provider IDs are already long. Windows path-length limits and OneDrive synchronization can become a problem for deeply nested vaults.
 - **A single mutable `data` release needs publish discipline.** Two concurrent workflow runs can overwrite each other. The publishing workflow should use a concurrency group and upload the manifest last.
-- **Existing backup releases remain public.** After the manifest migration, old `database-backup-*` assets should stay available for installs that predate version metadata, but they should not remain an active discovery path.
+- **Existing backup releases remain public.** Old `database-backup-*` assets stay available for historical reference and legacy publishers, but they are not an install or discovery path in the plugin runtime.
 

@@ -11,6 +11,7 @@ import {
   databaseIdForDataManifestKey,
   dataManifestKeyForDatabaseId,
   loadDataManifest,
+  isPublishedOfflineDataset,
   parseDataManifest,
   resetDataManifestCache,
 } from '../../core/data-manifest.js';
@@ -90,6 +91,29 @@ test('manifest parsing rejects unknown versions, bad hashes, and unsafe names', 
   assert.throws(() => parseDataManifest(manifest({ version: 0 })), DataManifestError);
   assert.throws(() => parseDataManifest(manifest({ size: -1 })), DataManifestError);
   assert.throws(() => parseDataManifest(manifest({ removed: 'no' })), DataManifestError);
+});
+
+test('only published manifest definitions are installable', () => {
+  const published = definition();
+  assert.equal(isPublishedOfflineDataset(published), true);
+  assert.match(published.parts[0]!.url, /^https:\/\/github\.com\/AfzGit\/Obsidian-Quran-Hadith-Fetcher\/releases\/download\/data\//u);
+
+  const provider = definition({
+    dataset: undefined,
+    parts: [{ id: 'book', label: 'Book', url: 'https://provider.example/book.json', fileName: 'book.json' }],
+  });
+  assert.equal(isPublishedOfflineDataset(provider), false);
+
+  const disguised = definition({
+    parts: [{ id: 'dataset', label: 'Book', url: 'https://provider.example/book.json.gz', fileName: 'book.json.gz', format: 'binary', encoding: 'gzip', bundle: true }],
+  });
+  assert.equal(isPublishedOfflineDataset(disguised), false);
+
+  const legacyBackup = definition({ backup: { tag: 'database-backup-2026-12-02', file: 'book.json' } });
+  assert.equal(isPublishedOfflineDataset(legacyBackup), false);
+
+  const removed = definition({ dataset: { ...published.dataset!, removed: true } });
+  assert.equal(isPublishedOfflineDataset(removed), false);
 });
 
 test('update state covers installed, legacy, newer, differing, and removed copies', () => {

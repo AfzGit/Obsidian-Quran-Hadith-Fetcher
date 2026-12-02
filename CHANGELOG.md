@@ -8,6 +8,7 @@
 - Added interrupted-install recovery on startup: complete backups or temporary copies are restored, and stale leftovers are cleaned up.
 - Added `scripts/build-manifest.mjs`, deterministic manifest versioning, workflow input validation, and a manual **Publish offline data** workflow.
 - Updated offline documentation for manifest-driven publishing and known mobile limits.
+- Refactored offline distribution to be GitHub-only: removed provider-URL fallbacks, removed runtime provider `listOfflineDatabases()` discovery, rejected non-data-release install definitions, and made missing-book prompts manifest-only. Installed books remain readable when the manifest is unavailable, but new installs and updates are disabled.
 
 ## 1.5.0
 

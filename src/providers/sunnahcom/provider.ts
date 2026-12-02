@@ -320,14 +320,7 @@ export class SunnahComProvider implements HadithProvider{
       const data=await this.offline.getJson<unknown>(databaseId,'book');
       if(data===null||data===undefined){
         const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
-        throw new OfflineDatabaseRequiredError(this.metadata.id,databaseId,{
-          id:databaseId,
-          providerId:this.metadata.id,
-          kind:'hadith',
-          label:book.name,
-          description:`Sunnah.com offline database for ${book.name} from the snapshot dated ${snapshot.date}.`,
-          parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
-        },snapshot.date,snapshot.tag);
+        throw new OfflineDatabaseRequiredError(this.metadata.id,databaseId,book.name,snapshot.date,snapshot.tag);
       }
       if(ctx.signal.aborted)throw new AppError('Operation cancelled.','cancelled');
       this.rememberBook(book.id,revision,data);

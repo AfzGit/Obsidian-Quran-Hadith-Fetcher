@@ -158,6 +158,21 @@ export function dataManifestAssetUrl(file: string): string {
   return `${DATA_RELEASE_BASE_URL}/${encodeURIComponent(file)}`;
 }
 
+/**
+ * True only for a catalog entry that points at the rolling data release. This is
+ * the install guard: provider definitions must never be used for runtime installs.
+ */
+export function isPublishedOfflineDataset(definition: OfflineDatabaseDefinition): boolean {
+  const part = definition.parts[0];
+  return Boolean(definition.dataset
+    && !definition.dataset.removed
+    && !definition.backup
+    && definition.parts.length === 1
+    && part?.id === 'dataset'
+    && isSafeDataManifestFile(part.fileName)
+    && part.url === dataManifestAssetUrl(part.fileName));
+}
+
 function inferredKind(providerId: string): ProviderKind {
   if (providerId === 'sunnahcom' || providerId.startsWith('hadith')) return 'hadith';
   if (providerId.startsWith('tafsir')) return 'tafsir';

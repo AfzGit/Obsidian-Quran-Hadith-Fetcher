@@ -1,4 +1,5 @@
 import type { OfflineDatabaseCategory, OfflineDatabaseDefinition } from '../domain/offline';
+import type { DataManifestUpdateState } from './data-manifest';
 import { languageName, sanitizeLanguageCode } from './languages';
 
 export interface OfflineTypeFilters {
@@ -116,4 +117,32 @@ export function offlineLanguageCodes(
     for (const code of offlineDefinitionLanguageCodes(definition)) codes.add(code);
   }
   return [...codes].sort((a, b) => languageName(a).localeCompare(languageName(b)));
+}
+
+/** Find a published Hadith dataset for a provider/collection without provider fallback. */
+export function findHadithOfflineDefinition(
+  definitions: readonly OfflineDatabaseDefinition[],
+  providerId: string,
+  collectionId: string,
+): OfflineDatabaseDefinition | undefined {
+  return definitions.find(definition => !definition.dataset?.removed
+    && definition.providerId === providerId
+    && (definition.id === `${providerId}:${collectionId}`
+      || definition.id === `${providerId}:${collectionId}:eng`
+      || definition.id.startsWith(`${providerId}:${collectionId}:`)));
+}
+
+export type OfflineInstallAction = 'install' | 'update' | 'reinstall' | 'none';
+
+/** Decide which install button the manager may show. */
+export function offlineInstallAction(
+  state: DataManifestUpdateState,
+  hasParts: boolean,
+  manifestUnavailable: boolean,
+): OfflineInstallAction {
+  if (manifestUnavailable || !hasParts) return 'none';
+  if (state === 'not-installed') return 'install';
+  if (state === 'update-available') return 'update';
+  if (state === 'up-to-date' || state === 'differs' || state === 'installed-unknown') return 'reinstall';
+  return 'none';
 }

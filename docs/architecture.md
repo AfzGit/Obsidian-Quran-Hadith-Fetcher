@@ -145,9 +145,12 @@ Each provider exposes:
 metadata: ProviderMetadata;
 capabilities: ProviderCapabilities;
 listTranslations(ctx);
+/** Publishing-only; runtime discovery uses the data manifest instead. */
 listOfflineDatabases(ctx);
 healthCheck(ctx);
 ```
+
+Offline installation is not provider-based. `listOfflineDatabases` remains on the provider contract only for the legacy backup publisher; the plugin runtime never calls it for discovery or installs.
 
 Quran providers additionally implement `fetchQuran`; Hadith providers implement `fetchHadith` and `fetchHadithRange`; Tafsir providers implement `listTafsirs` and `fetchTafsir`.
 
@@ -205,7 +208,7 @@ The All-in-one modal and workspace view reuse the same orchestration methods as 
 
 ## Offline database architecture
 
-Discovery is manifest-driven. `src/core/data-manifest.ts` fetches the static `manifest.json` from the rolling `data` release through `HttpClient` (`requestUrl`), validates it, caches it in memory for ten minutes, and converts entries into the existing `OfflineDatabaseDefinition` shape. The GitHub REST API is not used for discovery. `src/main.ts listOfflineDatabases()` applies the shared catalog preparation and returns the definitions; when no manifest is available, the manager lists installed databases from local metadata and disables install/update actions.
+Discovery is manifest-driven. `src/core/data-manifest.ts` fetches the static `manifest.json` from the rolling `data` release through `HttpClient` (`requestUrl`), validates it, caches it in memory for ten minutes, and converts entries into the existing `OfflineDatabaseDefinition` shape. The GitHub REST API is not used for discovery. `src/main.ts listOfflineDatabases()` applies the shared catalog preparation and returns the definitions; when no manifest is available, the manager lists installed databases from local metadata and disables install/update actions. `isPublishedOfflineDataset()` guards `installOfflineDatabase()` so a provider definition, legacy backup definition, or any non-data-release URL is rejected before the store is called. The missing-book prompts use the same manifest-only path and never call a provider's `listOfflineDatabases()`.
 
 Installed manifests now also record `datasetVersion`, `datasetSha256`, and `datasetUpdatedAt`. The manager uses them to show not installed, up to date, update available, differs from installed, removed upstream, or legacy version unknown. A lower published version is never treated as an update; a changed hash is shown as “Differs from installed”.
 
