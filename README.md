@@ -148,7 +148,7 @@ New installs use Al Quran Cloud and hadith-api. English is the default translati
 
 ## Offline databases and caching
 
-Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Offline databases are stored in the vault's Obsidian plugin data directory. Before contacting a provider, the plugin checks the newest published **Database Backup YYYY-MM-DD** GitHub release and installs from its flat `file-<database-id>.json` assets. If that release or an asset is unavailable, the install falls back to the provider's own download URL. The available downloads are:
+Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Offline databases are stored in the vault's Obsidian plugin data directory. Before contacting a provider, the plugin checks the newest published **Database Backup YYYY-MM-DD** GitHub release and installs from its flat `<database-id>.json` assets. If that release or an asset is unavailable, the install falls back to the provider's own download URL. The available downloads are:
 
 - **Quran API:** a complete Arabic edition and separate downloadable translation editions.
 - **Quran Project API:** the complete Quran with Arabic plus English, Bengali, and Urdu translations, downloaded as 114 Surah files.

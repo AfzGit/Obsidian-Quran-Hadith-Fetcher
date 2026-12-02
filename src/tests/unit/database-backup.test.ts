@@ -32,9 +32,9 @@ class FakeHttp implements HttpClient {
 const releasesUrl = 'https://api.github.com/repos/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases?per_page=100';
 
 test('database backup file names flatten database IDs', () => {
-  assert.equal(databaseBackupFileName('quran-api:eng-muhammadtaqiudd'), 'file-quran-api-eng-muhammadtaqiudd.json');
-  assert.equal(databaseBackupFileName('tafsir-spa5k:en-tafisr-ibn-kathir'), 'file-tafsir-spa5k-en-tafisr-ibn-kathir.json');
-  assert.equal(databaseBackupFileName('  '), 'file-database.json');
+  assert.equal(databaseBackupFileName('quran-api:eng-muhammadtaqiudd'), 'quran-api-eng-muhammadtaqiudd.json');
+  assert.equal(databaseBackupFileName('tafsir-spa5k:en-tafisr-ibn-kathir'), 'tafsir-spa5k-en-tafisr-ibn-kathir.json');
+  assert.equal(databaseBackupFileName('  '), 'database.json');
 });
 
 test('latest database backup release wins by date and ignores other releases', async () => {
@@ -54,7 +54,7 @@ test('latest database backup release wins by date and ignores other releases', a
 });
 
 test('database backup definitions point at bundled release assets', async () => {
-  const indexUrl = databaseBackupAssetUrl('database-backup-2026-12-02', 'file-index.json');
+  const indexUrl = databaseBackupAssetUrl('database-backup-2026-12-02', 'index.json');
   const http = new FakeHttp({
     [releasesUrl]: [{ tag_name: 'database-backup-2026-12-02', published_at: '2026-12-02T00:00:00Z' }],
     [indexUrl]: {
@@ -66,7 +66,7 @@ test('database backup definitions point at bundled release assets', async () => 
           kind: 'hadith',
           label: 'Sahih Al-Bukhari',
           description: 'Sunnah.com offline database',
-          file: 'file-sunnahcom-bukhari.json',
+          file: 'sunnahcom-bukhari.json',
           sha256: 'a'.repeat(64),
         },
       ],
@@ -77,12 +77,12 @@ test('database backup definitions point at bundled release assets', async () => 
   assert.equal(definitions.length, 1);
   const definition = definitions[0]!;
   assert.equal(definition.id, 'sunnahcom:bukhari');
-  assert.deepEqual(definition.backup, { tag: 'database-backup-2026-12-02', file: 'file-sunnahcom-bukhari.json' });
+  assert.deepEqual(definition.backup, { tag: 'database-backup-2026-12-02', file: 'sunnahcom-bukhari.json' });
   assert.equal(definition.parts[0]?.bundle, true);
   assert.equal(definition.parts[0]?.sha256, 'a'.repeat(64));
   assert.equal(
     definition.parts[0]?.url,
-    'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/database-backup-2026-12-02/file-sunnahcom-bukhari.json',
+    'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/database-backup-2026-12-02/sunnahcom-bukhari.json',
   );
 });
 
@@ -90,9 +90,9 @@ test('database backup index rejects unsupported formats and keeps valid entries'
   const index = parseDatabaseBackupIndex({
     version: 1,
     databases: [
-      { id: 'a:b', providerId: 'a', kind: 'hadith', label: 'A', description: 'A', file: 'file-a-b.json' },
-      { id: 'bad', providerId: 'a', kind: 'hadith', label: 'Bad', description: 'Bad', file: 'not-a-backup.json' },
-      { id: 'a:b', providerId: 'a', kind: 'hadith', label: 'Duplicate', description: 'Duplicate', file: 'file-a-b.json' },
+      { id: 'a:b', providerId: 'a', kind: 'hadith', label: 'A', description: 'A', file: 'a-b.json' },
+      { id: 'bad', providerId: 'a', kind: 'hadith', label: 'Bad', description: 'Bad', file: 'not-a-backup.txt' },
+      { id: 'a:b', providerId: 'a', kind: 'hadith', label: 'Duplicate', description: 'Duplicate', file: 'a-b.json' },
     ],
   });
   assert.equal(index.databases.length, 1);
@@ -112,7 +112,7 @@ test('database backup definitions preserve categories and ordering', () => {
       categories: ['quran'],
       label: 'Quran Arabic',
       description: 'Arabic',
-      file: 'file-quran-api-arabic.json',
+      file: 'quran-api-arabic.json',
     }],
   }, { tag: 'database-backup-2026-12-02', date: '2026-12-02' });
   assert.equal(definitions[0]?.category, 'quran');

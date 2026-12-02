@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DIR = path.resolve(ROOT, process.argv.includes('--dir')
   ? process.argv[process.argv.indexOf('--dir') + 1]
   : path.join(ROOT, 'Databases'));
-const INDEX = path.join(DIR, 'file-index.json');
+const INDEX = path.join(DIR, 'index.json');
 
 function sha256(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
@@ -39,7 +39,7 @@ for (const entry of index.databases) {
   if (seenFiles.has(entry.file)) problems.push(`Duplicate file name: ${entry.file}`);
   seenIds.add(entry.id);
   seenFiles.add(entry.file);
-  if (!entry.file.startsWith('file-') || !entry.file.endsWith('.json')) {
+  if (!/^[a-zA-Z0-9._-]+\.json$/u.test(entry.file)) {
     problems.push(`Bad file name: ${entry.file}`);
     continue;
   }

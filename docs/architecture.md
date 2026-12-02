@@ -200,7 +200,7 @@ The All-in-one modal and workspace view reuse the same orchestration methods as 
 `ObsidianOfflineDatabaseStore` uses a staged transactional install:
 
 1. Validate the definition and part URLs.
-2. Resolve the newest `database-backup-YYYY-MM-DD` GitHub release and use its `file-index.json` metadata first; if GitHub is unavailable, fall back to the provider definitions.
+2. Resolve the newest `database-backup-YYYY-MM-DD` GitHub release and use its `index.json` metadata first; if GitHub is unavailable, fall back to the provider definitions.
 3. Download every part into a temporary directory. Backup assets are one-file bundles (`{ version, id, parts }`) that the store splits back into normal part files during installation.
 4. Validate that each part is non-empty JSON.
 5. Write a manifest with sizes and optional SHA-256 hashes.
@@ -215,7 +215,7 @@ Installed databases are authoritative over runtime and persistent caches.
 
 ### GitHub database backups
 
-`src/core/database-backup.ts` looks for the newest release tagged `database-backup-YYYY-MM-DD`. Each release carries `file-index.json` plus one flat `file-<database-id>.json` asset per database. The index contains the ID, provider, kind, label, description, asset name, byte size, and SHA-256 hash. A database asset is a bundle:
+`src/core/database-backup.ts` looks for the newest release tagged `database-backup-YYYY-MM-DD`. Each release carries `index.json` plus one flat `<database-id>.json` asset per database. The index contains the ID, provider, kind, label, description, asset name, byte size, and SHA-256 hash. A database asset is a bundle:
 
 ```json
 { "version": 1, "id": "sunnahcom:bukhari", "parts": { "book": [] } }

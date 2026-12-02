@@ -57,3 +57,21 @@ test('spa5k tafsir provider lists editions and returns the requested ayah range'
   assert.equal(result.name,'Tafsir Ibn Kathir');
   assert.deepEqual(result.ayahs.map(item=>item.text),['Ayah two','Ayah three']);
 });
+
+test('spa5k tafsir provider reads editions that wrap rows in an ayahs object',async()=>{
+  const wrapped=[
+    {id:86,slug:'en-asbab-al-nuzul-by-al-wahidi',name:'Asbab Al-Nuzul by Al-Wahidi',author_name:'Al-Wahidi',language_name:'english'},
+  ];
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      if(url.endsWith('/editions.json')) return {status:200,json:wrapped as unknown as T,headers:{}};
+      if(url.endsWith('/en-asbab-al-nuzul-by-al-wahidi/1.json')) return {status:200,json:{ayahs:[{surah:1,ayah:1,text:'First'},{surah:1,ayah:2,text:'Second'}]} as unknown as T,headers:{}};
+      throw new Error(`unexpected URL: ${url}`);
+    },
+  };
+  const provider=new Spa5kTafsirProvider(http,()=>false);
+  const tafsir=(await provider.listTafsirs({signal:signal()}))[0]!;
+  const result=await provider.fetchTafsir({kind:'quran',surah:1,startAyah:1,endAyah:2},tafsir,{signal:signal()});
+  assert.deepEqual(result.ayahs.map(item=>item.text),['First','Second']);
+});

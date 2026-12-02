@@ -42,6 +42,29 @@ function cleanTafsirText(value:string):string {
   return decodeEntities(value.replace(/\r\n?/gu,'\n')).trim();
 }
 
+/**
+ * spa5k editions use two shapes: a plain array of ayah rows, or an object with
+ * an `ayahs` array whose rows carry their own `ayah` number. Normalize both to
+ * a 1-based ayah map so the fetch path stays identical.
+ */
+function tafsirRows(raw:unknown):Map<number,unknown> {
+  const rows=new Map<number,unknown>();
+  if(Array.isArray(raw)){
+    raw.forEach((row,index)=>rows.set(index+1,row));
+    return rows;
+  }
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+    const list=(raw as {ayahs?:unknown}).ayahs;
+    if(Array.isArray(list)){
+      list.forEach((row,index)=>{
+        const ayah=row&&typeof row==='object'?(row as {ayah?:unknown}).ayah:undefined;
+        rows.set(typeof ayah==='number'?ayah:index+1,row);
+      });
+    }
+  }
+  return rows;
+}
+
 export class Spa5kTafsirProvider implements TafsirProvider {
   readonly metadata:ProviderMetadata={
     id:'tafsir-spa5k',
@@ -124,10 +147,10 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
     return this.loads.run(key,async()=>{
       const raw=await this.loadSurah(reference.surah,tafsir,ctx);
-      const rows:unknown[]=Array.isArray(raw)?raw as unknown[]:[];
+      const rows=tafsirRows(raw);
       const ayahs=[] as TafsirResult['ayahs'];
       for(let ayah=reference.startAyah;ayah<=reference.endAyah;ayah++){
-        const row=rows[ayah-1];
+        const row=rows.get(ayah);
         if(!row||typeof row!=='object') continue;
         const value=cleanTafsirText(text((row as {text?:unknown}).text)??'');
         if(value) ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:ayah,endAyah:ayah},text:value});

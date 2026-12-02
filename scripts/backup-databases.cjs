@@ -114,6 +114,9 @@ function alternateUrls(url) {
     alternates.push(url.replace('raw.githubusercontent.com/fawazahmed0/hadith-api/1/', 'cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/'));
   }
   if (url.startsWith(TAFSIR_RAW)) alternates.push(TAFSIR_CDN + url.slice(TAFSIR_RAW.length));
+  if (url.includes('/ur-tafsir-fe-zalul-quran-syed-qatab/')) {
+    alternates.push(url.replace('/ur-tafsir-fe-zalul-quran-syed-qatab/', '/tafsir-fe-zalul-quran-syed-qatab/'));
+  }
   if (url.startsWith('https://hadithunlocked.com/')) {
     alternates.push('https://www.hadithunlocked.com/' + url.slice('https://hadithunlocked.com/'.length));
   }
@@ -170,6 +173,7 @@ function localParts(definition) {
 async function downloadPart(part) {
   const primary = normalizeUrl(part.url);
   let lastError;
+  const errors = [];
   for (const url of [primary, ...alternateUrls(primary)]) {
     try {
       const raw = await http.getText(url, signal);
@@ -178,7 +182,14 @@ async function downloadPart(part) {
       return raw.text;
     } catch (error) {
       lastError = error;
+      errors.push(error);
     }
+  }
+  // Some spa5k editions intentionally publish only the Surahs that contain
+  // commentary. A raw 404 is definitive even if the CDN fallback is rate-limited,
+  // so store an empty ayah list for the rest and keep the database installable.
+  if (part.url.includes('/tafsir/') && errors.some(error => /HTTP 404\b/u.test(error instanceof Error ? error.message : String(error)))) {
+    return '[]';
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
