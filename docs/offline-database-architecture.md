@@ -155,7 +155,7 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - **Add a bounded refresh for catalog metadata.** Provider translation caches still have no expiry. A short in-memory TTL plus an explicit Refresh action in the manager would avoid stale provider metadata without adding disk state.
 - **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 32 MB and 12 parts. A part larger than that is re-read from disk and re-parsed on every fetch.
 - **Avoid loading `sql.js` unless a SQLite database is actually used.** `sql.js` is bundled inline and is a large part of `main.js`; lazy loading would improve plugin startup, at the cost of a second distributable file.
-- **Use the manifest ETag** (Task 3) once `HttpClient` can send request headers. `requestUrl` already exposes response headers.
+- **Manifest ETag is implemented.** `HttpClient` can send request headers, and the manifest loader sends `If-None-Match` and reuses the cached copy on HTTP 304.
 - **Bundle Quran Project’s 114 Surah files into one dataset** (Task 3) to reduce metadata and request overhead.
 - **Add byte-level progress for single large assets.** The current progress model counts parts, so a one-asset dataset jumps from 0% to 100%; `requestUrl` does not expose download progress, so this may require splitting large datasets into multiple assets or parts.
 

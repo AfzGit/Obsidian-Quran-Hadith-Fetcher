@@ -217,7 +217,7 @@ export function dataManifestUpdateState(
   return 'differs';
 }
 
-let manifestCache: { manifest: DataManifest; fetchedAt: number } | null = null;
+let manifestCache: { manifest: DataManifest; fetchedAt: number; etag?: string } | null = null;
 
 /** Clear the in-memory manifest cache; intended for tests and an explicit refresh. */
 export function resetDataManifestCache(): void {
@@ -241,18 +241,27 @@ export async function loadDataManifest(
   if (manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) return manifestCache.manifest;
   let raw;
   try {
-    raw = await http.getJson<unknown>(`${DATA_RELEASE_BASE_URL}/manifest.json`, signal);
+    raw = await http.getText(
+      `${DATA_RELEASE_BASE_URL}/manifest.json`,
+      signal,
+      manifestCache?.etag ? { headers: { 'If-None-Match': manifestCache.etag } } : undefined,
+    );
   } catch (error) {
     if (manifestCache) return manifestCache.manifest;
     throw new DataManifestUnavailableError(undefined, { cause: error });
   }
+  if (raw.status === 304 && manifestCache) {
+    manifestCache.fetchedAt = now;
+    return manifestCache.manifest;
+  }
   let manifest: DataManifest;
   try {
-    manifest = parseDataManifest(raw.json);
+    manifest = parseDataManifest(JSON.parse(raw.text));
   } catch (error) {
     if (manifestCache) return manifestCache.manifest;
-    throw error;
+    throw error instanceof DataManifestError ? error : new DataManifestError('The database list is malformed.', { cause: error });
   }
-  manifestCache = { manifest, fetchedAt: now };
+  const etag = raw.headers.etag ?? raw.headers.ETag;
+  manifestCache = { manifest, fetchedAt: now, ...(etag ? { etag } : {}) };
   return manifest;
 }

@@ -112,8 +112,8 @@ test('manifest loading caches success and falls back to the cached copy after fa
   resetDataManifestCache();
   const signal = new AbortController().signal;
   const ok: HttpClient = {
-    getText: async () => { throw new Error('not used'); },
-    getJson: async <T>() => ({ status: 200, json: manifest() as T, headers: {} }),
+    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getJson: async () => { throw new Error('not used'); },
   };
   const first = await loadDataManifest(ok, signal, 1_000);
   assert.equal(first.datasets['hadith-api__bukhari__eng']?.version, 3);
@@ -127,11 +127,29 @@ test('manifest loading caches success and falls back to the cached copy after fa
   await assert.rejects(() => loadDataManifest(failing, signal, 3_000), DataManifestUnavailableError);
 });
 
-test('an unsupported cached manifest is reported as a manifest error, not a network error', async () => {
+test('manifest loading sends and honors an ETag', async () => {
+  resetDataManifestCache();
+  const signal = new AbortController().signal;
+  const headersSeen: Array<Record<string, string> | undefined> = [];
+  const http: HttpClient = {
+    getText: async (_url, _signal, options) => {
+      headersSeen.push(options?.headers);
+      if (options?.headers?.['If-None-Match'] === '"v1"') return { status: 304, text: '', headers: { etag: '"v1"' } };
+      return { status: 200, text: JSON.stringify(manifest()), headers: { etag: '"v1"' } };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await loadDataManifest(http, signal, 0);
+  const second = await loadDataManifest(http, signal, 10 * 60 * 1000 + 1);
+  assert.equal(second.datasets['hadith-api__bukhari__eng']?.version, 3);
+  assert.deepEqual(headersSeen[1], { 'If-None-Match': '"v1"' });
+});
+
+test('an unsupported manifest is reported as a manifest error, not a network error', async () => {
   resetDataManifestCache();
   const http: HttpClient = {
-    getText: async () => { throw new Error('not used'); },
-    getJson: async <T>() => ({ status: 200, json: { ...manifest(), schemaVersion: 99 } as T, headers: {} }),
+    getText: async () => ({ status: 200, text: JSON.stringify({ ...manifest(), schemaVersion: 99 }), headers: {} }),
+    getJson: async () => { throw new Error('not used'); },
   };
   await assert.rejects(() => loadDataManifest(http, new AbortController().signal, 1_000), DataManifestError);
 });

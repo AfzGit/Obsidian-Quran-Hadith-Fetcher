@@ -1,11 +1,15 @@
 import { requestUrl, type RequestUrlParam } from 'obsidian';
 import { AppError } from './errors';
 
+export interface HttpRequestOptions {
+  headers?: Readonly<Record<string, string>>;
+}
+
 export interface HttpClient {
-  getText(url: string, signal: AbortSignal): Promise<{ status: number; text: string; headers: Record<string, string> }>;
-  getJson<T>(url: string, signal: AbortSignal): Promise<{ status: number; json: T; headers: Record<string, string> }>;
+  getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; text: string; headers: Record<string, string> }>;
+  getJson<T>(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; json: T; headers: Record<string, string> }>;
   /** Binary download for ZIP/SQLite database parts. */
-  getBytes?(url: string, signal: AbortSignal): Promise<{ status: number; bytes: Uint8Array; headers: Record<string, string> }>;
+  getBytes?(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; bytes: Uint8Array; headers: Record<string, string> }>;
 }
 
 interface ProviderHttpPolicy {
@@ -132,24 +136,24 @@ class RequestScheduler {
 export class ObsidianHttpClient implements HttpClient {
   private readonly scheduler = new RequestScheduler();
 
-  async getText(url: string, signal: AbortSignal): Promise<{status:number;text:string;headers:Record<string,string>}> {
+  async getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;text:string;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy));
+    return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy, options?.headers));
   }
 
-  async getBytes(url: string, signal: AbortSignal): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+  async getBytes(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy));
+    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy, options?.headers));
   }
 
-  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
-        const params: RequestUrlParam = { url, method: 'GET', throw: false };
+        const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
         const response = await requestUrl(params);
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
@@ -180,12 +184,12 @@ export class ObsidianHttpClient implements HttpClient {
     throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
   }
 
-  private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy): Promise<{status:number;text:string;headers:Record<string,string>}> {
+  private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>): Promise<{status:number;text:string;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
-        const params: RequestUrlParam = { url, method: 'GET', throw: false };
+        const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
         const response = await requestUrl(params);
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
@@ -216,8 +220,8 @@ export class ObsidianHttpClient implements HttpClient {
     throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
   }
 
-  async getJson<T>(url: string, signal: AbortSignal) {
-    const raw = await this.getText(url, signal);
+  async getJson<T>(url: string, signal: AbortSignal, options?: HttpRequestOptions) {
+    const raw = await this.getText(url, signal, options);
     try {
       return { status: raw.status, json: JSON.parse(raw.text) as T, headers: raw.headers };
     } catch (e) {
