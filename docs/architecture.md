@@ -83,6 +83,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
+| `database-backup.ts` | Newest GitHub database-backup release resolution, flat asset naming, and index/definition conversion |
+| `offline-bundle.ts` | Validation for bundled one-file database backups before the store splits them into parts |
 | `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
 | `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
 | `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |
@@ -198,15 +200,28 @@ The All-in-one modal and workspace view reuse the same orchestration methods as 
 `ObsidianOfflineDatabaseStore` uses a staged transactional install:
 
 1. Validate the definition and part URLs.
-2. Download every part into a temporary directory.
-3. Validate that each part is non-empty JSON.
-4. Write a manifest with sizes and optional SHA-256 hashes.
-5. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
-6. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
+2. Resolve the newest `database-backup-YYYY-MM-DD` GitHub release and use its `file-(index).json` metadata first; if GitHub is unavailable, fall back to the provider definitions.
+3. Download every part into a temporary directory. Backup assets are one-file bundles (`{ version, id, parts }`) that the store splits back into normal part files during installation.
+4. Validate that each part is non-empty JSON.
+5. Write a manifest with sizes and optional SHA-256 hashes.
+6. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
+7. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
+
+If a backup asset fails during an install, `main.ts` retries that database once using the provider's own definition, so stale or unavailable backup releases never block an install.
 
 Reads verify checksums lazily once per process. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
 
 Installed databases are authoritative over runtime and persistent caches.
+
+### GitHub database backups
+
+`src/core/database-backup.ts` looks for the newest release tagged `database-backup-YYYY-MM-DD`. Each release carries `file-(index).json` plus one flat `file-(<database-id>).json` asset per database. The index contains the ID, provider, kind, label, description, asset name, byte size, and SHA-256 hash. A database asset is a bundle:
+
+```json
+{ "version": 1, "id": "sunnahcom:bukhari", "parts": { "book": [] } }
+```
+
+`ObsidianOfflineDatabaseStore` splits a bundle into the normal part files during installation, so provider code keeps reading the same part IDs. The backup index hash is checked before a bundle is accepted. When the release API, index, or an asset fails, the install is retried from the provider definition. The release generator is `scripts/backup-databases.cjs`; it reuses provider definitions and prefers installed vault copies and staged Sunnah.com assets before downloading.
 
 ## Caching
 

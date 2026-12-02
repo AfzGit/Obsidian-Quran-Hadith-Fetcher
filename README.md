@@ -122,7 +122,7 @@ The two fetch commands, both All-in-one fetcher commands, and provider health ch
 
 Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change the Quran, Hadith, and Tafsir providers directly from its Quran or Hadith tab. Available translations and collections depend on the selected provider.
 
-**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
+**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; installing an offline database first checks the plugin's newest GitHub **Database Backup** release and only falls back to the provider when GitHub is unavailable. Health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
 
 | Type   | Provider                                                            | Available data                                                                                                    |
 | ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ New installs use Al Quran Cloud and hadith-api. English is the default translati
 
 ## Offline databases and caching
 
-Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Offline databases are stored in the vault's Obsidian plugin data directory. The available downloads are:
+Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Offline databases are stored in the vault's Obsidian plugin data directory. Before contacting a provider, the plugin checks the newest published **Database Backup YYYY-MM-DD** GitHub release and installs from its flat `file-(database).json` assets. If that release or an asset is unavailable, the install falls back to the provider's own download URL. The available downloads are:
 
 - **Quran API:** a complete Arabic edition and separate downloadable translation editions.
 - **Quran Project API:** the complete Quran with Arabic plus English, Bengali, and Urdu translations, downloaded as 114 Surah files.
@@ -156,6 +156,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 - **hadith-api:** paired Arabic and English editions for collections that provide both.
 - **Hadith JSON:** a complete book JSON file for each of its 17 supported books. Scrapped from [Sunnah.com](https://www.sunnah.com).
 - **Hadith Datasets (Hugging Face):** a complete book JSON file for each of its six supported collections from the pinned `meeAtif/hadith_datasets` snapshot.
+- **Tafsir API (spa5k):** every available Tafsir edition, with one JSON file per Surah.
 - **Sunnah.com (offline use):** 17 books from the newest published Sunnah.com snapshot. Fetching a book that is not installed offers to download just that book or all books; choosing **No** only postpones the decision until another missing book is requested.
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy.

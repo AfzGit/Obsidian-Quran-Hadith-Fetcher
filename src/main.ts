@@ -27,6 +27,7 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
+import { fetchDatabaseBackupDefinitions } from './core/database-backup';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
 import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, type PreviewTarget } from './obsidian/modals';
@@ -329,9 +330,21 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       return cached.map(definition=>({...definition}));
     }
     const ctx={signal:signal ?? new AbortController().signal};
-    const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
-    const results=await Promise.all(providers.map(provider=>provider.listOfflineDatabases(ctx)));
-    const definitions=results.flat().sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    let definitions:OfflineDatabaseDefinition[]|undefined;
+    // Prefer the published GitHub backup so opening the manager and downloading
+    // databases does not consume provider APIs. Any GitHub failure falls back to
+    // the providers' own definitions.
+    try{
+      definitions=await fetchDatabaseBackupDefinitions(this.http,ctx.signal);
+    }catch{
+      definitions=undefined;
+    }
+    if(!definitions){
+      const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
+      const results=await Promise.all(providers.map(provider=>provider.listOfflineDatabases(ctx)));
+      definitions=results.flat();
+    }
+    definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
     // Definitions describe static download sources; caching them avoids repeat
     // provider metadata requests every time the offline database manager opens.
     this.offlineDatabaseDefinitionsCache=Promise.resolve(definitions);
@@ -340,8 +353,32 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   async listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]> { return this.offlineStore.listInstalled(); }
 
+  /**
+   * Install a database from the latest GitHub backup. If the backup release or
+   * asset fails, retry once from the provider definition so a missing/removed
+   * backup asset never blocks an install.
+   */
   async installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase> {
-    return this.offlineStore.install(definition,this.http,signal,onProgress);
+    try{
+      return await this.offlineStore.install(definition,this.http,signal,onProgress);
+    }catch(error){
+      if(!definition.backup || signal.aborted || (error instanceof AppError && error.kind==='cancelled')) throw error;
+      const fallback=await this.providerOfflineDefinition(definition.id);
+      if(!fallback) throw error;
+      return this.offlineStore.install(fallback,this.http,signal,onProgress);
+    }
+  }
+
+  private async providerOfflineDefinition(databaseId:string):Promise<OfflineDatabaseDefinition|undefined>{
+    const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
+    const ctx={signal:new AbortController().signal};
+    const results=await Promise.allSettled(providers.map(provider=>provider.listOfflineDatabases(ctx)));
+    for(const result of results){
+      if(result.status!=='fulfilled') continue;
+      const found=result.value.find(definition=>definition.id===databaseId);
+      if(found) return found;
+    }
+    return undefined;
   }
 
   async removeOfflineDatabase(databaseId:string):Promise<void> { await this.offlineStore.remove(databaseId); }
@@ -1167,8 +1204,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async promptForOfflineCollection(error:OfflineDatabaseRequiredError,retry:()=>void):Promise<void>{
     let definitions:OfflineDatabaseDefinition[]=[];
     try{
-      const provider=this.registry.getHadith(error.providerId);
-      definitions=await provider.listOfflineDatabases({signal:new AbortController().signal});
+      definitions=await this.listOfflineDatabases();
     }catch{
       definitions=[error.definition];
     }

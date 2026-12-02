@@ -154,6 +154,29 @@ gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
 
 After publishing, confirm every asset URL returns HTTP 200 and that the downloaded bytes match `release-sunnahcom/`. Users who already installed a book keep their existing copy until they reinstall it through **Manage offline databases**.
 
+## Publish a database backup
+
+Database backups keep bulk offline downloads off provider APIs. The plugin checks the newest release tagged `database-backup-YYYY-MM-DD` before using provider definitions, and falls back to the provider when GitHub fails.
+
+Generate the flat backup folder from the plugin's own definitions:
+
+```bash
+npm run clean:test && npx tsc -p tsconfig.test.json
+node scripts/backup-databases.cjs
+```
+
+The generator writes `Databases/file-(index).json` and one `Databases/file-(<database-id>).json` bundle per database. It prefers installed vault copies and `release-sunnahcom/` assets before downloading, and it excludes databases that fail, so the index never points at a missing asset. Review `databases-download-report.json` for skipped databases and rerun before publishing if needed.
+
+Upload the result as its own release. Keep each release under GitHub's 1,000-asset limit and do not overwrite an existing dated backup:
+
+```bash
+gh release create database-backup-2026-12-02 Databases/*.json \
+  --title "Database Backup 2026-12-02" \
+  --notes "Flat offline database backup for the plugin." --latest=false
+```
+
+The release title is the human-facing **Database Backup YYYY-MM-DD** name; the tag must keep the `database-backup-` prefix because that is what the plugin resolves. Publish a new dated release instead of replacing assets in place.
+
 ## Ongoing maintenance
 
 - **Triage issues and provider changes.** Provider catalogs and response formats can change. Use **Check provider health** in the plugin, then reproduce parser or fetch problems with a focused fixture rather than depending on live services in unit tests.

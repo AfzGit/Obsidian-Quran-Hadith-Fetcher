@@ -2,6 +2,7 @@ import { App, normalizePath } from 'obsidian';
 import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
 import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
+import { parseOfflineBundle } from '../core/offline-bundle';
 import type {
   InstalledOfflineDatabase,
   OfflineDatabaseCategory,
@@ -34,6 +35,19 @@ function safePartFileName(part: OfflineDatabasePart): string {
 }
 
 function safeDatabaseName(id: string): string { return encodeURIComponent(id); }
+
+function uniqueFileName(base: string, used: Set<string>): string {
+  if (!used.has(base)) {
+    used.add(base);
+    return base;
+  }
+  const stem = base.endsWith('.json') ? base.slice(0, -'.json'.length) : base;
+  let index = 2;
+  while (used.has(`${stem}-${index}.json`)) index++;
+  const name = `${stem}-${index}.json`;
+  used.add(name);
+  return name;
+}
 
 
 async function sha256(text: string): Promise<string | undefined> {
@@ -332,7 +346,17 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     await this.ensureDirectory(tempDir);
 
     const manifestParts: OfflineManifest['parts'] = {};
+    const writtenFileNames = new Set<string>();
     let sizeBytes = 0;
+
+    const writePart = async (partId: string, label: string, jsonText: string): Promise<void> => {
+      const fileName = uniqueFileName(safePartFileName({ id: partId, label, url: '', fileName: `${partId}.json` }), writtenFileNames);
+      const path = normalizePath(`${tempDir}/${fileName}`);
+      await this.adapter.write(path, jsonText);
+      const bytes = byteLength(jsonText);
+      sizeBytes += bytes;
+      manifestParts[partId] = { fileName, bytes, sha256: await sha256(jsonText) };
+    };
 
     try {
       for (let index = 0; index < definition.parts.length; index++) {
@@ -341,13 +365,25 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         onProgress?.({ databaseId: definition.id, completed: index, total: definition.parts.length, partLabel: part.label });
         const raw = await http.getText(part.url, signal);
         if (!raw.text.trim()) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
-        try { JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-        const fileName = safePartFileName(part);
-        const path = normalizePath(`${tempDir}/${fileName}`);
-        await this.adapter.write(path, raw.text);
-        const bytes = byteLength(raw.text);
-        sizeBytes += bytes;
-        manifestParts[part.id] = { fileName, bytes, sha256: await sha256(raw.text) };
+        if (part.sha256) {
+          const actual = await sha256(raw.text);
+          if (actual && actual !== part.sha256) {
+            throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
+          }
+        }
+
+        if (part.bundle) {
+          let parsed: unknown;
+          try { parsed = JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
+          const bundleParts = parseOfflineBundle(parsed, definition.id);
+          for (const [partId, value] of Object.entries(bundleParts)) {
+            if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+            await writePart(partId, part.label, JSON.stringify(value));
+          }
+        } else {
+          try { JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
+          await writePart(part.id, part.label, raw.text);
+        }
         onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label });
       }
 

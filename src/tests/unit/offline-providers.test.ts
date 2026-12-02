@@ -420,6 +420,7 @@ test('Hadith JSON exposes all 17 books from the pinned v1.2.0 dataset',async()=>
   const definitions=await provider.listOfflineDatabases({signal:new AbortController().signal});
   assert.equal(definitions.length,17);
   assert.ok(definitions.every(definition=>definition.parts.length===1 && definition.parts[0]!.url.includes('/db/by_book/')));
+  assert.ok(definitions.find(definition=>definition.id==='hadith-json:ahmad')?.parts[0]?.url.endsWith('/the_9_books/ahmed.json'));
 });
 
 test('Hadith JSON uses installed combined Arabic and English book data',async()=>{

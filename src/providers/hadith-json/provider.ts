@@ -33,7 +33,7 @@ const COLLECTIONS:readonly CollectionDefinition[]=[
   {id:'bulugh_almaram',name:'Bulugh Al-Maram',providerId:'hadith-json',author:'Ibn Hajar Al-Asqalani'},
 ];
 const BOOK_PATHS:Readonly<Record<string,string>>={
-  bukhari:'the_9_books/bukhari',muslim:'the_9_books/muslim',abudawud:'the_9_books/abudawud',tirmidhi:'the_9_books/tirmidhi',nasai:'the_9_books/nasai',ibnmajah:'the_9_books/ibnmajah',malik:'the_9_books/malik',ahmad:'the_9_books/ahmad',darimi:'the_9_books/darimi',
+  bukhari:'the_9_books/bukhari',muslim:'the_9_books/muslim',abudawud:'the_9_books/abudawud',tirmidhi:'the_9_books/tirmidhi',nasai:'the_9_books/nasai',ibnmajah:'the_9_books/ibnmajah',malik:'the_9_books/malik',ahmad:'the_9_books/ahmed',darimi:'the_9_books/darimi',
   nawawi40:'forties/nawawi40',qudsi40:'forties/qudsi40',shahwaliullah40:'forties/shahwaliullah40',
   riyadussalihin:'other_books/riyad_assalihin',mishkat_almasabih:'other_books/mishkat_almasabih',aladab_almufrad:'other_books/aladab_almufrad',shamail_muhammadiyah:'other_books/shamail_muhammadiyah',bulugh_almaram:'other_books/bulugh_almaram',
 };

@@ -6,6 +6,14 @@ export interface OfflineDatabasePart {
   label: string;
   url: string;
   fileName: string;
+  /**
+   * The downloaded JSON is a bundle whose `parts` object contains the real
+   * database parts keyed by their expected part IDs. Used by GitHub backup
+   * assets so one release file can carry multi-file databases.
+   */
+  bundle?: boolean;
+  /** Optional checksum from the backup index; verified before installation. */
+  sha256?: string;
 }
 
 export type OfflineDatabaseCategory = 'quran' | 'quran-translation' | 'hadith' | 'tafsir';
@@ -19,6 +27,11 @@ export interface OfflineDatabaseDefinition {
   label: string;
   description: string;
   parts: readonly OfflineDatabasePart[];
+  /**
+   * Present when this definition points at a bundled GitHub backup release.
+   * Installation falls back to the provider definition if the backup fails.
+   */
+  backup?: { tag: string; file: string };
 }
 
 export interface InstalledOfflineDatabase {
