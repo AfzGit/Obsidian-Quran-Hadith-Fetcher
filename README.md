@@ -209,9 +209,12 @@ The optional `data/metadata.json` maps dataset IDs to display metadata:
 Build the manifest and upload only changed files manually:
 
 ```bash
-npm run manifest:build -- --files data --previous data/manifest.json --out data/manifest.json
+node scripts/prepare-data-assets.mjs --source Databases --out data
+npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
 ```
+
+`prepare-data-assets.mjs` converts the legacy flat backup bundles into the gzipped files and `metadata.json` expected by the data release. When starting from provider files instead, place your `.json.gz` datasets in `data/` and provide metadata manually.
 
 Use the **Publish offline data** workflow with these input examples:
 

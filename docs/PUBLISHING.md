@@ -167,8 +167,11 @@ Commit `.json.gz` dataset files under `data/` (or a dedicated data branch) befor
 Build a manifest locally:
 
 ```bash
-npm run manifest:build -- --files data --previous data/manifest.json --out data/manifest.json
+node scripts/prepare-data-assets.mjs --source Databases --out data
+npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 ```
+
+`prepare-data-assets.mjs` converts the legacy flat backup bundles into gzipped data-release files and a metadata map.
 
 Upload only changed dataset files and the manifest:
 
