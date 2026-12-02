@@ -1283,6 +1283,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     }
     new MissingHadithBookPromptModal(this.app,{
       bookLabel:definition.label,
+      sizeBytes:definition.dataset?.size,
       onDownload:async(signal,onProgress)=>{
         let domain=downloadDomain(definition.parts[0]?.url);
         const installed=await this.installOfflineDatabase(definition,signal,progress=>{

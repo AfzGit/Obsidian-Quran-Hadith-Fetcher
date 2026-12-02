@@ -705,33 +705,22 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     }
   }
 
-  private async removeWithRetry(path: string): Promise<void> {
-    if (await this.tryRemovePath(path)) return;
-
-    // A rename is usually allowed even when recursive deletion is temporarily
-    // blocked by Windows/OneDrive. Move the directory out of the installed set
-    // first, then retry deletion. The tombstone is intentionally excluded from
-    // listInstalled(), so a successful logical removal never gets reported as
-    // still installed. It will be cleaned up on the next store operation if the
-    // filesystem remains locked.
-    const removingPath = normalizePath(`${path}.removing-${Date.now()}`);
-    try {
-      if (await this.adapter.exists(path)) {
-        await this.adapter.rename(path, removingPath);
-        void this.tryRemovePath(removingPath);
-        return;
-      }
-      return;
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new AppError(`The offline database could not be removed. Close any process using its files and try again. (${detail})`, 'unknown', undefined, {cause:error});
-    }
-  }
-
   async remove(databaseId: string): Promise<void> {
     const finalDir = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}`);
     try {
-      if (await this.adapter.exists(finalDir)) await this.removeWithRetry(finalDir);
+      if (!(await this.adapter.exists(finalDir))) return;
+      // Rename first so the database disappears from the installed set and the
+      // UI returns immediately. Recursive deletion of a large OneDrive folder can
+      // take a long time, so it is retried in the background after the rename.
+      const removingPath = normalizePath(`${finalDir}.removing-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
+      try {
+        await this.adapter.rename(finalDir, removingPath);
+      } catch (error) {
+        if (!(await this.adapter.exists(finalDir))) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new AppError(`The offline database could not be removed. Close any process using its files and try again. (${detail})`, 'unknown', undefined, {cause:error});
+      }
+      void this.tryRemovePath(removingPath);
     } finally {
       for (const key of [...this.verifiedParts]) if (key.startsWith(`${databaseId}:`)) this.verifiedParts.delete(key);
       this.invalidate(databaseId);

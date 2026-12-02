@@ -245,6 +245,22 @@ test('a failed backup deletion still completes the new install', async () => {
   assert.equal((await service.listInstalled()).length, 1);
 });
 
+test('removal renames the database first and deletes it in the background', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  adapter.fail('remove', path => path.includes('.removing-'));
+  await service.remove(ID);
+  assert.equal(await service.getJson(ID, 'book'), null);
+  assert.deepEqual(await service.listInstalled(), []);
+  const listing = await adapter.list(ROOT);
+  assert.equal(listing.folders.some(folder => folder.includes('.removing-')), true);
+  adapter.clearFailures();
+  await service.recoverInterruptedInstalls();
+  const after = await adapter.list(ROOT);
+  assert.equal(after.folders.some(folder => folder.includes('.removing-')), false);
+});
+
 test('a checksum mismatch installs nothing', async () => {
   const adapter = new FakeAdapter();
   const service = store(adapter);

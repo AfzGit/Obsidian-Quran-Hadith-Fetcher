@@ -9,8 +9,9 @@
 - Added `scripts/build-manifest.mjs`, deterministic manifest versioning, workflow input validation, and a manual **Publish offline data** workflow.
 - Updated offline documentation for manifest-driven publishing and known mobile limits.
 - Refactored offline distribution to be GitHub-only: removed provider-URL fallbacks, removed runtime provider `listOfflineDatabases()` discovery, rejected non-data-release install definitions, and made missing-book prompts manifest-only. Installed books remain readable when the manifest is unavailable, but new installs and updates are disabled.
-- The missing-book prompt now appears for any remote provider failure except cancellation and validation, including rate limits, outages, timeouts, malformed responses, and unknown errors. The underlying error is shown first, and an unreachable internet connection shows a connection notification instead of the download prompt.
+- The missing-book prompt now appears for any remote provider failure except cancellation and validation, including rate limits, outages, timeouts, malformed responses, and unknown errors. The underlying error is shown first, an unreachable internet connection shows a connection notification instead of the download prompt, and the prompt displays the published download size.
 - Opening the offline database manager now shows a loading notice describing manifest lookup, catalog preparation, and installed-metadata loading.
+- Offline database removal now renames the folder out of the installed set immediately and deletes it in the background, avoiding UI hangs on slow OneDrive/Windows recursive deletes.
 
 ## 1.5.0
 

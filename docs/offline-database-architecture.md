@@ -48,7 +48,7 @@ Temporary and recovery folders use suffixes on the same base path:
 - `<id>.removing-<timestamp>` while a locked folder is being deleted
 - `<id>.backup-<timestamp>.removing-<timestamp>` when a stale backup is retired
 
-`listInstalled()` excludes all of these suffixes. `cleanupRemovingDirectories()` removes `.removing-*` folders on the next store operation.
+`listInstalled()` excludes all of these suffixes. `cleanupRemovingDirectories()` removes `.removing-*` folders on the next store operation. Removal renames the installed folder to `.removing-*` first and then deletes it in the background, so the UI does not wait for a slow recursive OneDrive/Windows delete.
 
 ## 4. Metadata
 

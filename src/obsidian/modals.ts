@@ -1145,6 +1145,7 @@ function offlineIconFor(definition:OfflineDatabaseDefinition):IconName {
 
 export interface MissingHadithBookPromptOptions {
   bookLabel:string;
+  sizeBytes?:number;
   onDownload:(signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>;
   onComplete:()=>void;
   onDisablePrompt:()=>void;
@@ -1167,8 +1168,9 @@ export class MissingHadithBookPromptModal extends Modal {
     installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Download missing Hadith book?');
-    this.contentEl.createEl('p',{text:`Try Downloading ${this.options.bookLabel} and try again?`});
-    this.contentEl.createEl('p',{text:'The plugin will use the latest database backup first, then the provider website if the backup is unreachable.',cls:'qhf-offline-description'});
+    const size=this.options.sizeBytes && this.options.sizeBytes>0 ? ` (${formatByteSize(this.options.sizeBytes)})` : '';
+    this.contentEl.createEl('p',{text:`Try downloading ${this.options.bookLabel}${size} and try again?`});
+    this.contentEl.createEl('p',{text:'The plugin will download this book from the published GitHub offline library.',cls:'qhf-offline-description'});
     this.progressEl=this.contentEl.createEl('progress',{cls:'qhf-offline-notice-progress'});
     this.progressEl.max=100;
     this.progressEl.value=0;
