@@ -1,14 +1,18 @@
-import { requestUrl, type RequestUrlParam } from 'obsidian';
+import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian';
 import { AppError } from './errors';
-import { withTimeout, TimeoutError } from './timeout';
+import { withAbort, withTimeout, TimeoutError } from './timeout';
 
 export interface HttpRequestOptions {
   headers?: Readonly<Record<string, string>>;
-  /** Timeout for text/JSON requests. Binary downloads default to no timeout. */
+  /** Timeout for this request. `0` disables it. */
   timeoutMs?: number;
 }
 
 const DEFAULT_TEXT_TIMEOUT_MS = 20_000;
+// Binary parts are much larger than normal API responses, but an unbounded
+// download can hang forever on a stalled connection. Five minutes is generous
+// enough for slow mobile links while still guaranteeing progress or failure.
+const DEFAULT_BINARY_TIMEOUT_MS = 5 * 60 * 1000;
 
 export interface HttpClient {
   getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; text: string; headers: Record<string, string> }>;
@@ -144,64 +148,43 @@ export class ObsidianHttpClient implements HttpClient {
   async getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;text:string;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS));
+    const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
+      url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS,
+      response => response.text,
+    ));
+    return { status: result.status, text: result.value, headers: result.headers };
   }
 
   async getBytes(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy, options?.headers, options?.timeoutMs));
+    const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
+      url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_BINARY_TIMEOUT_MS,
+      response => new Uint8Array(response.arrayBuffer),
+    ));
+    return { status: result.status, bytes: result.value, headers: result.headers };
   }
 
-  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>, timeoutMs?: number): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+  private async performWithRetry<T>(
+    url: string,
+    signal: AbortSignal,
+    policy: ProviderHttpPolicy,
+    requestHeaders: Readonly<Record<string,string>> | undefined,
+    timeoutMs: number,
+    extract: (response: RequestUrlResponse) => T,
+  ): Promise<{status:number;value:T;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
         const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
-        const response = await withTimeout(requestUrl(params), timeoutMs ?? 0, 'The request timed out.');
+        // `requestUrl` ignores AbortSignal; `withAbort` makes cancellation immediate
+        // while the underlying request finishes in the background.
+        const response = await withTimeout(withAbort(requestUrl(params), signal), timeoutMs, 'The request timed out.');
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
           if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-          return { status: response.status, bytes: new Uint8Array(response.arrayBuffer), headers };
-        }
-        if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
-          throw new AppError(response.status === 429
-            ? `Rate limited by ${providerLabelForUrl(url)} (${url}).`
-            : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`, 'http', response.status);
-        }
-        const delay = retryAfterMs(headers) ?? backoffMs(attempt);
-        await sleep(delay, signal);
-      } catch (error) {
-        if (error instanceof TimeoutError) throw new AppError(error.message, 'timeout', undefined, { cause: error });
-        if (error instanceof AppError) {
-          if (error.kind === 'cancelled') throw error;
-          if (error.kind === 'timeout') throw error;
-          if (error.kind === 'http' && !isRetryableStatus(error.status ?? 0)) throw error;
-          if (error.kind === 'http' && attempt >= policy.maxAttempts - 1) throw error;
-          if (error.kind === 'http') continue;
-        }
-        lastNetworkError = error;
-        if (attempt >= policy.maxAttempts - 1) {
-          throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: error });
-        }
-        await sleep(backoffMs(attempt), signal);
-      }
-    }
-    throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
-  }
-
-  private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>, timeoutMs?: number): Promise<{status:number;text:string;headers:Record<string,string>}> {
-    let lastNetworkError: unknown;
-    for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
-      if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-      try {
-        const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
-        const response = await withTimeout(requestUrl(params), timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS, 'The request timed out.');
-        const headers = normalizeHeaders(response.headers);
-        if (response.status >= 200 && response.status < 400) {
-          if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-          return { status: response.status, text: response.text, headers };
+          return { status: response.status, value: extract(response), headers };
         }
         if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
           throw new AppError(response.status === 429
