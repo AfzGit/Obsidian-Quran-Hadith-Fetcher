@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- Added real ZIP/SQLite database downloads for Quranpedia and QuranEnc.
+- Quranpedia: core and complete dumps, individual manifest datasets, archive sections, and translation-book datasets with manifest SHA-256 verification.
+- QuranEnc: official Hafs Arabic ZIP plus every downloadable SQLite translation from the official catalog.
+- Added ZIP extraction, gzip decompression, binary storage, SQLite querying, and installed SQLite/CSV-based Quran retrieval.
+- Preserved complete Hadith API edition downloads from the existing complete-edition dataset.
+
 ## 1.4.1
 
 - Added live download/redownload progress notifications showing the book, source domain, percentage, part count, and completion details.

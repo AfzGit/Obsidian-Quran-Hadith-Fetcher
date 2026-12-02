@@ -13,6 +13,7 @@
     "src/core/**/*.ts",
     "src/domain/**/*.ts",
     "src/parsing/**/*.ts",
-    "src/providers/**/*.ts"
+    "src/providers/**/*.ts",
+    "src/types/**/*.ts"
   ]
 }

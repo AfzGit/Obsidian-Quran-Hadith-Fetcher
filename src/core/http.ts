@@ -4,6 +4,8 @@ import { AppError } from './errors';
 export interface HttpClient {
   getText(url: string, signal: AbortSignal): Promise<{ status: number; text: string; headers: Record<string, string> }>;
   getJson<T>(url: string, signal: AbortSignal): Promise<{ status: number; json: T; headers: Record<string, string> }>;
+  /** Binary download for ZIP/SQLite database parts. */
+  getBytes?(url: string, signal: AbortSignal): Promise<{ status: number; bytes: Uint8Array; headers: Record<string, string> }>;
 }
 
 interface ProviderHttpPolicy {
@@ -134,6 +136,48 @@ export class ObsidianHttpClient implements HttpClient {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
     return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy));
+  }
+
+  async getBytes(url: string, signal: AbortSignal): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+    if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+    const policy = policyForUrl(url);
+    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy));
+  }
+
+  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+    let lastNetworkError: unknown;
+    for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
+      if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+      try {
+        const params: RequestUrlParam = { url, method: 'GET', throw: false };
+        const response = await requestUrl(params);
+        const headers = normalizeHeaders(response.headers);
+        if (response.status >= 200 && response.status < 400) {
+          if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+          return { status: response.status, bytes: new Uint8Array(response.arrayBuffer), headers };
+        }
+        if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
+          throw new AppError(response.status === 429
+            ? `Rate limited by ${providerLabelForUrl(url)} (${url}).`
+            : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`, 'http', response.status);
+        }
+        const delay = retryAfterMs(headers) ?? backoffMs(attempt);
+        await sleep(delay, signal);
+      } catch (error) {
+        if (error instanceof AppError) {
+          if (error.kind === 'cancelled') throw error;
+          if (error.kind === 'http' && !isRetryableStatus(error.status ?? 0)) throw error;
+          if (error.kind === 'http' && attempt >= policy.maxAttempts - 1) throw error;
+          if (error.kind === 'http') continue;
+        }
+        lastNetworkError = error;
+        if (attempt >= policy.maxAttempts - 1) {
+          throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: error });
+        }
+        await sleep(backoffMs(attempt), signal);
+      }
+    }
+    throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
   }
 
   private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy): Promise<{status:number;text:string;headers:Record<string,string>}> {

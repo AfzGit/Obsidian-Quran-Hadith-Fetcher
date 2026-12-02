@@ -1,10 +1,11 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
+import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
+import { loadQuranpediaManifest, parseQuranpediaMushaf, parseQuranpediaTranslation, quranpediaOfflineDefinitions } from './offline';
 
 const BASE='https://api.quranpedia.net/v1';
 const MUSHAF_ID=1;
@@ -47,10 +48,10 @@ function parseFootnotes(value:string):QuranFootnote[] {
 }
 function parseTranslation(value:string):{text:string;footnotes:QuranFootnote[]} {
   const noteBlock=/<div[^>]*class="foot-notes"[^>]*>([\s\S]*?)<\/div>/iu.exec(value);
-  return {
-    text:cleanTranslation(noteBlock ? value.slice(0,noteBlock.index) : value),
-    footnotes:noteBlock ? parseFootnotes(noteBlock[1] ?? '') : [],
-  };
+  if(noteBlock) return {text:cleanTranslation(value.slice(0,noteBlock.index)),footnotes:parseFootnotes(noteBlock[1] ?? '')};
+  const separator=/_{5,}/u.exec(value);
+  if(separator) return {text:cleanTranslation(value.slice(0,separator.index)),footnotes:parseFootnotes(value.slice(separator.index))};
+  return {text:cleanTranslation(value),footnotes:[]};
 }
 
 export class QuranpediaProvider implements QuranProvider {
@@ -60,13 +61,19 @@ export class QuranpediaProvider implements QuranProvider {
   private readonly loads=new SingleFlight<QuranResult>();
   private books:Promise<TranslationDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});
     return (await this.books).map(item=>({...item}));
   }
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
+  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
+    try{
+      return quranpediaOfflineDefinitions(await loadQuranpediaManifest(this.http,ctx.signal));
+    }catch{
+      return [];
+    }
+  }
 
   private async loadTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     const raw=(await this.http.getJson<unknown>(`${BASE}/translation-books`,ctx.signal)).json;
@@ -87,6 +94,8 @@ export class QuranpediaProvider implements QuranProvider {
 
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
+    const offline=await this.fetchOffline(reference,translation);
+    if(offline) return offline;
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){
@@ -130,6 +139,37 @@ export class QuranpediaProvider implements QuranProvider {
 
   private sliceResult(result:QuranResult,reference:QuranReference):QuranResult{
     return {...result,reference:{kind:'quran',surah:reference.surah,startAyah:reference.startAyah,endAyah:reference.endAyah},ayahs:result.ayahs.filter(ayah=>ayah.reference.startAyah>=reference.startAyah&&ayah.reference.startAyah<=reference.endAyah)};
+  }
+
+  private async fetchOffline(reference:QuranReference,translation:TranslationDefinition):Promise<QuranResult|null>{
+    if(!this.offline) return null;
+    let mushaf:ReturnType<typeof parseQuranpediaMushaf>=null;
+    for(const databaseId of ['quranpedia:core','quranpedia:complete']){
+      const raw=await this.offline.getJson<unknown>(databaseId,'mushafs-1').catch(()=>null);
+      if(raw){mushaf=parseQuranpediaMushaf(raw);if(mushaf)break;}
+    }
+    const translationRaw=await this.offline.getJson<unknown>(`quranpedia:translation-${translation.id}`,'file').catch(()=>null);
+    const translations=translationRaw?parseQuranpediaTranslation(translationRaw):new Map<string,string>();
+    if(!mushaf&&!translations.size) return null;
+    const surahAyahs=mushaf?.surahs.get(reference.surah);
+    const ayahs:Ayah[]=[];
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const arabic=surahAyahs?.get(number);
+      const rawText=translations.get(`${reference.surah}:${number}`);
+      const parsed=rawText?parseTranslation(rawText):undefined;
+      if(!arabic&&!parsed?.text) continue;
+      ayahs.push({
+        reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
+        ...(arabic?{arabic}:{}),
+        ...(parsed?.text?{translation:{id:translation.id,language:translation.language,name:translation.name,text:parsed.text,providerId:this.metadata.id}}:{}),
+        ...(parsed?.footnotes.length?{footnotes:parsed.footnotes}:{}),
+      });
+    }
+    if(!ayahs.length) return null;
+    return {
+      kind:'quran',reference,surahName:`Surah ${reference.surah}`,ayahs,
+      source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:'https://quranpedia.net',retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
+    };
   }
 
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{

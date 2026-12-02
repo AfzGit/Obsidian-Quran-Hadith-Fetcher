@@ -213,6 +213,16 @@ Reads verify checksums lazily once per process. Corrupt or unreadable files rais
 
 Installed databases are authoritative over runtime and persistent caches.
 
+Provider databases can be delivered as JSON, gzipped JSON, ZIP archives, or SQLite:
+
+- ZIP parts are downloaded as bytes and extracted. Optional `entryHashes` verify each compressed entry against the provider manifest before extraction.
+- `.json.gz` entries are verified, decompressed, and stored as JSON parts.
+- SQLite and font/CSV parts are stored as binary files without rebuilding their schemas.
+- Quranpedia and QuranEnc database definitions use the providers' official dump URLs. Quranpedia entries are checked against `manifest.json`; QuranEnc SQLite translations are read with `sql.js` after installation.
+- Hadith API continues to install complete edition JSON files, not individual records.
+
+The entry generator and providers therefore never reconstruct a database by fetching individual verses or Hadith records.
+
 ### GitHub database backups
 
 `src/core/database-backup.ts` looks for the newest release tagged `database-backup-YYYY-MM-DD`. Each release carries `index.json` plus one flat `<database-id>.json` asset per database. The index contains the ID, provider, kind, label, description, asset name, byte size, and SHA-256 hash. A database asset is a bundle:

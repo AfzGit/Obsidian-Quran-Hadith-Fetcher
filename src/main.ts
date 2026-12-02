@@ -204,8 +204,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerQuran(new QuranProjectProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerQuran(new UmmahApiQuranProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerQuran(new QuranpediaProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    this.registry.registerQuran(new QuranpediaProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
+    this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
@@ -338,7 +338,24 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     // missing fall back to their provider URL; 404 sources are omitted entirely.
     try{
       const catalog=await fetchDatabaseBackupCatalog(this.http,ctx.signal);
-      if(catalog) definitions=[...catalog.databases,...catalog.fallbacks];
+      if(catalog){
+        definitions=[...catalog.databases,...catalog.fallbacks];
+        const coveredProviders=new Set(definitions.map(definition=>definition.providerId));
+        const extraProviders=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()]
+          .filter(provider=>!coveredProviders.has(provider.metadata.id));
+        if(extraProviders.length){
+          const extra=await Promise.allSettled(extraProviders.map(provider=>provider.listOfflineDatabases(ctx)));
+          const knownIds=new Set(definitions.map(definition=>definition.id));
+          for(const result of extra){
+            if(result.status!=='fulfilled') continue;
+            for(const definition of result.value){
+              if(knownIds.has(definition.id)) continue;
+              knownIds.add(definition.id);
+              definitions.push(definition);
+            }
+          }
+        }
+      }
     }catch{
       definitions=undefined;
     }
