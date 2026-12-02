@@ -198,8 +198,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private settingsSaveTimer:number|null=null;
 
   override async onload():Promise<void> {
-    this.pluginSettings = migrateSettings(await this.loadData());    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
-    void this.offlineStore.recoverInterruptedInstalls();
+    this.pluginSettings = migrateSettings(await this.loadData());
+    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
+    void this.offlineStore.recoverInterruptedInstalls().catch(error => {
+      console.warn('[Quran Hadith Fetcher] Offline recovery failed; it will be retried when databases are listed.', error);
+    });
     setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
     this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');

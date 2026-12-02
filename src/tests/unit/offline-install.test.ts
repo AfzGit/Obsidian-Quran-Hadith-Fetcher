@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { gzipSync } from 'fflate';
+import { AppError } from '../../core/errors.js';
 import type { HttpClient } from '../../core/http.js';
 import type { OfflineDatabaseDefinition } from '../../domain/offline.js';
 import { ObsidianOfflineDatabaseStore } from '../../obsidian/offline-store.js';
@@ -347,5 +348,80 @@ test('startup recovery replaces an invalid primary with a valid backup', async (
   seedFolder(adapter, `${ENCODED}.backup-1-abc`, 'backup');
   await service.recoverInterruptedInstalls();
   assert.deepEqual(await service.getJson(ID, 'book'), { content: 'backup' });
+});
+
+test('listInstalled retries recovery after a transient adapter failure', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  seedFolder(adapter, `${ENCODED}.installing-1-abc`, 'temp');
+  let failedOnce = false;
+  adapter.fail('list', path => path === ROOT && !failedOnce && (failedOnce = true));
+
+  // The first attempt cannot enumerate the root; listing must still succeed.
+  assert.deepEqual(await service.listInstalled(), []);
+  // The second attempt retries recovery and promotes the complete temporary copy.
+  const installed = await service.listInstalled();
+  assert.equal(installed.length, 1);
+  assert.deepEqual(await service.getJson(ID, 'book'), { content: 'temp' });
+});
+
+function controlledTextHttp(text: string): { http: HttpClient; release: () => void; started: () => boolean } {
+  let release!: () => void;
+  let started = false;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  return {
+    http: {
+      getText: async (_url: string, signal: AbortSignal) => {
+        started = true;
+        await gate;
+        if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+        return { status: 200, text, headers: {} };
+      },
+      getJson: async () => { throw new Error('not used'); },
+    },
+    release,
+    started: () => started,
+  };
+}
+
+async function waitForStart(started: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200 && !started(); attempt++) await new Promise(resolve => setTimeout(resolve, 1));
+  assert.equal(started(), true, 'install did not reach the download step');
+}
+
+test('a second concurrent install can cancel without cancelling the first', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const controlled = controlledTextHttp('{"v":1}');
+  const first = service.install(definition('{"v":1}'), controlled.http, new AbortController().signal);
+  await waitForStart(controlled.started);
+
+  const secondController = new AbortController();
+  const second = service.install(definition('{"v":1}'), textHttp('{"v":2}'), secondController.signal);
+  secondController.abort();
+  await assert.rejects(() => second, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+
+  controlled.release();
+  await first;
+  assert.equal((await service.listInstalled()).length, 1);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 1 });
+});
+
+test('aborting the initiating install rejects every concurrent waiter', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const controlled = controlledTextHttp('{"v":1}');
+  const firstController = new AbortController();
+  const first = service.install(definition('{"v":1}'), controlled.http, firstController.signal);
+  await waitForStart(controlled.started);
+
+  const second = service.install(definition('{"v":1}'), textHttp('{"v":2}'), new AbortController().signal);
+  firstController.abort();
+  // The fake HTTP client is not the Obsidian one, so release it to observe the
+  // abort. The real client rejects as soon as the signal fires.
+  controlled.release();
+  await assert.rejects(() => first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  await assert.rejects(() => second, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  assert.deepEqual(await service.listInstalled(), []);
 });
 

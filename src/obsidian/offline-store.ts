@@ -4,6 +4,7 @@ import type { HttpClient } from '../core/http';
 import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
 import { parseOfflineBundle } from '../core/offline-bundle';
 import { gunzip, unzip } from '../core/zip';
+import { withAbort } from '../core/timeout';
 import type {
   InstalledOfflineDatabase,
   OfflineDatabaseCategory,
@@ -316,10 +317,17 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   async listInstalled(): Promise<InstalledOfflineDatabase[]> {
-    if (this.installedCache) return this.installedCache.map(database => this.copyInstalled(database));
+    // Only trust the cached listing once recovery has completed. If recovery
+    // failed, a cached result would hide the retry path for the rest of the session.
+    if (this.installedCache && this.recovered) return this.installedCache.map(database => this.copyInstalled(database));
     if (!this.recovered) {
-      this.recovered = true;
-      try { await this.recoverInterruptedInstalls(); } catch { /* listing should still work */ }
+      try {
+        await this.recoverInterruptedInstalls();
+        this.recovered = true;
+      } catch {
+        // Leave `recovered` false so a transient adapter failure is retried on the
+        // next call instead of leaving stale install folders for the whole session.
+      }
     }
     await this.cleanupRemovingDirectories();
     if (!(await this.adapter.exists(this.root))) {
@@ -365,12 +373,12 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
    * copy so callers cannot mutate the cached index.
    */
   async installedIds(): Promise<ReadonlySet<string>> {
-    if (!this.installedIdsCache) await this.listInstalled();
+    if (!this.installedIdsCache || !this.recovered) await this.listInstalled();
     return new Set(this.installedIdsCache ?? []);
   }
 
   async has(databaseId: string): Promise<boolean> {
-    if (!this.installedIdsCache) await this.listInstalled();
+    if (!this.installedIdsCache || !this.recovered) await this.listInstalled();
     return this.installedIdsCache?.has(databaseId) ?? false;
   }
 
@@ -471,7 +479,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     onProgress?: (progress: OfflineInstallProgress) => void,
   ): Promise<InstalledOfflineDatabase> {
     const existing = this.installLocks.get(definition.id);
-    if (existing) return existing;
+    if (existing) return this.waitForSharedInstall(existing, signal);
 
     const promise = this.installUnlocked(definition, http, signal, onProgress);
     this.installLocks.set(definition.id, promise);
@@ -483,6 +491,15 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       // restored backup), so never keep the previous manifest/data caches.
       this.invalidate(definition.id);
     }
+  }
+
+  /**
+   * A second install request joins the in-flight install instead of starting a
+   * competing copy. Progress callbacks belong to the initiating caller, but this
+   * caller can still cancel its own wait without cancelling the shared install.
+   */
+  private waitForSharedInstall(shared: Promise<InstalledOfflineDatabase>, signal: AbortSignal): Promise<InstalledOfflineDatabase> {
+    return withAbort(shared, signal);
   }
 
   private async renameWithRetry(oldPath:string,newPath:string):Promise<void> {
