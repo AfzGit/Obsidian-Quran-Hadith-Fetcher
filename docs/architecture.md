@@ -83,7 +83,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
-| `database-backup.ts` | Newest GitHub database-backup release resolution, flat asset naming, and index/definition conversion |
+| `data-manifest.ts` | Rolling `data` release manifest validation, definitions, asset URLs, caching, and update-state calculation |
+| `database-backup.ts` | Legacy dated database-backup release resolution and index conversion (not used by the runtime) |
 | `offline-bundle.ts` | Validation for bundled one-file database backups before the store splits them into parts |
 | `offline-catalog.ts` | Offline label normalization, ISO language inference, duplicate removal, and edition disambiguation |
 | `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type |
@@ -96,6 +97,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `url.ts` | Quran and Hadith source-link templates and destination overrides |
 | `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions |
 | `errors.ts` | `AppError` with user-facing messages and error kinds |
+| `tools/data-manifest-builder.ts` | Deterministic manifest versioning and formatting for publishing |
+| `tools/publish-inputs.ts` | Publishing path and dataset-ID validation |
 
 ### Parsing and validation
 
@@ -202,23 +205,26 @@ The All-in-one modal and workspace view reuse the same orchestration methods as 
 
 ## Offline database architecture
 
+Discovery is manifest-driven. `src/core/data-manifest.ts` fetches the static `manifest.json` from the rolling `data` release through `HttpClient` (`requestUrl`), validates it, caches it in memory for ten minutes, and converts entries into the existing `OfflineDatabaseDefinition` shape. The GitHub REST API is not used for discovery. `src/main.ts listOfflineDatabases()` applies the shared catalog preparation and returns the definitions; when no manifest is available, the manager lists installed databases from local metadata and disables install/update actions.
+
+Installed manifests now also record `datasetVersion`, `datasetSha256`, and `datasetUpdatedAt`. The manager uses them to show not installed, up to date, update available, differs from installed, removed upstream, or legacy version unknown. A lower published version is never treated as an update; a changed hash is shown as “Differs from installed”.
+
 `ObsidianOfflineDatabaseStore` uses a staged transactional install:
 
 1. Validate the definition and part URLs.
-2. Resolve the newest `database-backup-YYYY-MM-DD` GitHub release and use its `index.json` metadata first; if GitHub is unavailable, fall back to the provider definitions.
-3. Download every part into a temporary directory. Backup assets are one-file bundles (`{ version, id, parts }`) that the store splits back into normal part files during installation.
-4. Validate that each part is non-empty JSON.
-5. Write a manifest with sizes and optional SHA-256 hashes.
-6. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
-7. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
+2. Download the gzipped dataset bundle into a temporary directory.
+3. Verify the compressed SHA-256, decompress with `DecompressionStream` or the bundled `fflate` fallback, parse the bundle, and validate every part.
+4. Write a manifest with sizes, optional SHA-256 hashes, and dataset metadata.
+5. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
+6. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
 
-If a backup asset fails during an install, `main.ts` retries that database once using the provider's own definition, so stale or unavailable backup releases never block an install.
+On startup and before the first listing, `recoverInterruptedInstalls()` promotes a complete temporary copy when needed, restores a complete backup when the primary is missing or invalid, keeps a valid primary, and removes stale leftovers.
 
 Reads verify checksums lazily once per process. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
 
 Installed databases are authoritative over runtime and persistent caches.
 
-Provider databases can be delivered as JSON, gzipped JSON, ZIP archives, or SQLite:
+Provider databases can still be delivered as JSON, gzipped JSON, ZIP archives, or SQLite when a provider definition is used:
 
 - ZIP parts are downloaded as bytes and extracted. Optional `entryHashes` verify each compressed entry against the provider manifest before extraction.
 - `.json.gz` entries are verified, decompressed, and stored as JSON parts.
@@ -228,17 +234,13 @@ Provider databases can be delivered as JSON, gzipped JSON, ZIP archives, or SQLi
 
 The entry generator and providers therefore never reconstruct a database by fetching individual verses or Hadith records.
 
-### GitHub database backups
+### Manifest publishing
 
-`src/core/database-backup.ts` looks for the newest release tagged `database-backup-YYYY-MM-DD`. Each release carries `index.json` plus one flat `<database-id>.json` asset per database. The index contains the ID, provider, kind, label, description, asset name, byte size, and SHA-256 hash. A database asset is a bundle:
+`src/tools/data-manifest-builder.ts` implements the versioning rules: new datasets start at version 1, unchanged hashes preserve version and per-dataset update time, changed hashes increment by one, removals stay as tombstones, and restorations preserve history. `src/tools/publish-inputs.ts` validates paths and dataset IDs. `scripts/build-manifest.mjs` builds a deterministic manifest locally; `scripts/publish-data.mjs` downloads the current manifest, builds the next one, uploads only changed assets plus the manifest, and supports a dry run. The manual **Publish offline data** workflow calls the same script.
 
-```json
-{ "version": 1, "id": "sunnahcom:bukhari", "parts": { "book": [] } }
-```
+The old `src/core/database-backup.ts` and `scripts/backup-databases.cjs` remain as legacy tooling for the historical dated `database-backup-*` release. The plugin runtime no longer reads that release.
 
-`ObsidianOfflineDatabaseStore` splits a bundle into the normal part files during installation, so provider code keeps reading the same part IDs. The backup index hash is checked before a bundle is accepted. The index also records `fallbacks` (provider-backed definitions for transient failures such as 503) and `unavailable` (databases whose source returned 404). Available backups are listed first, fallbacks remain downloadable from the provider, and unavailable databases are omitted. When the release API, index, or an asset fails, the install is retried from the provider definition. The release generator is `scripts/backup-databases.cjs`; it reuses provider definitions and prefers installed vault copies and staged Sunnah.com assets before downloading.
-
-Before display, `core/offline-catalog.ts` normalizes language labels to full names and infers ISO codes from declared values or the trailing label, dropping unknown values. `core/offline-filter.ts` is the single type/language filter used by the manager: language matching is exact after normalization, a specific language never falls back to all languages, and `core/offline-filter.ts` derives the dropdown's options from the editions that survive the selected type filters. The manager's Language dropdown stores one selection in `offlineLanguageFilter` (`all` by default); a definition is visible when the selection is `all` or one of its languages matches. When an online Hadith fetch fails, `main.ts` can offer a backup-first download for that collection. The prompt stores its enabled state in `promptHadithBookDownload`.
+Before display, `core/offline-catalog.ts` normalizes language labels to full names and infers ISO codes from declared values or the trailing label, dropping unknown values. `core/offline-filter.ts` is the single type/language filter used by the manager: language matching is exact after normalization, a specific language never falls back to all languages, and `core/offline-filter.ts` derives the dropdown's options from the editions that survive the selected type filters. The manager's Language dropdown stores one selection in `offlineLanguageFilter` (`all` by default); a definition is visible when the selection is `all` or one of its languages matches. When an online Hadith fetch fails, `main.ts` can offer to download that collection from the data manifest. The prompt stores its enabled state in `promptHadithBookDownload`.
 
 ## Caching
 

@@ -122,7 +122,7 @@ The two fetch commands, both All-in-one fetcher commands, and provider health ch
 
 Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change the Quran, Hadith, and Tafsir providers directly from its Quran or Hadith tab. Available translations and collections depend on the selected provider.
 
-**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or published data files; installing an offline database first checks the plugin's newest GitHub **Database Backup** release and only falls back to the provider when GitHub is unavailable. Health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
+**Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases also requests that provider's service or the rolling **data** release assets; discovery uses the static `manifest.json` rather than the GitHub REST API. Health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
 
 | Type   | Provider                                                            | Available data                                                                                                    |
 | ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ New installs use Al Quran Cloud and hadith-api. English is the default translati
 
 ## Offline databases and caching
 
-Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Search is fuzzy and order-independent, matching only the book label and provider/website text; descriptions are ignored. Each row shows a type icon and a `provider (Kind)` label such as `hadith-api (Hadith)`. Labels use full language names, and distinct editions that share a label include an edition identifier. A **Language** dropdown below the type filters lists only languages that have a usable edition for the selected types, shows English and native names, defaults to **All**, persists across sessions, and combines with the type filters. Language matching is exact after normalizing provider codes and full names; an edition with a missing or invalid language is omitted when a specific language is selected, and an empty result is reported explicitly instead of falling back to other languages. Offline databases are stored in the vault's Obsidian plugin data directory. Before contacting a provider, the plugin checks the newest published **Database Backup YYYY-MM-DD** GitHub release and installs from its flat `<database-id>.json` assets. If that release or an asset is unavailable, the install falls back to the provider's own download URL. Downloads and removals show live progress notices with the source domain; successful downloads report the size and part count, and removals report the freed size. When a Hadith fetch cannot reach its provider, the plugin offers to download that book for offline use; this prompt can be turned off and re-enabled in **Settings → General → Offline databases**. Databases whose upstream source returns 404 are marked unavailable and omitted, while temporarily unavailable sources such as 503 remain listed through the provider URL. The available downloads are:
+Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. Search is fuzzy and order-independent, matching only the book label and provider/website text; descriptions are ignored. Each row shows a type icon and a `provider (Kind)` label such as `hadith-api (Hadith)`. Labels use full language names, and distinct editions that share a label include an edition identifier. A **Language** dropdown below the type filters lists only languages that have a usable edition for the selected types, shows English and native names, defaults to **All**, persists across sessions, and combines with the type filters. Language matching is exact after normalizing provider codes and full names; an edition with a missing or invalid language is omitted when a specific language is selected, and an empty result is reported explicitly instead of falling back to other languages. Offline databases are stored in the vault's Obsidian plugin data directory. Discovery uses the static `manifest.json` in the rolling GitHub **data** release (`https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data`); the plugin does not call the GitHub REST API for discovery. The manifest records each dataset's version, SHA-256, size, update time, and removal state. The manager shows whether a dataset is not installed, installed and up to date, has an update available, differs from the installed copy, or was removed upstream. If the manifest is unavailable, installed databases remain usable and removable, while install and update actions are disabled with an explanation. Downloads and removals show live progress notices with the source domain; successful downloads report the size and part count, and removals report the freed size. When a Hadith fetch cannot reach its provider, the plugin offers to download that book for offline use when the manifest provides it; this prompt can be turned off and re-enabled in **Settings → General → Offline databases**. The available downloads are:
 
 - **Quran API:** a complete Arabic edition and separate downloadable translation editions.
 - **Quranpedia:** official `core-all.zip` and `complete-all.zip` dumps, plus individual manifest datasets, section archives, and translation-book datasets. Quranpedia archive entries are verified against the manifest SHA-256 values.
@@ -181,6 +181,49 @@ Quran links use a selectable destination (Quran Unlocked, Quran.com, QuranWBW, o
 
 > Warning: Text conversions may behave unexpectedly. You can always toggle them OFF in the settings.
 
+## Publishing offline datasets
+
+The rolling GitHub release tagged **data** is the only catalog source. Dataset files and its `manifest.json` use this stable base URL:
+
+```text
+https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data
+```
+
+`workflow_dispatch` cannot upload local files, so commit the `.json.gz` datasets under a `data/` directory on the branch you select when running the workflow. A dedicated `data-files` branch keeps large files out of `main`; the tradeoff is that the repository still stores those bytes, and branch permissions must allow the workflow to read them. Alternatively, commit them to `main` and remove them after publishing.
+
+The optional `data/metadata.json` maps dataset IDs to display metadata:
+
+```json
+{
+  "hadith-api__bukhari__eng": {
+    "providerId": "hadith-api",
+    "kind": "hadith",
+    "label": "Sahih Al-Bukhari — English",
+    "description": "Arabic and English full edition for offline use.",
+    "categories": ["hadith"],
+    "languages": ["ar", "en"]
+  }
+}
+```
+
+Build the manifest and upload only changed files manually:
+
+```bash
+npm run manifest:build -- --files data --previous data/manifest.json --out data/manifest.json
+gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
+```
+
+Use the **Publish offline data** workflow with these input examples:
+
+- One new dataset: `files = data/hadith-api__bukhari__eng.json.gz`
+- Several updated datasets: `files = data/a__book.json.gz,data/b__book.json.gz`
+- A whole directory: `files = data`
+- Removal: `remove = hadith-api__old__eng`
+- Restore a removed dataset: choose its new or existing file in `files`; version history is preserved
+- Preview without uploading: leave `dry_run` enabled
+
+The workflow downloads the current manifest, validates every path and dataset ID, computes hashes, uploads only added or changed assets plus the manifest, and prints a summary of added, updated, unchanged, and removed datasets. Removed datasets stay in the manifest as tombstones so clients can see that the dataset was withdrawn; the historical asset is not deleted.
+
 ## Development
 
 Requirements: Node.js 22 or newer and npm.
@@ -204,8 +247,9 @@ src/
   providers/  Quran and Hadith provider adapters and parsers
   obsidian/   Obsidian UI, settings, and Vault storage adapters
   settings/   Defaults and persisted-settings migration
+  tools/      Publishing-only manifest builder and input validation
   tests/      Network-free unit tests
-scripts/      Release metadata, packaging, and Sunnah.com snapshot staging
+scripts/      Release metadata, packaging, publishing, and Sunnah.com snapshot staging
 ```
 
 The plugin uses Obsidian's APIs for HTTP and vault storage.

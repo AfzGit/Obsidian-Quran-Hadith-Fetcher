@@ -154,28 +154,41 @@ gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
 
 After publishing, confirm every asset URL returns HTTP 200 and that the downloaded bytes match `release-sunnahcom/`. Users who already installed a book keep their existing copy until they reinstall it through **Manage offline databases**.
 
-## Publish a database backup
+## Publish offline datasets
 
-Database backups keep bulk offline downloads off provider APIs. The plugin checks the newest release tagged `database-backup-YYYY-MM-DD` before using provider definitions, and falls back to the provider when GitHub fails.
+Offline datasets are published to the single rolling release tagged **data**. The plugin reads its static `manifest.json`; it no longer calls the GitHub REST API for discovery. Dataset asset and manifest URLs use:
 
-Generate the flat backup folder from the plugin's own definitions:
-
-```bash
-npm run clean:test && npx tsc -p tsconfig.test.json
-node scripts/backup-databases.cjs
+```text
+https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data
 ```
 
-The generator writes `Databases/index.json` and one `Databases/<database-id>.json` bundle per database. It prefers installed vault copies and `release-sunnahcom/` assets before downloading. Databases whose upstream source returns 404 are recorded in the index's `unavailable` list and omitted; transient failures such as 503 are recorded in `fallbacks` and remain downloadable from the provider. Review `databases-download-report.json` for skipped databases and rerun before publishing if needed.
+Commit `.json.gz` dataset files under `data/` (or a dedicated data branch) before running the workflow, because `workflow_dispatch` cannot upload local files. An optional `data/metadata.json` supplies display names, kinds, categories, and languages for new datasets; existing manifest entries preserve their metadata.
 
-Upload the result as its own release. Keep each release under GitHub's 1,000-asset limit and do not overwrite an existing dated backup:
+Build a manifest locally:
 
 ```bash
-gh release create database-backup-2026-12-02 Databases/*.json \
-  --title "Database Backup 2026-12-02" \
-  --notes "Flat offline database backup for the plugin." --latest=false
+npm run manifest:build -- --files data --previous data/manifest.json --out data/manifest.json
 ```
 
-The release title is the human-facing **Database Backup YYYY-MM-DD** name; the tag must keep the `database-backup-` prefix because that is what the plugin resolves. Asset names are the flattened database IDs, so they avoid characters GitHub normalizes during upload. Publish a new dated release instead of replacing assets in place.
+Upload only changed dataset files and the manifest:
+
+```bash
+gh release upload data data/changed__dataset.json.gz data/manifest.json --clobber
+```
+
+Or run **Actions → Publish offline data** with one of these input patterns:
+
+- One new dataset: `files = data/hadith-api__bukhari__eng.json.gz`
+- Several updated datasets: `files = data/a__book.json.gz,data/b__book.json.gz`
+- Whole directory: `files = data`
+- Removal: `remove = hadith-api__old__eng`
+- Preview only: keep `dry_run` enabled
+
+The workflow downloads the current manifest, validates all paths and IDs before processing, uploads only changed assets plus the manifest, and prints added/updated/unchanged/removed counts. Removed datasets remain as tombstones, so their historical assets are not deleted. Restoring one reuses or increments its version from the tombstone.
+
+### Legacy dated database backups
+
+The old `database-backup-YYYY-MM-DD` tooling remains available for the historical backup release but is no longer used by the plugin runtime. `scripts/backup-databases.cjs` still writes `Databases/index.json` and flat `<database-id>.json` bundles for those dated releases. Do not use it for new discovery; publish through the `data` manifest instead.
 
 ## Ongoing maintenance
 

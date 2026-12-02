@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Replaced GitHub release-API discovery with a static manifest and a rolling `data` release, so catalog requests do not consume the GitHub REST rate limit.
+- Added manifest validation, dataset versions, SHA-256 and size verification, update/differs/removed states, and legacy-install migration.
+- Added gzip asset installation with a bundled DEFLATE/gzip fallback for devices without `DecompressionStream`.
+- Added interrupted-install recovery on startup: complete backups or temporary copies are restored, and stale leftovers are cleaned up.
+- Added `scripts/build-manifest.mjs`, deterministic manifest versioning, workflow input validation, and a manual **Publish offline data** workflow.
+- Updated offline documentation for manifest-driven publishing and known mobile limits.
+
 ## 1.5.0
 
 - Added real ZIP/SQLite database downloads for Quranpedia and QuranEnc.
