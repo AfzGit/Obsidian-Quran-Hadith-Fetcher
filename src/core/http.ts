@@ -1,9 +1,14 @@
 import { requestUrl, type RequestUrlParam } from 'obsidian';
 import { AppError } from './errors';
+import { withTimeout, TimeoutError } from './timeout';
 
 export interface HttpRequestOptions {
   headers?: Readonly<Record<string, string>>;
+  /** Timeout for text/JSON requests. Binary downloads default to no timeout. */
+  timeoutMs?: number;
 }
+
+const DEFAULT_TEXT_TIMEOUT_MS = 20_000;
 
 export interface HttpClient {
   getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; text: string; headers: Record<string, string> }>;
@@ -139,22 +144,22 @@ export class ObsidianHttpClient implements HttpClient {
   async getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;text:string;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy, options?.headers));
+    return this.scheduler.run(policy, signal, () => this.requestWithRetry(url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS));
   }
 
   async getBytes(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     const policy = policyForUrl(url);
-    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy, options?.headers));
+    return this.scheduler.run(policy, signal, () => this.requestBytesWithRetry(url, signal, policy, options?.headers, options?.timeoutMs));
   }
 
-  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
+  private async requestBytesWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>, timeoutMs?: number): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
         const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
-        const response = await requestUrl(params);
+        const response = await withTimeout(requestUrl(params), timeoutMs ?? 0, 'The request timed out.');
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
           if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
@@ -168,8 +173,10 @@ export class ObsidianHttpClient implements HttpClient {
         const delay = retryAfterMs(headers) ?? backoffMs(attempt);
         await sleep(delay, signal);
       } catch (error) {
+        if (error instanceof TimeoutError) throw new AppError(error.message, 'timeout', undefined, { cause: error });
         if (error instanceof AppError) {
           if (error.kind === 'cancelled') throw error;
+          if (error.kind === 'timeout') throw error;
           if (error.kind === 'http' && !isRetryableStatus(error.status ?? 0)) throw error;
           if (error.kind === 'http' && attempt >= policy.maxAttempts - 1) throw error;
           if (error.kind === 'http') continue;
@@ -184,13 +191,13 @@ export class ObsidianHttpClient implements HttpClient {
     throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
   }
 
-  private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>): Promise<{status:number;text:string;headers:Record<string,string>}> {
+  private async requestWithRetry(url: string, signal: AbortSignal, policy: ProviderHttpPolicy, requestHeaders?: Readonly<Record<string,string>>, timeoutMs?: number): Promise<{status:number;text:string;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
         const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
-        const response = await requestUrl(params);
+        const response = await withTimeout(requestUrl(params), timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS, 'The request timed out.');
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
           if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
@@ -204,8 +211,10 @@ export class ObsidianHttpClient implements HttpClient {
         const delay = retryAfterMs(headers) ?? backoffMs(attempt);
         await sleep(delay, signal);
       } catch (error) {
+        if (error instanceof TimeoutError) throw new AppError(error.message, 'timeout', undefined, { cause: error });
         if (error instanceof AppError) {
           if (error.kind === 'cancelled') throw error;
+          if (error.kind === 'timeout') throw error;
           if (error.kind === 'http' && !isRetryableStatus(error.status ?? 0)) throw error;
           if (error.kind === 'http' && attempt >= policy.maxAttempts - 1) throw error;
           if (error.kind === 'http') continue;

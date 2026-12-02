@@ -8,6 +8,7 @@ export const DATA_RELEASE_BASE_URL = `https://github.com/AfzGit/Obsidian-Quran-H
 export const DATA_MANIFEST_SCHEMA_VERSION = 1;
 
 const MANIFEST_TTL_MS = 10 * 60 * 1000;
+const MANIFEST_TIMEOUT_MS = 12_000;
 const CATEGORIES: readonly OfflineDatabaseCategory[] = ['quran', 'quran-translation', 'hadith', 'tafsir'];
 const KINDS: readonly ProviderKind[] = ['quran', 'hadith', 'tafsir'];
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -260,7 +261,10 @@ export async function loadDataManifest(
     raw = await http.getText(
       `${DATA_RELEASE_BASE_URL}/manifest.json`,
       signal,
-      manifestCache?.etag ? { headers: { 'If-None-Match': manifestCache.etag } } : undefined,
+      {
+        ...(manifestCache?.etag ? { headers: { 'If-None-Match': manifestCache.etag } } : {}),
+        timeoutMs: MANIFEST_TIMEOUT_MS,
+      },
     );
   } catch (error) {
     if (manifestCache) return manifestCache.manifest;
