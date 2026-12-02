@@ -7,6 +7,7 @@ import { parseHadithUnlockedResponse } from './parser';
 import { HADITH_UNLOCKED_COLLECTIONS } from './collections';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+import { assertRangeSize } from '../../core/fetch';
 
 /**
  * Hadith Unlocked adapter. Collection IDs and response quirks remain local to the
@@ -114,6 +115,7 @@ export class HadithUnlockedProvider implements HadithProvider {
     if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') {
       throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     }
+    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const collection = (await this.listCollections(ctx)).find(x => x.id === reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
     if (translation.providerId!==this.metadata.id || translation.id!=='en') throw new AppError('Translation is not supported by Hadith Unlocked.','validation');

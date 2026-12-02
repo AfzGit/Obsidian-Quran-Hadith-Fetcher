@@ -4,12 +4,14 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../doma
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
+import { assertRangeSize } from '../../core/fetch';
 import { parseHadithApiResponse } from './parser';
 import { HADITH_API_COLLECTIONS } from './collections';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 
 const BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1';
 const EDITIONS_URL = `${BASE}/editions.min.json`;
+const CATALOG_TTL_MS = 10 * 60 * 1000;
 
 
 function languageCode(value:string, fallback:string):string {
@@ -31,6 +33,7 @@ export class HadithApiProvider implements HadithProvider {
   private readonly hadithLoads = new SingleFlight<HadithResult>();
   private collectionsCache: CollectionDefinition[] | null = null;
   private translationsCache: TranslationDefinition[] | null = null;
+  private translationsCachedAt = 0;
   private muslimReferenceIndex: Promise<Map<string,number>> | null = null;
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
 
@@ -42,7 +45,7 @@ export class HadithApiProvider implements HadithProvider {
   }
 
   async listTranslations(ctx: FetchContext): Promise<TranslationDefinition[]> {
-    if (this.translationsCache) return this.translationsCache.map(x=>({...x}));
+    if (this.translationsCache && Date.now() - this.translationsCachedAt < CATALOG_TTL_MS) return this.translationsCache.map(x=>({...x}));
     let raw;
     try {
       raw=await this.http.getJson<unknown>(EDITIONS_URL,ctx.signal);
@@ -51,6 +54,7 @@ export class HadithApiProvider implements HadithProvider {
       if(installed.some(item=>item.providerId===this.metadata.id && item.id.endsWith(':eng'))){
         const fallback:TranslationDefinition={id:'eng',language:'en',name:'English',providerId:this.metadata.id};
         this.translationsCache=[fallback];
+        this.translationsCachedAt=Date.now();
         return [{...fallback}];
       }
       throw error;
@@ -81,6 +85,7 @@ export class HadithApiProvider implements HadithProvider {
       .map(([id,language])=>({id,language:languageCode(language,id),name:language,providerId:this.metadata.id}));
     if(!translations.some(t=>t.id==='eng' && t.language==='en')) translations.unshift({id:'eng',language:'en',name:'English',providerId:this.metadata.id});
     this.translationsCache=translations;
+    this.translationsCachedAt=Date.now();
     return translations.map(x=>({...x}));
   }
 
@@ -195,6 +200,7 @@ export class HadithApiProvider implements HadithProvider {
     if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') {
       throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     }
+    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const results: HadithResult[] = [];
     const concurrency = 4;
     for (let start = reference.hadithNumber; start <= end; start += concurrency) {

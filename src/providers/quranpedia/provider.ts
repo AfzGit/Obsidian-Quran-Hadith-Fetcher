@@ -5,10 +5,22 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
+import { assertRangeSize } from '../../core/fetch';
 import { loadQuranpediaManifest, parseQuranpediaMushaf, parseQuranpediaTranslation, quranpediaOfflineDefinitions } from './offline';
 
 const BASE='https://api.quranpedia.net/v1';
 const MUSHAF_ID=1;
+
+/**
+ * Minimal catalog used when the translation list cannot be fetched. It mirrors the
+ * well-known IDs already special-cased below so a temporary catalog outage does
+ * not make the whole provider unusable.
+ */
+const FALLBACK_TRANSLATIONS: readonly TranslationDefinition[] = [
+  {id:'1947',language:'en',name:'Saheeh International',providerId:'quranpedia'},
+  {id:'1948',language:'en',name:'Hilali-Khan',providerId:'quranpedia'},
+  {id:'13625',language:'en',name:'Muhammad Junagirhi',providerId:'quranpedia'},
+];
 
 interface TranslationBook {
   id?:unknown;
@@ -65,7 +77,12 @@ export class QuranpediaProvider implements QuranProvider {
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});
-    return (await this.books).map(item=>({...item}));
+    try{
+      return (await this.books).map(item=>({...item}));
+    }catch(error){
+      console.warn('[Quran Hadith Fetcher] Quranpedia translation catalog unavailable; using fallback.',error);
+      return FALLBACK_TRANSLATIONS.map(item=>({...item}));
+    }
   }
   async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
     try{
@@ -94,6 +111,7 @@ export class QuranpediaProvider implements QuranProvider {
 
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
+    assertRangeSize(reference.startAyah,reference.endAyah,300,'Quran range');
     const offline=await this.fetchOffline(reference,translation);
     if(offline) return offline;
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});

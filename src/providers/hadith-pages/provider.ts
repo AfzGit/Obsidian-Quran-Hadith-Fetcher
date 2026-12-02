@@ -4,6 +4,7 @@ import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 
 const BASE='https://hadithapi.pages.dev/api';
@@ -93,6 +94,7 @@ export class HadithPagesProvider implements HadithProvider {
     if(end===reference.hadithNumber) return [await this.fetchHadith(reference,translation,ctx)];
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number') throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     if(end<reference.hadithNumber) throw new AppError('Hadith range end must not be before its start.','validation');
+    assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
     const results:HadithResult[]=[];
     const concurrency=4;
     for(let start=reference.hadithNumber;start<=end;start+=concurrency){

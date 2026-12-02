@@ -4,13 +4,15 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../doma
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { languageName, normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';import { parseQuranApiEdition } from './parser';
+import { languageName, normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
+import { parseQuranApiEdition } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
 
 const BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1';
 const EDITIONS_URL = `${BASE}/editions.min.json`;
 const ARABIC_EDITION = 'ara-quranacademy';
+const CATALOG_TTL_MS = 10 * 60 * 1000;
 
 interface EditionMeta { name?: string; author?: string; language?: string; link?: string; linkmin?: string; }
 interface CachedAyah { surahName:string; ayah:Ayah; }
@@ -38,10 +40,11 @@ export class QuranApiProvider implements QuranProvider {
   private readonly verseLoads = new SingleFlight<CachedAyah>();
   private readonly chapterLoads = new SingleFlight<ReturnType<typeof parseQuranApiEdition>>();
   private translationsCache: TranslationDefinition[] | null = null;
+  private translationsCachedAt = 0;
   constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, private readonly offline?:OfflineDatabaseStore) {}
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]> {
-    if(this.translationsCache) return this.translationsCache.map(x=>({...x}));
+    if(this.translationsCache && Date.now()-this.translationsCachedAt<CATALOG_TTL_MS) return this.translationsCache.map(x=>({...x}));
     let raw;
     try {
       raw=await this.http.getJson<unknown>(EDITIONS_URL,ctx.signal);
@@ -79,6 +82,7 @@ export class QuranApiProvider implements QuranProvider {
       return a.author!.localeCompare(b.author!);
     });
     this.translationsCache=unique;
+    this.translationsCachedAt=Date.now();
     return unique.map(x=>({...x}));
   }
 

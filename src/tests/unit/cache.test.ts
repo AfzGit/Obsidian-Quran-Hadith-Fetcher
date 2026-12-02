@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryCacheStore, PersistentJsonCache, SingleFlight, setCacheBestEffort, type CacheStore, type JsonFileAdapter } from '../../core/cache.js';
+import { createCatalogCache, MemoryCacheStore, PersistentJsonCache, SingleFlight, setCacheBestEffort, type CacheStore, type JsonFileAdapter } from '../../core/cache.js';
 import type { CacheEntry } from '../../domain/models.js';
 
 function entry(key:string,value:string):CacheEntry<string>{
@@ -111,4 +111,36 @@ test('PersistentJsonCache shares concurrent root initialization and recreates th
   await cache.set('three',3);
   assert.equal(await cache.get<number>('three'),3);
   assert.equal(mkdirCalls,3);
+});
+
+test('createCatalogCache shares one load across concurrent callers',async()=>{
+  let loads=0;
+  let release!: (value:number[]) => void;
+  const pending=new Promise<number[]>(resolve=>{release=resolve;});
+  const catalog=createCatalogCache(async()=>{loads++;return pending;});
+  const first=catalog.get();
+  const second=catalog.get();
+  release([1,2,3]);
+  assert.deepEqual(await first,[1,2,3]);
+  assert.equal(await second,await first);
+  assert.equal(loads,1);
+});
+
+test('createCatalogCache retries after a rejected load',async()=>{
+  let loads=0;
+  const catalog=createCatalogCache(async()=>{
+    loads++;
+    if(loads===1) throw new Error('offline');
+    return ['ok'];
+  });
+  await assert.rejects(()=>catalog.get(),/offline/);
+  assert.deepEqual(await catalog.get(),['ok']);
+  assert.equal(loads,2);
+});
+
+test('createCatalogCache reloads after its TTL',async()=>{
+  let loads=0;
+  const catalog=createCatalogCache(async()=>++loads,0);
+  assert.equal(await catalog.get(),1);
+  assert.equal(await catalog.get(),2);
 });

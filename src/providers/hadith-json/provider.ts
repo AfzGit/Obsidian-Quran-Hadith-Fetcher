@@ -5,6 +5,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { setPersistentCacheBestEffort, type PersistentJsonStore } from '../../core/cache';
+import { assertRangeSize } from '../../core/fetch';
 
 const BASE='https://raw.githubusercontent.com/AhmedBaset/hadith-json/v1.2.0';
 const DATASET_VERSION='v1.2.0';
@@ -98,6 +99,7 @@ export class HadithJsonProvider implements HadithProvider{
     }
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number')throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     if(end<reference.hadithNumber)throw new AppError('Hadith range end must not be before its start.','validation');
+    assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
     const data=await this.loadBook(collection.id,ctx);
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){

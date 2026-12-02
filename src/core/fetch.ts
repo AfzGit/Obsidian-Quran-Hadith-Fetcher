@@ -1,6 +1,18 @@
 import { QURAN_SURAH_AYAH_COUNTS } from './quran';
+import { AppError } from './errors';
 
 export interface NumberRange { start:number; end:number; }
+
+/**
+ * Reject a range that would expand into an unreasonable number of requests. A
+ * mistyped range such as 1-700 should fail immediately instead of issuing
+ * hundreds of retryable requests and appearing to freeze the UI.
+ */
+export function assertRangeSize(start:number,end:number,max:number,label='range'):void{
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)) throw new AppError(`The ${label} is not valid.`,'validation');
+  if(end<start) throw new AppError(`The ${label} end must not be before its start.`,'validation');
+  if(end-start+1>max) throw new AppError(`The ${label} is limited to ${max} items.`,'validation');
+}
 
 /**
  * Collapse a list of ayah numbers into the smallest set of inclusive ranges.
