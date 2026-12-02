@@ -6,6 +6,8 @@ import type { HttpClient } from '../../core/http.js';
 import type { OfflineDatabaseDefinition } from '../../domain/offline.js';
 import { ObsidianOfflineDatabaseStore } from '../../obsidian/offline-store.js';
 
+(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+
 const PLUGIN_ID = 'test-plugin';
 const ROOT = `.obsidian/plugins/${PLUGIN_ID}/offline`;
 const ID = 'test:book';

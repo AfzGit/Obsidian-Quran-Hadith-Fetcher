@@ -14,7 +14,6 @@
     "src/domain/**/*.ts",
     "src/parsing/**/*.ts",
     "src/providers/**/*.ts",
-    "src/tools/**/*.ts",
     "src/types/**/*.ts"
   ]
 }

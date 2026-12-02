@@ -1,12 +1,12 @@
 {
 	"name": "quran-hadith-fetcher",
-	"version": "1.5.2",
+	"version": "1.5.4",
 	"private": true,
 	"description": "Fetch Quran and Hadith passages into the active Obsidian note from selectable online providers or installed offline databases. Choose translations, fetch single passages or ranges, insert source links and consistent formatting, and optionally standardize common Islamic text variants.",
 	"scripts": {
 		"build": "node build.mjs",
 		"check": "tsc --noEmit",
-		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test dist-test/tests/unit/*.test.js",
+		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test dist-test/tests/unit/*.test.js && node --test scripts/tools",
 		"clean:test": "node -e \"require('fs').rmSync('dist-test',{recursive:true,force:true})\"",
 		"release:check": "node scripts/check-release.mjs",
 		"release:package": "node scripts/package-release.mjs",
@@ -23,7 +23,7 @@
 		"typescript": "^5.8.3"
 	},
 	"dependencies": {
-		"fflate": "^0.8.2",
+		"fflate": "^0.8.3",
 		"sql.js": "^1.17.0"
 	}
 }

@@ -13,8 +13,7 @@ export interface LoadingNotice {
 /** Indefinite notice with a progress bar and a changing step description. */
 export function createLoadingNotice(title: string): LoadingNotice {
   const fragment = document.createDocumentFragment();
-  const container = document.createElement('div');
-  container.addClass('qhf-offline-notice');
+  const container = createDiv({ cls: 'qhf-offline-notice' });
   const titleEl = container.createDiv({ cls: 'qhf-offline-notice-title', text: title });
   const progressEl = container.createEl('progress', { cls: 'qhf-offline-notice-progress' });
   progressEl.max = 100;

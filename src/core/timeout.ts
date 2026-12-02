@@ -13,7 +13,7 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message =
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
   return new Promise<T>((resolve, reject) => {
     let settled = false;
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (settled) return;
       settled = true;
       reject(new TimeoutError(message));
@@ -22,14 +22,14 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message =
       value => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         resolve(value);
       },
       error => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
-        reject(error);
+        window.clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
       },
     );
   });

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TimeoutError, withTimeout } from '../../core/timeout.js';
 
+(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+
 test('withTimeout resolves when the operation settles first', async () => {
   assert.equal(await withTimeout(Promise.resolve('ok'), 100), 'ok');
 });

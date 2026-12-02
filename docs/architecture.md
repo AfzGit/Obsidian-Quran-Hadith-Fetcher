@@ -97,8 +97,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `url.ts` | Quran and Hadith source-link templates and destination overrides |
 | `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions |
 | `errors.ts` | `AppError` with user-facing messages and error kinds |
-| `tools/data-manifest-builder.ts` | Deterministic manifest versioning and formatting for publishing |
-| `tools/publish-inputs.ts` | Publishing path and dataset-ID validation |
+| `scripts/tools/data-manifest-builder.mjs` | Deterministic manifest versioning and formatting for publishing |
+| `scripts/tools/publish-inputs.mjs` | Publishing path and dataset-ID validation |
 
 ### Parsing and validation
 
@@ -239,7 +239,7 @@ The entry generator and providers therefore never reconstruct a database by fetc
 
 ### Manifest publishing
 
-`src/tools/data-manifest-builder.ts` implements the versioning rules: new datasets start at version 1, unchanged hashes preserve version and per-dataset update time, changed hashes increment by one, removals stay as tombstones, and restorations preserve history. `src/tools/publish-inputs.ts` validates paths and dataset IDs. `scripts/build-manifest.mjs` builds a deterministic manifest locally; `scripts/publish-data.mjs` downloads the current manifest, builds the next one, uploads only changed assets plus the manifest, and supports a dry run. The manual **Publish offline data** workflow calls the same script.
+`scripts/tools/data-manifest-builder.mjs` implements the versioning rules: new datasets start at version 1, unchanged hashes preserve version and per-dataset update time, changed hashes increment by one, removals stay as tombstones, and restorations preserve history. `scripts/tools/publish-inputs.mjs` validates paths and dataset IDs. `scripts/build-manifest.mjs` builds a deterministic manifest locally; `scripts/publish-data.mjs` downloads the current manifest, builds the next one, uploads only changed assets plus the manifest, and supports a dry run. The manual **Publish offline data** workflow calls the same script.
 
 The old `src/core/database-backup.ts` and `scripts/backup-databases.cjs` remain as legacy tooling for the historical dated `database-backup-*` release. The plugin runtime no longer reads that release.
 

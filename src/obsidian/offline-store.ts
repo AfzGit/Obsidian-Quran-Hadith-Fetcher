@@ -71,7 +71,7 @@ function uniqueFileName(base: string, used: Set<string>): string {
 
 
 function subtleCrypto(): SubtleCrypto | undefined {
-  return globalThis.crypto?.subtle;
+  return window.crypto?.subtle;
 }
 
 async function sha256(text: string): Promise<string | undefined> {
@@ -184,7 +184,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
 
   private async tryRemovePath(path: string): Promise<boolean> {
     for (const delay of this.retryDelays) {
-      if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
+      if (delay) await new Promise<void>(resolve => window.setTimeout(resolve, delay));
       try {
         if (!(await this.adapter.exists(path))) return true;
         await this.adapter.remove(path, true);
@@ -488,7 +488,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private async renameWithRetry(oldPath:string,newPath:string):Promise<void> {
     let lastError:unknown;
     for(const delay of this.retryDelays){
-      if(delay) await new Promise<void>(resolve=>setTimeout(resolve,delay));
+      if(delay) await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
       try{ await this.adapter.rename(oldPath,newPath); return; }catch(error){ lastError=error; }
     }
     const detail=lastError instanceof Error ? lastError.message : 'unknown error';
@@ -727,3 +727,4 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     }
   }
 }
+

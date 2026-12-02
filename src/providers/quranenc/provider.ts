@@ -29,6 +29,9 @@ interface CatalogTranslation {
 }
 
 interface EncAyah { aya?:unknown; arabic_text?:unknown; translation?:unknown; footnotes?:unknown; }
+function isCatalogTranslation(value:unknown):value is CatalogTranslation {
+  return Boolean(value&&typeof value==='object'&&typeof (value as {key?:unknown}).key==='string');
+}
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function clean(value:string):string { return value.replace(/<br\s*\/?>/giu,' ').replace(/<[^>]+>/gu,' ').replace(/\s+/gu,' ').trim(); }
 function parseFootnotes(value:unknown):QuranFootnote[] {
@@ -56,7 +59,7 @@ export class QuranEncProvider implements QuranProvider {
     if(!this.catalog) this.catalog=(async()=>{
       const raw=(await this.http.getJson<unknown>(CATALOG,ctx.signal)).json;
       const list=raw&&typeof raw==='object'?(raw as {translations?:unknown}).translations:undefined;
-      return Array.isArray(list)?list.filter((item):item is CatalogTranslation=>Boolean(item&&typeof item==='object'&&typeof item.key==='string')):[];
+      return Array.isArray(list)?list.filter(isCatalogTranslation):[];
     })().catch(error=>{this.catalog=null;throw error;});
     return this.catalog;
   }

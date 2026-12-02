@@ -8,8 +8,8 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildDataManifest, formatDataManifest } from '../dist-test/tools/data-manifest-builder.js';
-import { keyForDatasetFile, validatePublishInputs } from '../dist-test/tools/publish-inputs.js';
+import { buildDataManifest, formatDataManifest } from './tools/data-manifest-builder.mjs';
+import { keyForDatasetFile, validatePublishInputs } from './tools/publish-inputs.mjs';
 import { parseDataManifest } from '../dist-test/core/data-manifest.js';
 
 function arg(name, fallback) {

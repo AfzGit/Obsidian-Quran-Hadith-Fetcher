@@ -1,51 +1,35 @@
 import { createHash } from 'node:crypto';
-import {
-  DATA_MANIFEST_SCHEMA_VERSION,
-  isSafeDataManifestFile,
-  isSafeDataManifestKey,
-  type DataManifest,
-  type DataManifestDataset,
-} from '../core/data-manifest';
 
-type DatasetDisplayMetadata = Omit<DataManifestDataset, 'file' | 'version' | 'sha256' | 'size' | 'updatedAt' | 'removed'>;
+export const DATA_MANIFEST_SCHEMA_VERSION = 1;
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-export interface DatasetFileInput {
-  /** Manifest key such as `hadith-api__bukhari__eng`. */
-  key: string;
-  data: Uint8Array;
-  /** Defaults to `<key>.json.gz`. */
-  file?: string;
-  metadata?: DatasetDisplayMetadata;
+function isSafeKey(value) {
+  return SAFE_NAME.test(value) && !value.includes('..');
 }
 
-export interface BuildDataManifestOptions {
-  files: readonly DatasetFileInput[];
-  previous?: DataManifest;
-  /** Manifest keys to mark as removed (tombstones). */
-  removed?: readonly string[];
-  /** ISO timestamp used for new and changed entries. */
-  now?: string;
+function isSafeFile(value) {
+  return isSafeKey(value) && value.endsWith('.json.gz');
 }
 
-function sha256Hex(data: Uint8Array): string {
+function sha256Hex(data) {
   return createHash('sha256').update(data).digest('hex');
 }
 
-function assert(condition: unknown, message: string): asserts condition {
+function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function providerIdFor(key: string): string {
+function providerIdFor(key) {
   return key.split('__')[0] ?? 'unknown';
 }
 
-function inferredKind(providerId: string): 'quran' | 'hadith' | 'tafsir' {
+function inferredKind(providerId) {
   if (providerId === 'sunnahcom' || providerId.startsWith('hadith')) return 'hadith';
   if (providerId.startsWith('tafsir')) return 'tafsir';
   return 'quran';
 }
 
-function defaultMetadata(key: string): DatasetDisplayMetadata {
+function defaultMetadata(key) {
   const providerId = providerIdFor(key);
   const kind = inferredKind(providerId);
   return {
@@ -56,13 +40,9 @@ function defaultMetadata(key: string): DatasetDisplayMetadata {
   };
 }
 
-function mergedMetadata(
-  previous: DataManifestDataset | undefined,
-  key: string,
-  supplied: DatasetDisplayMetadata | undefined,
-): DatasetDisplayMetadata {
+function mergedMetadata(previous, key, supplied) {
   if (!previous) return { ...defaultMetadata(key), ...supplied };
-  const existing: DatasetDisplayMetadata = {
+  const existing = {
     ...(previous.providerId ? { providerId: previous.providerId } : {}),
     ...(previous.kind ? { kind: previous.kind } : {}),
     ...(previous.label ? { label: previous.label } : {}),
@@ -74,11 +54,11 @@ function mergedMetadata(
   return { ...existing, ...supplied };
 }
 
-function sortedDatasets(datasets: Record<string, DataManifestDataset>): Record<string, DataManifestDataset> {
-  return Object.fromEntries(Object.keys(datasets).sort().map(key => [key, datasets[key]!]));
+function sortedDatasets(datasets) {
+  return Object.fromEntries(Object.keys(datasets).sort().map(key => [key, datasets[key]]));
 }
 
-function stableDatasets(datasets: Record<string, DataManifestDataset>): string {
+function stableDatasets(datasets) {
   return JSON.stringify(sortedDatasets(datasets));
 }
 
@@ -87,20 +67,20 @@ function stableDatasets(datasets: Record<string, DataManifestDataset>): string {
  * per-dataset update time; changed hashes increment by one. Removed datasets
  * remain as tombstones, and restoring one continues its version history.
  */
-export function buildDataManifest(options: BuildDataManifestOptions): DataManifest {
+export function buildDataManifest(options) {
   const now = options.now ?? new Date().toISOString();
   assert(Number.isFinite(Date.parse(now)), `Invalid manifest timestamp: ${now}`);
   const previous = options.previous;
-  const next: Record<string, DataManifestDataset> = { ...(previous?.datasets ?? {}) };
-  const seenKeys = new Set<string>();
-  const seenFiles = new Set<string>();
+  const next = { ...(previous?.datasets ?? {}) };
+  const seenKeys = new Set();
+  const seenFiles = new Set();
 
   for (const file of [...options.files].sort((a, b) => a.key.localeCompare(b.key))) {
-    assert(isSafeDataManifestKey(file.key), `Invalid dataset ID: ${file.key}`);
+    assert(isSafeKey(file.key), `Invalid dataset ID: ${file.key}`);
     assert(!seenKeys.has(file.key), `Duplicate dataset ID: ${file.key}`);
     seenKeys.add(file.key);
     const fileName = file.file ?? `${file.key}.json.gz`;
-    assert(isSafeDataManifestFile(fileName), `Invalid dataset file name for ${file.key}: ${fileName}`);
+    assert(isSafeFile(fileName), `Invalid dataset file name for ${file.key}: ${fileName}`);
     assert(!seenFiles.has(fileName), `Duplicate dataset file name: ${fileName}`);
     seenFiles.add(fileName);
 
@@ -132,7 +112,7 @@ export function buildDataManifest(options: BuildDataManifestOptions): DataManife
   }
 
   for (const key of [...(options.removed ?? [])].sort()) {
-    assert(isSafeDataManifestKey(key), `Invalid removed dataset ID: ${key}`);
+    assert(isSafeKey(key), `Invalid removed dataset ID: ${key}`);
     const previousEntry = previous?.datasets[key];
     assert(previousEntry, `Cannot remove dataset ${key}: it is not in the previous manifest.`);
     if (!previousEntry.removed) next[key] = { ...previousEntry, removed: true };
@@ -146,6 +126,6 @@ export function buildDataManifest(options: BuildDataManifestOptions): DataManife
 }
 
 /** Stable pretty JSON used by the publishing script and deterministic tests. */
-export function formatDataManifest(manifest: DataManifest): string {
+export function formatDataManifest(manifest) {
   return `${JSON.stringify({ ...manifest, datasets: sortedDatasets(manifest.datasets) }, null, 2)}\n`;
 }

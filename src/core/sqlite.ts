@@ -17,7 +17,7 @@ export async function querySqlite(bytes: Uint8Array, sqlText: string): Promise<S
   const SQL = await sql();
   const database = new SQL.Database(bytes);
   try {
-    return database.exec(sqlText) as SqliteRows[];
+    return database.exec(sqlText);
   } finally {
     database.close();
   }

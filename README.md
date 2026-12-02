@@ -250,9 +250,9 @@ src/
   providers/  Quran and Hadith provider adapters and parsers
   obsidian/   Obsidian UI, settings, and Vault storage adapters
   settings/   Defaults and persisted-settings migration
-  tools/      Publishing-only manifest builder and input validation
   tests/      Network-free unit tests
 scripts/      Release metadata, packaging, publishing, and Sunnah.com snapshot staging
+scripts/tools/ Publishing manifest builder and input validation
 ```
 
 The plugin uses Obsidian's APIs for HTTP and vault storage.

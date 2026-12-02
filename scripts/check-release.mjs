@@ -22,4 +22,9 @@ if (isTag && process.env.GITHUB_REF_NAME && process.env.GITHUB_REF_NAME !== mani
   throw new Error(`Release tag ${process.env.GITHUB_REF_NAME} must exactly match manifest version ${manifest.version}`);
 }
 
+const bundle = await readFile(new URL('../main.js', import.meta.url), 'utf8').catch(() => '');
+if (/require\(["'](?:node:)?fs["']\)/u.test(bundle)) {
+  throw new Error('main.js must not contain a Node fs import; Obsidian community review flags direct filesystem access.');
+}
+
 console.log(`Release metadata is consistent for ${manifest.id} ${manifest.version}.`);

@@ -8,6 +8,13 @@
 - Added interrupted-install recovery on startup: complete backups or temporary copies are restored, and stale leftovers are cleaned up.
 - Added `scripts/build-manifest.mjs`, deterministic manifest versioning, workflow input validation, and a manual **Publish offline data** workflow.
 - Updated offline documentation for manifest-driven publishing and known mobile limits.
+## 1.5.4
+
+- Removed Node.js `fs` and `crypto` references from the released bundle so Obsidian’s submission review no longer flags direct filesystem access.
+- Upgraded `fflate` to `0.8.3` to clear the dependency advisory.
+- Removed the unnecessary SQLite result assertion and fixed timeout/popout, `globalThis`, `createElement`, and unsafe catalog access warnings.
+- Moved publishing-only manifest tools out of `src/` so Node built-in imports are not reviewed as plugin runtime code.
+
 ## 1.5.2
 
 - Refactored offline distribution to be GitHub-only: removed provider-URL fallbacks, removed runtime provider `listOfflineDatabases()` discovery, rejected non-data-release install definitions, and made missing-book prompts manifest-only. Installed books remain readable when the manifest is unavailable, but new installs and updates are disabled.
