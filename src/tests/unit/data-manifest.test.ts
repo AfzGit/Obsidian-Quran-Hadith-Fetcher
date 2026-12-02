@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { HttpClient } from '../../core/http.js';
+import type { InstalledOfflineDatabase, OfflineDatabaseDefinition } from '../../domain/offline.js';
+import {
+  DataManifestError,
+  DataManifestUnavailableError,
+  dataManifestAssetUrl,
+  dataManifestDefinitions,
+  dataManifestUpdateState,
+  databaseIdForDataManifestKey,
+  dataManifestKeyForDatabaseId,
+  loadDataManifest,
+  parseDataManifest,
+  resetDataManifestCache,
+} from '../../core/data-manifest.js';
+
+const SHA = 'a'.repeat(64);
+const SHA_B = 'b'.repeat(64);
+
+function manifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    updatedAt: '2026-12-02T10:00:00Z',
+    datasets: {
+      'hadith-api__bukhari__eng': {
+        file: 'hadith-api__bukhari__eng.json.gz',
+        version: 3,
+        sha256: SHA,
+        size: 412345,
+        updatedAt: '2026-12-02T09:50:00Z',
+        removed: false,
+        providerId: 'hadith-api',
+        kind: 'hadith',
+        label: 'Sahih Al-Bukhari — English',
+        description: 'Arabic and English full edition for offline use.',
+        languages: ['ar', 'en'],
+        ...overrides,
+      },
+    },
+  };
+}
+
+function definition(overrides: Partial<OfflineDatabaseDefinition> = {}): OfflineDatabaseDefinition {
+  const parsed = parseDataManifest(manifest());
+  return { ...dataManifestDefinitions(parsed)[0]!, ...overrides };
+}
+
+function installed(overrides: Partial<InstalledOfflineDatabase> = {}): InstalledOfflineDatabase {
+  return {
+    id: 'hadith-api:bukhari:eng',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    label: 'Sahih Al-Bukhari — English',
+    description: '',
+    installedAt: 1,
+    sizeBytes: 1,
+    parts: ['book'],
+    ...overrides,
+  };
+}
+
+test('manifest keys round-trip existing database IDs losslessly', () => {
+  assert.equal(dataManifestKeyForDatabaseId('hadith-api:bukhari:eng'), 'hadith-api__bukhari__eng');
+  assert.equal(databaseIdForDataManifestKey('hadith-api__bukhari__eng'), 'hadith-api:bukhari:eng');
+  assert.equal(dataManifestKeyForDatabaseId('quranenc:english_hilali_khan'), 'quranenc__english_hilali_khan');
+  assert.match(dataManifestAssetUrl('a.json.gz'), /\/releases\/download\/data\/a\.json\.gz$/u);
+});
+
+test('manifest parsing accepts a complete entry and builds an installable definition', () => {
+  const parsed = parseDataManifest(manifest());
+  const [entry] = dataManifestDefinitions(parsed);
+  assert.ok(entry);
+  assert.equal(entry.id, 'hadith-api:bukhari:eng');
+  assert.equal(entry.kind, 'hadith');
+  assert.equal(entry.dataset?.version, 3);
+  assert.equal(entry.parts[0]?.format, 'binary');
+  assert.equal(entry.parts[0]?.encoding, 'gzip');
+  assert.equal(entry.parts[0]?.bundle, true);
+  assert.equal(entry.parts[0]?.sha256, SHA);
+  assert.match(entry.parts[0]!.url, /hadith-api__bukhari__eng\.json\.gz$/u);
+});
+
+test('manifest parsing rejects unknown versions, bad hashes, and unsafe names', () => {
+  assert.throws(() => parseDataManifest({ ...manifest(), schemaVersion: 2 }), DataManifestError);
+  assert.throws(() => parseDataManifest({ ...manifest(), datasets: { 'bad key': { file: 'a.json.gz', version: 1, sha256: SHA, size: 1, updatedAt: '2026-12-02T09:50:00Z', removed: false } } }), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ file: '../a.json.gz' })), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ file: 'sub/a.json.gz' })), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ sha256: 'abc' })), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ version: 0 })), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ size: -1 })), DataManifestError);
+  assert.throws(() => parseDataManifest(manifest({ removed: 'no' })), DataManifestError);
+});
+
+test('update state covers installed, legacy, newer, differing, and removed copies', () => {
+  const current = definition();
+  assert.equal(dataManifestUpdateState(current, undefined), 'not-installed');
+  assert.equal(dataManifestUpdateState(current, installed({ version: 3, sha256: SHA })), 'up-to-date');
+  assert.equal(dataManifestUpdateState(current, installed({ version: 2, sha256: SHA_B })), 'update-available');
+  assert.equal(dataManifestUpdateState(current, installed({ version: 4, sha256: SHA_B })), 'differs');
+  assert.equal(dataManifestUpdateState(current, installed({ version: 4, sha256: SHA })), 'up-to-date');
+  assert.equal(dataManifestUpdateState(current, installed()), 'update-available');
+
+  const removed = definition({ dataset: { ...current.dataset!, removed: true } });
+  assert.equal(dataManifestUpdateState(removed, installed({ version: 3, sha256: SHA })), 'removed');
+
+  const legacy = definition({ dataset: undefined });
+  assert.equal(dataManifestUpdateState(legacy, installed()), 'installed-unknown');
+});
+
+test('manifest loading caches success and falls back to the cached copy after failure', async () => {
+  resetDataManifestCache();
+  const signal = new AbortController().signal;
+  const ok: HttpClient = {
+    getText: async () => { throw new Error('not used'); },
+    getJson: async <T>() => ({ status: 200, json: manifest() as T, headers: {} }),
+  };
+  const first = await loadDataManifest(ok, signal, 1_000);
+  assert.equal(first.datasets['hadith-api__bukhari__eng']?.version, 3);
+  const failing: HttpClient = {
+    getText: async () => { throw new Error('offline'); },
+    getJson: async () => { throw new Error('offline'); },
+  };
+  const fallback = await loadDataManifest(failing, signal, 2_000);
+  assert.equal(fallback.datasets['hadith-api__bukhari__eng']?.version, 3);
+  resetDataManifestCache();
+  await assert.rejects(() => loadDataManifest(failing, signal, 3_000), DataManifestUnavailableError);
+});
+
+test('an unsupported cached manifest is reported as a manifest error, not a network error', async () => {
+  resetDataManifestCache();
+  const http: HttpClient = {
+    getText: async () => { throw new Error('not used'); },
+    getJson: async <T>() => ({ status: 200, json: { ...manifest(), schemaVersion: 99 } as T, headers: {} }),
+  };
+  await assert.rejects(() => loadDataManifest(http, new AbortController().signal, 1_000), DataManifestError);
+});

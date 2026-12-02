@@ -28,6 +28,16 @@ export interface OfflineDatabasePart {
 
 export type OfflineDatabaseCategory = 'quran' | 'quran-translation' | 'hadith' | 'tafsir';
 
+/** Version and integrity metadata from the rolling `data` release manifest. */
+export interface OfflineDatasetMetadata {
+  key: string;
+  version: number;
+  sha256: string;
+  size: number;
+  updatedAt: string;
+  removed: boolean;
+}
+
 export interface OfflineDatabaseDefinition {
   id: string;
   providerId: string;
@@ -38,6 +48,8 @@ export interface OfflineDatabaseDefinition {
   description: string;
   languages?: readonly string[];
   parts: readonly OfflineDatabasePart[];
+  /** Present when this definition comes from the rolling data manifest. */
+  dataset?: OfflineDatasetMetadata;
   /**
    * Present when this definition points at a bundled GitHub backup release.
    * Installation falls back to the provider definition if the backup fails.
@@ -56,6 +68,14 @@ export interface InstalledOfflineDatabase {
   installedAt: number;
   sizeBytes: number;
   parts: readonly string[];
+  /** Dataset manifest version, when this copy was installed from the data release. */
+  version?: number;
+  /** Dataset manifest SHA-256, when this copy was installed from the data release. */
+  sha256?: string;
+  /** Dataset manifest update time, when this copy was installed from the data release. */
+  updatedAt?: string;
+  /** True when the dataset is no longer present upstream (tombstone). */
+  removed?: boolean;
 }
 
 export interface OfflineInstallProgress {

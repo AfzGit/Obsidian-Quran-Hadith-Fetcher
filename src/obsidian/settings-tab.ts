@@ -337,7 +337,14 @@ export class FetcherSettingTab extends PluginSettingTab {
         b.onClick(async()=>{
         b.setDisabled(true);
         try {
-          const [definitions,installed]=await Promise.all([this.plugin.listOfflineDatabases(),this.plugin.listInstalledOfflineDatabases()]);
+          let definitions:OfflineDatabaseDefinition[]=[];
+          let manifestError='';
+          try {
+            definitions=await this.plugin.listOfflineDatabases();
+          } catch(error) {
+            manifestError=error instanceof Error ? error.message : 'The database list is unavailable. Check your connection and try again.';
+          }
+          const installed=await this.plugin.listInstalledOfflineDatabases();
           const providers=[
             ...this.plugin.getQuranProviderSummaries(),
             ...this.plugin.getHadithProviderSummaries(),
@@ -348,6 +355,7 @@ export class FetcherSettingTab extends PluginSettingTab {
             async(databaseId)=>this.plugin.removeOfflineDatabase(databaseId),
             this.plugin.pluginSettings.offlineLanguageFilter ?? 'all',
             language=>{ this.plugin.pluginSettings.offlineLanguageFilter=language; void this.plugin.saveSettings(); },
+            manifestError,
           ).open();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }

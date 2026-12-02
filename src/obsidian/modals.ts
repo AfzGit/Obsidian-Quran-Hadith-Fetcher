@@ -14,7 +14,8 @@ import { filterOfflineDefinitions, offlineLanguageCodes, type OfflineTypeFilters
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
-import { downloadDomain, downloadProgressTitle, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
+import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
+import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
@@ -1252,6 +1253,7 @@ export class OfflineDatabaseModal extends Modal {
     private readonly onRemove:(databaseId:string)=>Promise<void>,
     private readonly initialLanguageFilter:string = 'all',
     private readonly onLanguageFilterChange:(language:string)=>void = () => {},
+    private readonly manifestUnavailableReason:string = '',
   ) {
     super(app);
     for(const item of installed)this.states.set(item.id,item);
@@ -1291,6 +1293,10 @@ export class OfflineDatabaseModal extends Modal {
     installModalAccessKeys(this);
     this.contentEl.empty();
     this.titleEl.setText('Offline databases');
+    if(this.manifestUnavailableReason){
+      this.contentEl.createDiv({text:this.manifestUnavailableReason,cls:'qhf-input-error'});
+      this.contentEl.createDiv({text:'Installed databases are still usable and can be removed below. Install and update actions are disabled until the list is available.',cls:'qhf-offline-description'});
+    }
     new Setting(this.contentEl).setName('Search').addText(t=>{
       this.searchInput=t.inputEl;
       t.setPlaceholder('Search provider, book, language, or author…');
@@ -1449,7 +1455,7 @@ export class OfflineDatabaseModal extends Modal {
       ...options,
       language:this.selectedLanguage,
       search:definition=>offlineSearchMatches(this.searchText.get(definition.id) ?? '',query),
-    });
+    }).filter(definition=>!(definition.dataset?.removed && !this.states.has(definition.id)));
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
     const emptyProviders=this.sortedProviders.filter(provider=>
       !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
@@ -1485,21 +1491,55 @@ export class OfflineDatabaseModal extends Modal {
       labelEl.createSpan({text:definition.label});
       info.createDiv({text:definition.description,cls:'qhf-offline-description'});
       info.createDiv({text:offlineProviderText(definition.providerId,definition.kind),cls:'qhf-offline-provider'});
-      if(this.states.has(definition.id)){
-        if(definition.parts.length){
-          const reinstall=row.createEl('button',{text:'Reinstall'});
-          setButtonIcon(reinstall,'refresh-cw');
-          reinstall.onclick=()=>void this.install(definition,reinstall);
+      const installed=this.states.get(definition.id);
+      const state=this.definitionState(definition,installed);
+      info.createDiv({text:this.stateLabel(state),cls:'qhf-offline-provider'});
+      const details=this.stateDetails(definition,installed);
+      if(details) info.createDiv({text:details,cls:'qhf-offline-description'});
+      const actionsEnabled=!this.manifestUnavailableReason && definition.parts.length>0;
+      if(installed){
+        if(actionsEnabled && state!=='removed'){
+          const update=row.createEl('button',{text:state==='update-available'?'Update':'Reinstall'});
+          setButtonIcon(update,'refresh-cw');
+          update.onclick=()=>void this.install(definition,update);
         }
         const remove=row.createEl('button',{text:'Remove'});
         setButtonIcon(remove,'trash-2');
         remove.onclick=()=>void this.remove(definition,remove);
-      }else{
+      }else if(actionsEnabled && state==='not-installed'){
         const install=row.createEl('button',{text:'Install'});
         setButtonIcon(install,'download');
         install.onclick=()=>void this.install(definition,install);
       }
     }
+  }
+
+  private definitionState(definition:OfflineDatabaseDefinition,installed:InstalledOfflineDatabase|undefined):DataManifestUpdateState {
+    return definition.dataset ? dataManifestUpdateState(definition,installed) : (installed ? 'installed-unknown' : 'not-installed');
+  }
+
+  private stateLabel(state:DataManifestUpdateState):string {
+    switch(state){
+      case 'up-to-date': return 'Installed — up to date';
+      case 'update-available': return 'Update available';
+      case 'differs': return 'Differs from installed';
+      case 'removed': return 'Removed upstream';
+      case 'installed-unknown': return 'Installed — version unknown';
+      default: return 'Not installed';
+    }
+  }
+
+  private stateDetails(definition:OfflineDatabaseDefinition,installed:InstalledOfflineDatabase|undefined):string {
+    const details:string[]=[];
+    if(definition.dataset){
+      details.push(`Version ${definition.dataset.version}`);
+      details.push(formatByteSize(definition.dataset.size));
+      details.push(`Updated ${new Date(definition.dataset.updatedAt).toLocaleDateString()}`);
+    }else if(installed){
+      details.push(`Installed ${formatByteSize(installed.sizeBytes)}`);
+    }
+    if(installed?.version!==undefined) details.push(`Installed version ${installed.version}`);
+    return details.join(' · ');
   }
 
   private setLoadingButton(button:HTMLButtonElement,label:string):HTMLSpanElement {

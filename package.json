@@ -12,6 +12,8 @@
 		"release:package": "node scripts/package-release.mjs",
 		"backup:databases": "npm run clean:test && tsc -p tsconfig.test.json && node scripts/backup-databases.cjs",
 		"check:databases": "node scripts/check-database-backup.cjs",
+		"manifest:build": "npm run clean:test && tsc -p tsconfig.test.json && node scripts/build-manifest.mjs",
+		"data:publish": "npm run clean:test && tsc -p tsconfig.test.json && node scripts/publish-data.mjs",
 		"release:prepare": "npm run check && npm test && npm run build && npm run release:check && npm run release:package"
 	},
 	"devDependencies": {
@@ -21,6 +23,7 @@
 		"typescript": "^5.8.3"
 	},
 	"dependencies": {
+		"fflate": "^0.8.2",
 		"sql.js": "^1.17.0"
 	}
 }

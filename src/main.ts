@@ -27,7 +27,7 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
-import { fetchDatabaseBackupCatalog } from './core/database-backup';
+import { DataManifestError, DataManifestUnavailableError, dataManifestDefinitions, loadDataManifest } from './core/data-manifest';
 import { prepareOfflineDefinitions } from './core/offline-catalog';
 import { downloadDomain, installSuccessMessage } from './core/offline-feedback';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
@@ -192,10 +192,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private settingsSaveQueue:Promise<void>=Promise.resolve();
   /** Coalesce high-frequency UI state writes into one persisted snapshot. */
   private settingsSaveTimer:number|null=null;
-  private offlineDatabaseDefinitionsCache?:Promise<OfflineDatabaseDefinition[]>;
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
+    void this.offlineStore.recoverInterruptedInstalls();
     setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
     this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');
@@ -327,79 +327,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   async listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]> {
-    if(this.offlineDatabaseDefinitionsCache){
-      const cached=await this.offlineDatabaseDefinitionsCache;
-      return cached.map(definition=>({...definition}));
-    }
     const ctx={signal:signal ?? new AbortController().signal};
-    let definitions:OfflineDatabaseDefinition[]|undefined;
-    // Prefer the published GitHub backup so opening the manager and downloading
-    // databases does not consume provider APIs. Databases whose backup asset is
-    // missing fall back to their provider URL; 404 sources are omitted entirely.
-    try{
-      const catalog=await fetchDatabaseBackupCatalog(this.http,ctx.signal);
-      if(catalog){
-        definitions=[...catalog.databases,...catalog.fallbacks];
-        const coveredProviders=new Set(definitions.map(definition=>definition.providerId));
-        const extraProviders=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()]
-          .filter(provider=>!coveredProviders.has(provider.metadata.id));
-        if(extraProviders.length){
-          const extra=await Promise.allSettled(extraProviders.map(provider=>provider.listOfflineDatabases(ctx)));
-          const knownIds=new Set(definitions.map(definition=>definition.id));
-          for(const result of extra){
-            if(result.status!=='fulfilled') continue;
-            for(const definition of result.value){
-              if(knownIds.has(definition.id)) continue;
-              knownIds.add(definition.id);
-              definitions.push(definition);
-            }
-          }
-        }
-      }
-    }catch{
-      definitions=undefined;
-    }
-    if(!definitions){
-      const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
-      const results=await Promise.all(providers.map(provider=>provider.listOfflineDatabases(ctx)));
-      definitions=results.flat();
-    }
+    const manifest=await loadDataManifest(this.http,ctx.signal);
+    let definitions=dataManifestDefinitions(manifest);
     definitions=prepareOfflineDefinitions(definitions);
     definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
-    // Definitions describe static download sources; caching them avoids repeat
-    // provider metadata requests every time the offline database manager opens.
-    this.offlineDatabaseDefinitionsCache=Promise.resolve(definitions);
     return definitions.map(definition=>({...definition}));
   }
 
   async listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]> { return this.offlineStore.listInstalled(); }
 
-  /**
-   * Install a database from the latest GitHub backup. If the backup release or
-   * asset fails, retry once from the provider definition so a missing/removed
-   * backup asset never blocks an install.
-   */
+  /** Install the published dataset. Manifest definitions carry their own checksum. */
   async installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase> {
-    try{
-      return await this.offlineStore.install(definition,this.http,signal,onProgress);
-    }catch(error){
-      if(!definition.backup || signal.aborted || (error instanceof AppError && error.kind==='cancelled')) throw error;
-      const fallback=await this.providerOfflineDefinition(definition.id);
-      if(!fallback) throw error;
-      return this.offlineStore.install(fallback,this.http,signal,onProgress);
-    }
-  }
-
-  private async providerOfflineDefinition(databaseId:string):Promise<OfflineDatabaseDefinition|undefined>{
-    const providers=[...this.registry.listQuran(),...this.registry.listHadith(),...this.registry.listTafsir()];
-    const ctx={signal:new AbortController().signal};
-    const results=await Promise.allSettled(providers.map(provider=>provider.listOfflineDatabases(ctx)));
-    for(const result of results){
-      if(result.status!=='fulfilled') continue;
-      const found=result.value.find(definition=>definition.id===databaseId);
-      if(found) return found;
-    }
-    return undefined;
+    return this.offlineStore.install(definition,this.http,signal,onProgress);
   }
 
   async removeOfflineDatabase(databaseId:string):Promise<void> { await this.offlineStore.remove(databaseId); }
@@ -663,13 +603,21 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async openOfflineDatabaseManager():Promise<void> {
     try {
-      const [definitions,installed]=await Promise.all([this.listOfflineDatabases(),this.listInstalledOfflineDatabases()]);
+      let definitions:OfflineDatabaseDefinition[]=[];
+      let manifestError='';
+      try {
+        definitions=await this.listOfflineDatabases();
+      } catch(error) {
+        manifestError=error instanceof DataManifestError ? error.message : 'The database list is unavailable. Check your connection and try again.';
+      }
+      const installed=await this.listInstalledOfflineDatabases();
       const providers=[...this.getQuranProviderSummaries(),...this.getHadithProviderSummaries(),...this.getTafsirProviderSummaries()];
       new OfflineDatabaseModal(this.app,definitions,installed,providers,
         async(definition,signal,progress)=>this.installOfflineDatabase(definition,signal,progress),
         async(databaseId)=>this.removeOfflineDatabase(databaseId),
         this.pluginSettings.offlineLanguageFilter ?? 'all',
         language=>{ this.pluginSettings.offlineLanguageFilter=language; void this.saveSettings(); },
+        manifestError,
       ).open();
     } catch(error) { new Notice(errorToNotice(error)); }
   }
@@ -1302,9 +1250,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         || definition.id.startsWith(`${providerId}:${collectionId}:`));
     try{
       const found=(await this.listOfflineDatabases()).find(matches);
-      if(found) return found;
-    }catch{
-      // Fall through to the provider's own definitions.
+      return found;
+    }catch(error){
+      if(!(error instanceof DataManifestUnavailableError)) return undefined;
+      // Only the legacy path uses provider definitions when the manifest itself
+      // is unavailable; a manifest that is present is the source of truth.
     }
     try{
       const provider=this.registry.getHadith(providerId);

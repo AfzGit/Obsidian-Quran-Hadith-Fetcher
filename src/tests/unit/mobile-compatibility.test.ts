@@ -12,7 +12,9 @@ import test from 'node:test';
 function runtimeSourceFiles(root:string):string[]{
   const files:string[]=[];
   for(const entry of readdirSync(root,{withFileTypes:true})){
-    if(entry.name==='tests') continue;
+    // `tests` and `tools` are development-only; tools may use Node APIs because
+    // they are compiled into dist-test and run by publishing scripts, not main.js.
+    if(entry.name==='tests' || entry.name==='tools') continue;
     const path=join(root,entry.name);
     if(entry.isDirectory()) files.push(...runtimeSourceFiles(path));
     else if(entry.isFile() && path.endsWith('.ts')) files.push(path);

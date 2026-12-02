@@ -1,4 +1,4 @@
-import { App, normalizePath } from 'obsidian';
+import type { App } from 'obsidian';
 import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
 import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
@@ -13,11 +13,28 @@ import type {
   OfflineInstallProgress,
 } from '../domain/offline';
 
-interface OfflineManifest extends Omit<InstalledOfflineDatabase, 'parts'> {
-  version: 1;
-  parts: Record<string, { fileName: string; bytes: number; sha256?: string; binary?: boolean }>;
+/** Minimal normalization for the vault-relative paths used by the offline store. */
+function normalizePath(value: string): string {
+  const normalized = value.replace(/\\/gu, '/').replace(/\/+/gu, '/').replace(/\/$/u, '');
+  return normalized || '/';
 }
 
+interface OfflineManifest {
+  version: 1;
+  id: string;
+  providerId: string;
+  kind: 'quran' | 'hadith' | 'tafsir';
+  category?: OfflineDatabaseCategory;
+  categories?: readonly OfflineDatabaseCategory[];
+  label: string;
+  description: string;
+  installedAt: number;
+  sizeBytes: number;
+  parts: Record<string, { fileName: string; bytes: number; sha256?: string; binary?: boolean }>;
+  datasetVersion?: number;
+  datasetSha256?: string;
+  datasetUpdatedAt?: string;
+}
 interface OfflineAdapter {
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
@@ -53,8 +70,12 @@ function uniqueFileName(base: string, used: Set<string>): string {
 }
 
 
+function subtleCrypto(): SubtleCrypto | undefined {
+  return globalThis.crypto?.subtle;
+}
+
 async function sha256(text: string): Promise<string | undefined> {
-  const subtle = activeWindow.crypto?.subtle;
+  const subtle = subtleCrypto();
   if (!subtle) return undefined;
   const bytes = new TextEncoder().encode(text);
   const digest = await subtle.digest('SHA-256', bytes);
@@ -62,7 +83,7 @@ async function sha256(text: string): Promise<string | undefined> {
 }
 
 async function sha256Bytes(bytes: Uint8Array): Promise<string | undefined> {
-  const subtle = activeWindow.crypto?.subtle;
+  const subtle = subtleCrypto();
   if (!subtle) return undefined;
   const digest = await subtle.digest('SHA-256', bytes as unknown as BufferSource);
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -89,8 +110,10 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private readonly memory = new OfflineDatabaseMemoryCache();
   private installedCache: InstalledOfflineDatabase[] | null = null;
   private installedIdsCache: Set<string> | null = null;
+  private recovered = false;
+  private recoveryPromise: Promise<void> | null = null;
 
-  constructor(app: App, pluginId: string) {
+  constructor(app: App, pluginId: string, private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000]) {
     this.adapter = app.vault.adapter;
     this.root = normalizePath(`${app.vault.configDir}/plugins/${pluginId}/${DB_ROOT_NAME}`);
   }
@@ -137,6 +160,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       if (parsed.version !== 1 || parsed.id !== databaseId || typeof parsed.providerId !== 'string' || (parsed.kind !== 'quran' && parsed.kind !== 'hadith' && parsed.kind !== 'tafsir') || (parsed.category !== undefined && parsed.category !== 'quran' && parsed.category !== 'quran-translation' && parsed.category !== 'hadith' && parsed.category !== 'tafsir') || (parsed.categories !== undefined && (!Array.isArray(parsed.categories) || parsed.categories.some(value=>value !== 'quran' && value !== 'quran-translation' && value !== 'hadith' && value !== 'tafsir'))) || typeof parsed.label !== 'string' || !parsed.parts || typeof parsed.parts !== 'object') {
         throw new Error('Invalid offline manifest');
       }
+      if (parsed.datasetVersion !== undefined && (!Number.isInteger(parsed.datasetVersion) || parsed.datasetVersion < 1)) throw new Error('Invalid offline manifest version');
+      if (parsed.datasetSha256 !== undefined && (typeof parsed.datasetSha256 !== 'string' || !/^[0-9a-f]{64}$/iu.test(parsed.datasetSha256))) throw new Error('Invalid offline manifest dataset checksum');
+      if (parsed.datasetUpdatedAt !== undefined && (typeof parsed.datasetUpdatedAt !== 'string' || !Number.isFinite(Date.parse(parsed.datasetUpdatedAt)))) throw new Error('Invalid offline manifest update time');
       const partEntries=Object.entries(parsed.parts as Record<string, unknown>);
       const fileNames=new Set<string>();
       for(const [partId,value] of partEntries){
@@ -157,9 +183,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   private async tryRemovePath(path: string): Promise<boolean> {
-    const delays = [0, 100, 250, 500, 1000, 2000, 4000];
-    for (const delay of delays) {
-      if (delay) await new Promise<void>(resolve => window.setTimeout(resolve, delay));
+    for (const delay of this.retryDelays) {
+      if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
       try {
         if (!(await this.adapter.exists(path))) return true;
         await this.adapter.remove(path, true);
@@ -171,10 +196,16 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     return false;
   }
 
+  private childFolderName(folder: string): string {
+    const prefix = `${this.root}/`;
+    return folder.startsWith(prefix) ? folder.slice(prefix.length) : folder.split('/').pop() ?? folder;
+  }
+
   private async cleanupRemovingDirectories(): Promise<void> {
     if (!(await this.adapter.exists(this.root))) return;
     const listing = await (this.adapter as unknown as { list(path: string): Promise<{ files: string[]; folders: string[] }> }).list(this.root);
     await Promise.all(listing.folders
+      .map(folder => this.childFolderName(folder))
       .filter(folder => folder.includes('.removing-'))
       .map(folder => this.tryRemovePath(normalizePath(`${this.root}/${folder}`))));
   }
@@ -189,8 +220,107 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     return ['quran'];
   }
 
+  private async isUsableFolder(path: string, databaseId: string): Promise<boolean> {
+    const manifestPath = normalizePath(`${path}/${MANIFEST_FILE}`);
+    try {
+      if (!(await this.adapter.exists(manifestPath))) return false;
+      const parsed = JSON.parse(await this.adapter.read(manifestPath)) as Record<string, unknown>;
+      if (parsed.version !== 1 || parsed.id !== databaseId || !parsed.parts || typeof parsed.parts !== 'object') return false;
+      for (const value of Object.values(parsed.parts as Record<string, unknown>)) {
+        if (!value || typeof value !== 'object') return false;
+        const fileName = (value as { fileName?: unknown }).fileName;
+        if (typeof fileName !== 'string' || !fileName || !(await this.adapter.exists(normalizePath(`${path}/${fileName}`)))) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Restore the last known-good copy after an interrupted replacement. The
+   * primary folder wins when it is complete; otherwise a complete backup (or a
+   * complete temporary install) is promoted. Leftovers are removed best-effort.
+   */
+  async recoverInterruptedInstalls(): Promise<void> {
+    if (this.recoveryPromise) return this.recoveryPromise;
+    const pending = this.recoverInterruptedInstallsUnlocked();
+    this.recoveryPromise = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.recoveryPromise === pending) this.recoveryPromise = null;
+    }
+  }
+
+  private async recoverInterruptedInstallsUnlocked(): Promise<void> {
+    if (!(await this.adapter.exists(this.root))) return;
+    const listing = await (this.adapter as unknown as { list(path: string): Promise<{ files: string[]; folders: string[] }> }).list(this.root);
+    const groups = new Map<string, { backups: string[]; installing: string[] }>();
+    const removing: string[] = [];
+    for (const fullFolder of listing.folders) {
+      const folder = this.childFolderName(fullFolder);
+      if (folder.includes('.removing-')) {
+        removing.push(folder);
+        continue;
+      }
+      const match = /^(.*?)\.(backup|installing)-\d+-[a-z0-9]+$/u.exec(folder);
+      if (!match) continue;
+      const group = groups.get(match[1]!) ?? { backups: [], installing: [] };
+      if (match[2] === 'backup') group.backups.push(folder);
+      else group.installing.push(folder);
+      groups.set(match[1]!, group);
+    }
+    for (const folder of removing) await this.tryRemovePath(normalizePath(`${this.root}/${folder}`));
+
+    for (const [encodedId, group] of groups) {
+      let databaseId = encodedId;
+      try { databaseId = decodeURIComponent(encodedId); } catch { /* keep encoded */ }
+      const primary = normalizePath(`${this.root}/${encodedId}`);
+      const primaryValid = await this.isUsableFolder(primary, databaseId);
+      const backup = [];
+      for (const folder of group.backups) {
+        if (await this.isUsableFolder(normalizePath(`${this.root}/${folder}`), databaseId)) backup.push(folder);
+      }
+      const temp = [];
+      for (const folder of group.installing) {
+        if (await this.isUsableFolder(normalizePath(`${this.root}/${folder}`), databaseId)) temp.push(folder);
+      }
+
+      if (!primaryValid) {
+        const replacement = backup[0] ?? temp[0];
+        if (replacement) {
+          try {
+            if (await this.adapter.exists(primary)) await this.tryRemovePath(primary);
+            await this.adapter.rename(normalizePath(`${this.root}/${replacement}`), primary);
+          } catch {
+            // Leave the backup in place for the next recovery attempt.
+            continue;
+          }
+        } else if (await this.adapter.exists(primary)) {
+          // No valid copy remains; remove the unreadable primary so listing is stable.
+          await this.tryRemovePath(primary);
+        }
+      }
+
+      for (const folder of [...group.backups, ...group.installing]) {
+        const path = normalizePath(`${this.root}/${folder}`);
+        if (path === primary) continue;
+        if (!(await this.tryRemovePath(path))) {
+          const stale = `${path}.removing-${Date.now()}`;
+          try { await this.adapter.rename(path, stale); void this.tryRemovePath(stale); } catch { /* best effort */ }
+        }
+      }
+    }
+    this.invalidate();
+  }
+
   async listInstalled(): Promise<InstalledOfflineDatabase[]> {
     if (this.installedCache) return this.installedCache.map(database => this.copyInstalled(database));
+    if (!this.recovered) {
+      this.recovered = true;
+      try { await this.recoverInterruptedInstalls(); } catch { /* listing should still work */ }
+    }
     await this.cleanupRemovingDirectories();
     if (!(await this.adapter.exists(this.root))) {
       this.installedCache = [];
@@ -201,7 +331,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     const ids = listing.folders
       .filter(folder => !folder.endsWith('.installing') && !folder.endsWith('.backup') && !folder.includes('.installing-') && !folder.includes('.backup-') && !folder.includes('.removing-'))
       .map(folder => {
-        const encoded = folder.slice(this.root.length + 1);
+        const encoded = this.childFolderName(folder);
         try { return decodeURIComponent(encoded); } catch { return encoded; }
       });
     const manifests = await Promise.all(ids.map(id => this.readManifest(id)));
@@ -219,6 +349,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         installedAt: manifest.installedAt,
         sizeBytes: manifest.sizeBytes,
         parts: Object.keys(manifest.parts),
+        ...(manifest.datasetVersion !== undefined ? { version: manifest.datasetVersion } : {}),
+        ...(manifest.datasetSha256 ? { sha256: manifest.datasetSha256 } : {}),
+        ...(manifest.datasetUpdatedAt ? { updatedAt: manifest.datasetUpdatedAt } : {}),
       });
     }
     installed.sort((a, b) => a.label.localeCompare(b.label));
@@ -353,10 +486,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   private async renameWithRetry(oldPath:string,newPath:string):Promise<void> {
-    const delays=[0,100,250,500,1000,2000,4000];
     let lastError:unknown;
-    for(const delay of delays){
-      if(delay) await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
+    for(const delay of this.retryDelays){
+      if(delay) await new Promise<void>(resolve=>setTimeout(resolve,delay));
       try{ await this.adapter.rename(oldPath,newPath); return; }catch(error){ lastError=error; }
     }
     const detail=lastError instanceof Error ? lastError.message : 'unknown error';
@@ -439,12 +571,22 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
           if (!raw.bytes.length) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
           if (part.sha256) {
             const actual = await sha256Bytes(raw.bytes);
-            if (actual && actual !== part.sha256) throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
+            if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', raw.status);
+            if (actual !== part.sha256) throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
           }
           if (part.encoding === 'gzip') {
             const text = decodeText(await gunzip(raw.bytes));
-            try { JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-            await writeTextPart(uniquePartId(part.id), part.label, text);
+            let parsed: unknown;
+            try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
+            if (part.bundle) {
+              const bundleParts = parseOfflineBundle(parsed, definition.id);
+              for (const [partId, value] of Object.entries(bundleParts)) {
+                if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+                await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(value));
+              }
+            } else {
+              await writeTextPart(uniquePartId(part.id), part.label, text);
+            }
           } else if (part.format === 'zip') {
             const entries = await unzip(raw.bytes);
             const selected = part.archiveEntry ? entries.filter(entry => entry.name === part.archiveEntry) : entries;
@@ -454,7 +596,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
               const expected = part.entryHashes?.[entry.name];
               if (expected) {
                 const actual = await sha256Bytes(entry.bytes);
-                if (actual && actual !== expected) throw new AppError(`Archive entry “${entry.name}” failed its checksum.`, 'parse', raw.status);
+                if (!actual) throw new AppError(`This device cannot verify the checksum for archive entry “${entry.name}”.`, 'unknown', raw.status);
+                if (actual !== expected) throw new AppError(`Archive entry “${entry.name}” failed its checksum.`, 'parse', raw.status);
               }
               const shape = entryShape(entry.name);
               if (shape.text) {
@@ -479,7 +622,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         if (!raw.text.trim()) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
         if (part.sha256) {
           const actual = await sha256(raw.text);
-          if (actual && actual !== part.sha256) {
+          if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', raw.status);
+          if (actual !== part.sha256) {
             throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
           }
         }
@@ -511,6 +655,11 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         installedAt: Date.now(),
         sizeBytes,
         parts: manifestParts,
+        ...(definition.dataset ? {
+          datasetVersion: definition.dataset.version,
+          datasetSha256: definition.dataset.sha256,
+          datasetUpdatedAt: definition.dataset.updatedAt,
+        } : {}),
       };
       await this.adapter.write(normalizePath(`${tempDir}/${MANIFEST_FILE}`), JSON.stringify(manifest));
 
@@ -544,6 +693,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         installedAt: manifest.installedAt,
         sizeBytes: manifest.sizeBytes,
         parts: Object.keys(manifest.parts),
+        ...(manifest.datasetVersion !== undefined ? { version: manifest.datasetVersion } : {}),
+        ...(manifest.datasetSha256 ? { sha256: manifest.datasetSha256 } : {}),
+        ...(manifest.datasetUpdatedAt ? { updatedAt: manifest.datasetUpdatedAt } : {}),
       };
     } catch (error) {
       try { if (await this.adapter.exists(tempDir)) await this.adapter.remove(tempDir, true); } catch { /* best effort cleanup */ }
