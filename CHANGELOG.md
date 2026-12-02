@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
 
 - Replaced GitHub release-API discovery with a static manifest and a rolling `data` release, so catalog requests do not consume the GitHub REST rate limit.
 - Added manifest validation, dataset versions, SHA-256 and size verification, update/differs/removed states, and legacy-install migration.
