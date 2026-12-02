@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Added live download/redownload progress notifications showing the book, source domain, percentage, part count, and completion details.
+- Added removal progress and success/failure notifications with freed size.
+- Made offline database search fuzzy and able to match both book names and provider/website names.
+
 ## 1.4.0
 
 - Prefer the newest published **Database Backup YYYY-MM-DD** GitHub release when listing and installing offline databases, falling back to the provider's own download URLs if GitHub is unavailable.

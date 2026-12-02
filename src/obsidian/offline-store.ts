@@ -362,7 +362,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       for (let index = 0; index < definition.parts.length; index++) {
         if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
         const part = definition.parts[index]!;
-        onProgress?.({ databaseId: definition.id, completed: index, total: definition.parts.length, partLabel: part.label });
+        onProgress?.({ databaseId: definition.id, completed: index, total: definition.parts.length, partLabel: part.label, url: part.url });
         const raw = await http.getText(part.url, signal);
         if (!raw.text.trim()) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
         if (part.sha256) {
@@ -384,7 +384,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
           try { JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
           await writePart(part.id, part.label, raw.text);
         }
-        onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label });
+        onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label, url: part.url });
       }
 
       const manifest: OfflineManifest = {

@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
+import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, prepareFuzzySearch, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -12,6 +12,7 @@ import { languageName } from '../core/languages';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
+import { downloadDomain, downloadProgressTitle, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 
@@ -1108,6 +1109,27 @@ export class OfflineCollectionPromptModal extends Modal {
   }
 }
 
+interface OfflineProgressNotice {
+  notice: Notice;
+  titleEl: HTMLElement;
+  detailEl: HTMLElement;
+  progressEl: HTMLProgressElement;
+}
+
+function createOfflineProgressNotice(title:string,indeterminate=false):OfflineProgressNotice {
+  const fragment=document.createDocumentFragment();
+  const container=document.createElement('div');
+  container.addClass('qhf-offline-notice');
+  const titleEl=container.createDiv({cls:'qhf-offline-notice-title',text:title});
+  const progressEl=container.createEl('progress',{cls:'qhf-offline-notice-progress'});
+  progressEl.max=100;
+  if(indeterminate) progressEl.removeAttribute('value');
+  else progressEl.value=0;
+  const detailEl=container.createDiv({cls:'qhf-offline-notice-detail',text:indeterminate?'Working…':'Starting…'});
+  fragment.appendChild(container);
+  return {notice:new Notice(fragment,0),titleEl,detailEl,progressEl};
+}
+
 export class OfflineDatabaseModal extends Modal {
   private readonly states = new Map<string, InstalledOfflineDatabase>();
   private readonly controllers = new Set<AbortController>();
@@ -1118,6 +1140,7 @@ export class OfflineDatabaseModal extends Modal {
   private readonly sortedProviders: OfflineProviderSummary[];
   private readonly providersWithDefinitions: Set<string>;
   private readonly searchText = new Map<string, string>();
+  private readonly providerNames = new Map<string, string>();
   private searchTimer: number | null = null;
   private showDownloadedOnly=false;
   private showQuran=true;
@@ -1145,11 +1168,13 @@ export class OfflineDatabaseModal extends Modal {
         description:item.description || 'Installed offline database.',parts:[],
       }));
     this.definitions=[...definitions,...installedDefinitions];
+    for (const provider of providers) this.providerNames.set(provider.id, provider.name);
     // The definition list and its searchable text are fixed for the modal's
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
     this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
     for(const definition of this.definitions){
-      this.searchText.set(definition.id,`${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US'));
+      const providerName=this.providerNames.get(definition.providerId) ?? definition.providerId;
+      this.searchText.set(definition.id,`${providerName} ${definition.providerId} ${definition.label} ${definition.description}`.toLocaleLowerCase('en-US'));
     }
     this.providersWithDefinitions=new Set(this.definitions.map(definition=>definition.providerId));
     this.sortedProviders=[...providers].sort((a,b)=>a.name.localeCompare(b.name));
@@ -1207,7 +1232,7 @@ export class OfflineDatabaseModal extends Modal {
     return button;
   }
 
-  private matches(definition:OfflineDatabaseDefinition,query:string):boolean {
+  private matches(definition:OfflineDatabaseDefinition,search:((text:string)=>SearchResult|null)|null):boolean {
     const downloaded=this.states.has(definition.id);
     if(this.showDownloadedOnly && !downloaded) return false;
     const categories=definition.categories?.length ? definition.categories : (definition.category ? [definition.category] : [definition.kind]);
@@ -1218,15 +1243,15 @@ export class OfflineDatabaseModal extends Modal {
     if(hasHadith && !this.showHadith) return false;
     if(hasTafsir && !this.showTafsir) return false;
     if((hasQuran || hasQuranTranslation) && !(hasQuran && this.showQuran) && !(hasQuranTranslation && this.showQuranTranslation)) return false;
-    return !query || (this.searchText.get(definition.id) ?? '').includes(query);
+    return !search || Boolean(search(this.searchText.get(definition.id) ?? ''));
   }
 
-  private providerMatches(provider:OfflineProviderSummary,query:string):boolean {
+  private providerMatches(provider:OfflineProviderSummary,search:((text:string)=>SearchResult|null)|null):boolean {
     if(this.showDownloadedOnly) return false;
     if(provider.kind==='hadith' && !this.showHadith) return false;
     if(provider.kind==='tafsir' && !this.showTafsir) return false;
     if(provider.kind==='quran' && !this.showQuran && !this.showQuranTranslation) return false;
-    return !query || `${provider.id} ${provider.name}`.toLocaleLowerCase('en-US').includes(query);
+    return !search || Boolean(search(`${provider.name} ${provider.id}`.toLocaleLowerCase('en-US')));
   }
 
   private scheduleRender():void {
@@ -1239,10 +1264,11 @@ export class OfflineDatabaseModal extends Modal {
 
   private render():void {
     const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? '';
-    const matches=this.definitions.filter(def=>this.matches(def,query));
+    const search=query ? prepareFuzzySearch(query) : null;
+    const matches=this.definitions.filter(def=>this.matches(def,search));
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
     const emptyProviders=this.sortedProviders.filter(provider=>
-      !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
+      !matchingProviderIds.has(provider.id) && this.providerMatches(provider,search) &&
       !this.providersWithDefinitions.has(provider.id)
     );
 
@@ -1304,15 +1330,23 @@ export class OfflineDatabaseModal extends Modal {
     const label=this.setLoadingButton(button,'0%');
     const controller=new AbortController();
     this.controllers.add(controller);
+    let domain=downloadDomain(definition.parts[0]?.url);
+    const progressNotice=createOfflineProgressNotice(downloadProgressTitle(definition.label,domain));
     try{
       const installed=await this.onInstall(definition,controller.signal,progress=>{
         const percent=progress.total>0 ? Math.round((progress.completed/progress.total)*100) : 0;
+        domain=downloadDomain(progress.url ?? definition.parts[0]?.url);
+        progressNotice.titleEl.setText(downloadProgressTitle(definition.label,domain));
+        progressNotice.progressEl.value=percent;
+        progressNotice.detailEl.setText(`${percent}% (${progress.completed}/${progress.total}) · ${progress.partLabel}`);
         label.setText(`${percent}% (${progress.completed}/${progress.total})`);
       });
+      progressNotice.notice.hide();
       this.states.set(installed.id,installed);
-      new Notice(`Installed ${definition.label} for offline use.`);
+      new Notice(installSuccessMessage(installed,domain),8000);
     }catch(error){
-      new Notice(error instanceof Error?error.message:'Offline database installation failed.');
+      progressNotice.notice.hide();
+      new Notice(`Failed to install ${definition.label}: ${error instanceof Error?error.message:'Offline database installation failed.'}`,10000);
     }finally{
       this.controllers.delete(controller);
       this.render();
@@ -1324,12 +1358,16 @@ export class OfflineDatabaseModal extends Modal {
     button.setAttribute('aria-label',`Removing ${definition.label}`);
     button.setAttribute('aria-busy','true');
     this.setLoadingButton(button,'Removing…');
+    const installed=this.states.get(definition.id);
+    const progressNotice=createOfflineProgressNotice(`Removing ${definition.label}…`,true);
     try{
       await this.onRemove(definition.id);
+      progressNotice.notice.hide();
       this.states.delete(definition.id);
-      new Notice(`Removed ${definition.label}.`);
+      new Notice(removeSuccessMessage(definition.label,installed?.sizeBytes ?? 0),8000);
     }catch(error){
-      new Notice(error instanceof Error?error.message:'Offline database removal failed.');
+      progressNotice.notice.hide();
+      new Notice(`Failed to remove ${definition.label}: ${error instanceof Error?error.message:'Offline database removal failed.'}`,10000);
     }finally{
       button.disabled=false;
       button.removeAttribute('aria-busy');

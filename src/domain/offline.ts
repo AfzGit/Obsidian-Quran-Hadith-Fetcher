@@ -52,6 +52,8 @@ export interface OfflineInstallProgress {
   completed: number;
   total: number;
   partLabel: string;
+  /** URL currently being downloaded, used to show the source domain. */
+  url?: string;
 }
 
 /**
