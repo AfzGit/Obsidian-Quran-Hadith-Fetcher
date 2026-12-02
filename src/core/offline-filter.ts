@@ -34,7 +34,7 @@ function debugLanguageDrop(key: string, message: string): void {
   }
 }
 
-export function offlineDefinitionCategories(definition: OfflineDatabaseDefinition): OfflineDatabaseCategory[] {
+function offlineDefinitionCategories(definition: OfflineDatabaseDefinition): OfflineDatabaseCategory[] {
   return definition.categories?.length
     ? [...definition.categories]
     : (definition.category ? [definition.category] : [definition.kind]);
@@ -59,7 +59,7 @@ export function offlineTypeMatches(
 }
 
 /** Validated language codes declared on an offline definition, in declaration order. */
-export function offlineDefinitionLanguageCodes(definition: OfflineDatabaseDefinition): string[] {
+function offlineDefinitionLanguageCodes(definition: OfflineDatabaseDefinition): string[] {
   const codes: string[] = [];
   for (const value of definition.languages ?? []) {
     const code = sanitizeLanguageCode(value);

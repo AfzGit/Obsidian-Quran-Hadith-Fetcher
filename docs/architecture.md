@@ -85,6 +85,11 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
 | `database-backup.ts` | Newest GitHub database-backup release resolution, flat asset naming, and index/definition conversion |
 | `offline-bundle.ts` | Validation for bundled one-file database backups before the store splits them into parts |
+| `offline-catalog.ts` | Offline label normalization, ISO language inference, duplicate removal, and edition disambiguation |
+| `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type |
+| `offline-search.ts` | Fuzzy, order-independent offline catalog search and `provider (Kind)` labels |
+| `offline-feedback.ts` | Download/install/remove notice text and source-domain helpers |
+| `offline-cache.ts` | Bounded in-memory cache for installed offline manifests and parsed parts |
 | `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
 | `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
 | `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |

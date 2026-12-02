@@ -192,7 +192,7 @@ npm test
 npm run build
 ```
 
-`npm run build` creates the Obsidian plugin bundle, `main.js`. Unit tests use TypeScript compilation and Node's built-in test runner; they do not require live provider requests. `npm run release:prepare` runs the checks and build, verifies release metadata, and copies `main.js`, `manifest.json`, and `styles.css` into the ignored `release/` directory. See [docs/architecture.md](docs/architecture.md) for the codebase structure and [docs/PUBLISHING.md](docs/PUBLISHING.md) for plugin releases, Sunnah.com snapshot releases, and Obsidian Community submission.
+`npm run build` creates the Obsidian plugin bundle, `main.js`. Unit tests use TypeScript compilation and Node's built-in test runner; they do not require live provider requests. `npm run release:prepare` runs the checks and build, verifies release metadata, and copies `main.js`, `manifest.json`, and `styles.css` into the ignored `release/` directory. See [docs/architecture.md](docs/architecture.md) for the codebase structure, [docs/offline-database-architecture.md](docs/offline-database-architecture.md) for the offline database system, and [docs/PUBLISHING.md](docs/PUBLISHING.md) for plugin releases, Sunnah.com snapshot releases, and Obsidian Community submission.
 
 ## Project layout
 

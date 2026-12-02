@@ -2,7 +2,7 @@
  * Accepted language identifiers: ISO 639-1/639-3 style codes, optionally with a
  * region or script tag such as `zh-hant` or `en-gb`.
  */
-export const LANGUAGE_CODE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]+)?$/iu;
+const LANGUAGE_CODE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]+)?$/iu;
 
 /**
  * Provider catalogs are inconsistent: some use ISO codes, while others use

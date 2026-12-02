@@ -8,6 +8,7 @@
 - Added ZIP extraction, gzip decompression, binary storage, SQLite querying, and installed SQLite/CSV-based Quran retrieval.
 - Preserved complete Hadith API edition downloads from the existing complete-edition dataset.
 - Fixed offline language filtering: full language names (such as `thai` and `pashto`) now normalize to ISO codes, and the language dropdown only offers languages that have a usable edition for the selected types. Invalid or missing language codes are dropped, and a specific-language filter with no matches shows an explicit empty state instead of falling back to all languages.
+- Removed unused offline-bundle and modal state, and documented the offline database architecture.
 
 ## 1.4.1
 

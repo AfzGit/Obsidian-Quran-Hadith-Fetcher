@@ -1,12 +1,5 @@
 import { AppError } from './errors';
 
-/** Envelope written to every GitHub database-backup asset. */
-export interface OfflineDatabaseBundle {
-  version: 1;
-  id: string;
-  parts: Record<string, unknown>;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

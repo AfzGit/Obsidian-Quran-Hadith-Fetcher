@@ -158,3 +158,32 @@ The current system already has the right storage, download, verification, cachin
 - The existing install path already avoids assuming atomic renames: it uses a backup directory, retries, and restores on failure.
 - `DecompressionStream` is currently required by `src/core/zip.ts` for gzip and ZIP deflate. The fallback for devices without it must be decided before implementation.
 - A full replacement temporarily needs space for both the old and new copy. Very large datasets such as the Quranpedia Complete dump can fail on low-storage mobile devices; failure must leave the old copy intact.
+
+## 10. Optimization candidates and future risks
+
+### Good candidates
+
+- **Replace GitHub REST discovery with the static manifest** (Task 2). Today `resolveLatestDatabaseBackup()` consumes the 60-request-per-hour unauthenticated GitHub API allowance, and the manager caches discovery for the whole session, so new or updated datasets are not visible until Obsidian restarts.
+- **Add a bounded refresh for catalog metadata.** The session-level `offlineDatabaseDefinitionsCache` in `main.ts` and the provider translation caches have no expiry. A short in-memory TTL plus an explicit Refresh action in the manager would avoid stale lists without adding disk state.
+- **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 32 MB and 12 parts. A part larger than that is re-read from disk and re-parsed on every fetch.
+- **Avoid loading `sql.js` unless a SQLite database is actually used.** `sql.js` is bundled inline and is a large part of `main.js`; lazy loading would improve plugin startup, at the cost of a second distributable file.
+- **Use the manifest ETag** (Task 3) once `HttpClient` can send request headers. `requestUrl` already exposes response headers.
+- **Bundle Quran Project’s 114 Surah files into one dataset** (Task 3) to reduce metadata and request overhead.
+- **Add byte-level progress for single large assets.** The current progress model counts parts, so a one-asset dataset jumps from 0% to 100%; `requestUrl` does not expose download progress, so this may require splitting large datasets into multiple assets or parts.
+
+### Known limits and future problems
+
+- **Large assets are fully buffered.** `requestUrl` returns the whole response, `gunzip()` returns the whole decompressed array, and `parseOfflineBundle()` builds every part in memory. The Quranpedia Complete dump can exceed 1 GB compressed. Peak memory is a real mobile risk; a streaming or chunked download path would be needed for very large datasets.
+- **No resumable downloads.** A failed multi-hundred-megabyte download restarts from zero.
+- **Checksums are skipped silently when `crypto.subtle` is unavailable.** `sha256()` and `sha256Bytes()` return `undefined`, and the install path only compares when a digest exists. On a platform without subtle crypto, integrity is not verified even though the manifest provides a hash.
+- **`DecompressionStream` covers both gzip and ZIP deflate.** A gzip-only fallback would still leave ZIP extraction broken on older mobile WebViews. Any fallback must implement raw DEFLATE as well.
+- **Bundle assets currently carry text JSON only.** `parseOfflineBundle()` returns values that the store writes with `writeTextPart()`. SQLite and ZIP datasets need either a binary encoding (for example base64) or separate raw assets before they can live in one manifest release asset.
+- **Installed metadata is not self-describing enough for updates.** It records per-part hashes but not the dataset version, dataset hash, update time, or tombstone state. Task 2 adds those fields; until then the manager cannot distinguish “up to date” from “differs from installed”.
+- **The catalog has no update/removal state.** A dataset that disappears upstream is simply absent, and a locally installed copy is never flagged.
+- **Downloaded Quranpedia Tafsir datasets are not consumed by a Tafsir provider.** Users can install them, but the Tafsir selector still uses spa5k. This is wasted storage and a confusing UI until a Tafsir provider is wired to them.
+- **Hadith Unlocked still has transient 503/429 failures.** Those books are provider fallbacks in the backup index and may fail to install until upstream recovers.
+- **Collision handling can produce a misleading extension.** `uniqueFileName()` only strips a `.json` suffix; a colliding `foo.sqlite` becomes `foo.sqlite-2.json`. The manifest's `binary` flag keeps reads correct, but the name is misleading and may confuse manual inspection.
+- **Long database IDs become long encoded directory names.** `safeDatabaseName()` uses `encodeURIComponent`, and some provider IDs are already long. Windows path-length limits and OneDrive synchronization can become a problem for deeply nested vaults.
+- **A single mutable `data` release needs publish discipline.** Two concurrent workflow runs can overwrite each other. The publishing workflow should use a concurrency group and upload the manifest last.
+- **Existing backup releases remain public.** After the manifest migration, old `database-backup-*` assets should stay available for installs that predate version metadata, but they should not remain an active discovery path.
+

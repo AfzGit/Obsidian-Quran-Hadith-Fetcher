@@ -1231,7 +1231,6 @@ export class OfflineDatabaseModal extends Modal {
   private readonly searchText = new Map<string, string>();
   private readonly providerNames = new Map<string, string>();
   private selectedLanguage = 'all';
-  private languages: string[] = [];
   private languageSelect?: HTMLSelectElement;
   private languageSetting?: Setting;
   private languageSeparator?: HTMLElement;
@@ -1270,12 +1269,12 @@ export class OfflineDatabaseModal extends Modal {
       definition.languages ? definition : {...definition,languages:offlineDefinitionLanguages(definition)}
     );
     for (const provider of providers) this.providerNames.set(provider.id, provider.name);
-    this.languages = offlineLanguageCodes(this.definitions);
+    const availableLanguages = offlineLanguageCodes(this.definitions);
     const requestedLanguage = initialLanguageFilter?.trim() || 'all';
     const normalizedLanguage = requestedLanguage.toLowerCase() === 'all'
       ? 'all'
       : (sanitizeLanguageCode(requestedLanguage) ?? requestedLanguage);
-    this.initialLanguageWasInvalid = normalizedLanguage !== 'all' && !this.languages.includes(normalizedLanguage);
+    this.initialLanguageWasInvalid = normalizedLanguage !== 'all' && !availableLanguages.includes(normalizedLanguage);
     this.selectedLanguage = this.initialLanguageWasInvalid ? 'all' : normalizedLanguage;
     // The definition list and its searchable text are fixed for the modal's
     // lifetime; prepare them once instead of filtering/sorting on every keystroke.
@@ -1385,7 +1384,6 @@ export class OfflineDatabaseModal extends Modal {
    * least one usable edition for the selected types.
    */
   private syncLanguageOptions(codes = offlineLanguageCodes(this.definitions, this.filterOptions())): void {
-    this.languages = codes;
     const key = codes.join('\u0000');
     if (key === this.languageOptionsKey) {
       if (this.languageSelect && this.languageSelect.value !== this.selectedLanguage) {
