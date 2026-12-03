@@ -111,9 +111,10 @@ export class QuranpediaProvider implements QuranProvider {
 
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
-    assertRangeSize(reference.startAyah,reference.endAyah,300,'Quran range');
     const offline=await this.fetchOffline(reference,translation);
     if(offline) return offline;
+    // Installed data was already tried above; this cap protects online requests only.
+    assertRangeSize(reference.startAyah,reference.endAyah,300,'Quran range');
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){

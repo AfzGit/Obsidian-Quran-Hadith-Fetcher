@@ -6,7 +6,7 @@
 	"scripts": {
 		"build": "node build.mjs",
 		"check": "tsc --noEmit",
-		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test 'dist-test/tests/**/*.test.js' && node --test scripts/tools/data-manifest-builder.test.mjs",
+		"test": "npm run clean:test && tsc -p tsconfig.test.json && node --test \"dist-test/tests/**/*.test.js\" && node --test scripts/tools/data-manifest-builder.test.mjs",
 		"clean:test": "node -e \"require('fs').rmSync('dist-test',{recursive:true,force:true})\"",
 		"release:check": "node scripts/check-release.mjs",
 		"release:package": "node scripts/package-release.mjs",

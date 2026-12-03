@@ -2,14 +2,14 @@ import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
 import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
-import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
+import type { InstalledOfflineDatabase, OfflineCatalogInfo, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
-import { normalizeOfflineLabel, offlineDefinitionLanguages } from '../core/offline-catalog';
+import { formatCatalogAge, mergeOfflineCatalog } from '../core/offline-catalog-cache';
 import { filterOfflineDefinitions, offlineInstallAction, offlineLanguageCodes, type OfflineTypeFilters } from '../core/offline-filter';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
@@ -1260,7 +1260,7 @@ export class OfflineDatabaseModal extends Modal {
   private statusEl!: HTMLElement;
   private definitions: OfflineDatabaseDefinition[];
   private readonly sortedProviders: OfflineProviderSummary[];
-  private readonly providersWithDefinitions: Set<string>;
+  private readonly providersWithDefinitions = new Set<string>();
   private readonly searchText = new Map<string, string>();
   private readonly providerNames = new Map<string, string>();
   private selectedLanguage = 'all';
@@ -1275,6 +1275,15 @@ export class OfflineDatabaseModal extends Modal {
   private showQuranTranslation=true;
   private showHadith=true;
   private showTafsir=true;
+  private catalogDefinitions: OfflineDatabaseDefinition[];
+  private catalogSetting?: Setting;
+  private refreshButton?: HTMLButtonElement;
+  private refreshing = false;
+  private refreshController?: AbortController;
+  private catalogProgressEl?: HTMLElement;
+  private catalogProgressBar?: HTMLProgressElement;
+  private catalogProgressDetail?: HTMLElement;
+  private opened = false;
 
   constructor(
     app:App,
@@ -1283,25 +1292,15 @@ export class OfflineDatabaseModal extends Modal {
     providers:OfflineProviderSummary[],
     private readonly onInstall:(definition:OfflineDatabaseDefinition,signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>,
     private readonly onRemove:(databaseId:string)=>Promise<void>,
+    private readonly onRefreshCatalog:(signal:AbortSignal,onProgress:(percent:number,detail:string)=>void)=>Promise<OfflineDatabaseDefinition[]>,
+    private readonly catalogInfo:OfflineCatalogInfo = {hasCache:false,stale:false},
     private readonly initialLanguageFilter:string = 'all',
     private readonly onLanguageFilterChange:(language:string)=>void = () => {},
-    private readonly manifestUnavailableReason:string = '',
   ) {
     super(app);
+    this.catalogDefinitions=definitions;
     for(const item of installed)this.states.set(item.id,item);
-    const known=new Set(definitions.map(item=>item.id));
-    const installedDefinitions:OfflineDatabaseDefinition[]=installed
-      .filter(item=>!known.has(item.id))
-      .map(item=>({
-        id:item.id,providerId:item.providerId,kind:item.kind,label:normalizeOfflineLabel(item.label),
-        ...(item.category ? {category:item.category} : {}),
-        ...(item.categories ? {categories:item.categories} : {}),
-        description:item.description || 'Installed offline database.',parts:[],
-        languages:offlineDefinitionLanguages({id:item.id,providerId:item.providerId,kind:item.kind,label:item.label,description:item.description,parts:[]}),
-      }));
-    this.definitions=[...definitions,...installedDefinitions].map(definition=>
-      definition.languages ? definition : {...definition,languages:offlineDefinitionLanguages(definition)}
-    );
+    this.definitions=mergeOfflineCatalog(definitions,installed);
     for (const provider of providers) this.providerNames.set(provider.id, provider.name);
     const availableLanguages = offlineLanguageCodes(this.definitions);
     const requestedLanguage = initialLanguageFilter?.trim() || 'all';
@@ -1310,25 +1309,42 @@ export class OfflineDatabaseModal extends Modal {
       : (sanitizeLanguageCode(requestedLanguage) ?? requestedLanguage);
     this.initialLanguageWasInvalid = normalizedLanguage !== 'all' && !availableLanguages.includes(normalizedLanguage);
     this.selectedLanguage = this.initialLanguageWasInvalid ? 'all' : normalizedLanguage;
-    // The definition list and its searchable text are fixed for the modal's
-    // lifetime; prepare them once instead of filtering/sorting on every keystroke.
-    this.definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
+    this.rebuildDefinitionIndexes();
+    this.sortedProviders=[...providers].sort((a,b)=>a.name.localeCompare(b.name));
+  }
+
+  /** Rebuild the merged definition list and its searchable text after a catalog change. */
+  private rebuildDefinitionIndexes():void {
+    this.definitions=mergeOfflineCatalog(this.catalogDefinitions,[...this.states.values()]);
+    this.searchText.clear();
     for(const definition of this.definitions){
       const providerName=this.providerNames.get(definition.providerId);
       this.searchText.set(definition.id,offlineSearchText({label:definition.label,providerId:definition.providerId,providerName,kind:definition.kind}));
     }
-    this.providersWithDefinitions=new Set(this.definitions.map(definition=>definition.providerId));
-    this.sortedProviders=[...providers].sort((a,b)=>a.name.localeCompare(b.name));
+    this.providersWithDefinitions.clear();
+    for(const definition of this.definitions) this.providersWithDefinitions.add(definition.providerId);
   }
 
   override onOpen():void {
     installModalAccessKeys(this);
+    this.opened=true;
     this.contentEl.empty();
     this.titleEl.setText('Offline databases');
-    if(this.manifestUnavailableReason){
-      this.contentEl.createDiv({text:this.manifestUnavailableReason,cls:'qhf-input-error'});
-      this.contentEl.createDiv({text:'Installed databases are still usable and can be removed below. Install and update actions are disabled until the list is available.',cls:'qhf-offline-description'});
-    }
+    this.catalogSetting=new Setting(this.contentEl)
+      .setName('Online catalog')
+      .setDesc(this.catalogDescription());
+    this.catalogSetting.addButton(button=>{
+      this.refreshButton=button.buttonEl;
+      button.setButtonText('Refresh Catalog');
+      setButtonIcon(button.buttonEl,'refresh-cw');
+      button.onClick(()=>void this.refreshCatalog(false));
+    });
+    this.catalogProgressEl=this.contentEl.createDiv({cls:'qhf-catalog-progress qhf-hidden'});
+    this.catalogProgressBar=this.catalogProgressEl.createEl('progress',{cls:'qhf-offline-notice-progress'});
+    this.catalogProgressBar.max=100;
+    this.catalogProgressBar.value=0;
+    this.catalogProgressDetail=this.catalogProgressEl.createDiv({cls:'qhf-offline-description'});
+
     new Setting(this.contentEl).setName('Search').addText(t=>{
       this.searchInput=t.inputEl;
       t.setPlaceholder('Search provider, book, language, or author…');
@@ -1378,6 +1394,82 @@ export class OfflineDatabaseModal extends Modal {
     this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
     this.render();
     window.setTimeout(()=>this.searchInput.focus(),0);
+    if(this.catalogInfo.hasCache && this.catalogInfo.stale){
+      // Older than 30 days: keep the saved catalog usable and refresh without
+      // blocking the manager. Failures leave the saved copy untouched.
+      window.setTimeout(()=>{ if(this.opened) void this.refreshCatalog(true); },100);
+    }
+  }
+
+  private catalogDescription():string {
+    if(!this.catalogInfo.hasCache || this.catalogInfo.fetchedAt===undefined){
+      return 'No catalog saved yet. Installed databases are shown below; use Refresh Catalog to fetch the newest download list.';
+    }
+    const age=formatCatalogAge(this.catalogInfo.fetchedAt);
+    return this.catalogInfo.stale
+      ? `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`
+      : `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`;
+  }
+
+  private setCatalogStatus(text:string):void {
+    this.catalogSetting?.setDesc(text);
+  }
+
+  private setCatalogProgress(percent:number,detail:string):void {
+    this.catalogProgressEl?.removeClass('qhf-hidden');
+    if(this.catalogProgressBar) this.catalogProgressBar.value=Math.max(0,Math.min(100,percent));
+    this.catalogProgressDetail?.setText(detail);
+  }
+
+  private restoreRefreshButton():void {
+    if(!this.refreshButton) return;
+    this.refreshButton.empty();
+    setIcon(this.refreshButton,'refresh-cw');
+    this.refreshButton.createSpan({text:'Refresh Catalog'});
+  }
+
+  private async refreshCatalog(background:boolean):Promise<void> {
+    if(this.refreshing) return;
+    this.refreshing=true;
+    const controller=new AbortController();
+    this.refreshController=controller;
+    this.controllers.add(controller);
+    if(this.refreshButton){
+      this.refreshButton.disabled=true;
+      this.setLoadingButton(this.refreshButton,'Refreshing…');
+    }
+    this.setCatalogStatus(background?'Refreshing the saved catalog in the background…':'Refreshing the catalog…');
+    this.setCatalogProgress(2,'Starting catalog refresh…');
+    try {
+      const definitions=await this.onRefreshCatalog(controller.signal,(percent,detail)=>this.setCatalogProgress(percent,detail));
+      this.catalogDefinitions=definitions;
+      this.rebuildDefinitionIndexes();
+      this.languageOptionsKey='';
+      this.setCatalogProgress(100,`Catalog updated with ${definitions.length} entr${definitions.length===1?'y':'ies'}.`);
+      this.setCatalogStatus(`Catalog updated just now (${definitions.length} entr${definitions.length===1?'y':'ies'}).`);
+      if(this.opened) this.render();
+      if(!background && this.opened) new Notice(`Offline catalog updated (${definitions.length} entr${definitions.length===1?'y':'ies'}).`,5000);
+    } catch(error) {
+      if(controller.signal.aborted){
+        this.setCatalogProgress(0,'Catalog refresh cancelled.');
+        this.setCatalogStatus('Catalog refresh cancelled; showing the saved catalog.');
+      } else {
+        this.catalogProgressEl?.addClass('qhf-hidden');
+        this.setCatalogStatus(background
+          ? 'The saved catalog could not be refreshed; showing the saved copy.'
+          : 'Could not refresh the catalog; showing the saved copy.');
+        if(!background && this.opened) new Notice('Could not refresh the offline catalog. Showing the saved catalog.',8000);
+        console.warn('[Quran Hadith Fetcher] Offline catalog refresh failed.',error);
+      }
+    } finally {
+      this.refreshing=false;
+      this.refreshController=undefined;
+      this.controllers.delete(controller);
+      if(this.refreshButton){
+        this.refreshButton.disabled=false;
+        this.restoreRefreshButton();
+      }
+    }
   }
 
   private createFilterButton(parent:HTMLElement,label:string,onClick:()=>void,isActive:()=>boolean,icon:IconName):HTMLButtonElement {
@@ -1487,7 +1579,11 @@ export class OfflineDatabaseModal extends Modal {
       ...options,
       language:this.selectedLanguage,
       search:definition=>offlineSearchMatches(this.searchText.get(definition.id) ?? '',query),
-    }).filter(definition=>!(definition.dataset?.removed && !this.states.has(definition.id)));
+    })
+      .filter(definition=>!(definition.dataset?.removed && !this.states.has(definition.id)))
+      // Installed-only fallback entries have no download parts. Drop them once
+      // the database is removed instead of leaving an unusable row behind.
+      .filter(definition=>definition.parts.length>0 || this.states.has(definition.id));
     const matchingProviderIds=new Set(matches.map(def=>def.providerId));
     const emptyProviders=this.sortedProviders.filter(provider=>
       !matchingProviderIds.has(provider.id) && this.providerMatches(provider,query) &&
@@ -1528,7 +1624,7 @@ export class OfflineDatabaseModal extends Modal {
       info.createDiv({text:this.stateLabel(state),cls:'qhf-offline-provider'});
       const details=this.stateDetails(definition,installed);
       if(details) info.createDiv({text:details,cls:'qhf-offline-description'});
-      const action=offlineInstallAction(state,definition.parts.length>0,Boolean(this.manifestUnavailableReason));
+      const action=offlineInstallAction(state,definition.parts.length>0);
       if(installed){
         if(action==='update'||action==='reinstall'){
           const update=row.createEl('button',{text:action==='update'?'Update':'Reinstall'});
@@ -1623,6 +1719,7 @@ export class OfflineDatabaseModal extends Modal {
       await this.onRemove(definition.id);
       progressNotice.notice.hide();
       this.states.delete(definition.id);
+      this.rebuildDefinitionIndexes();
       new Notice(removeSuccessMessage(definition.label,installed?.sizeBytes ?? 0),8000);
     }catch(error){
       progressNotice.notice.hide();
@@ -1635,8 +1732,11 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   override onClose():void {
+    this.opened=false;
     if(this.searchTimer!==null){window.clearTimeout(this.searchTimer);this.searchTimer=null;}
     destroyModalAccessKeys(this);
+    this.refreshController?.abort();
+    this.refreshController=undefined;
     for (const controller of this.controllers) controller.abort();
     this.controllers.clear();
     this.contentEl.empty();

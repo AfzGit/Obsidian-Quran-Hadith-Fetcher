@@ -5,6 +5,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
+import { isOfflineDatabaseInstalled } from '../../core/offline-access';
 import { parseHadithApiResponse } from './parser';
 import { HADITH_API_COLLECTIONS } from './collections';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
@@ -200,7 +201,10 @@ export class HadithApiProvider implements HadithProvider {
     if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') {
       throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     }
-    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
+    // Installed data is free to read, so the online request cap does not apply.
+    const offline = translation.id === 'eng'
+      && await isOfflineDatabaseInstalled(this.offline, `hadith-api:${reference.collectionId}:eng`);
+    if (!offline) assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const results: HadithResult[] = [];
     const concurrency = 4;
     for (let start = reference.hadithNumber; start <= end; start += concurrency) {

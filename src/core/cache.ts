@@ -113,47 +113,6 @@ export async function setCacheBestEffort<T>(store: CacheStore, entry: CacheEntry
   }
 }
 
-/**
- * Cache an asynchronous catalog load shared by concurrent callers. A rejected
- * load is not cached, so a transient network failure is retried on the next call.
- * After `ttlMs` the next call reloads while still allowing the old value to be
- * dropped if the reload fails.
- */
-export function createCatalogCache<T>(loader: () => Promise<T>, ttlMs = 10 * 60 * 1000): { get(): Promise<T>; clear(): void } {
-  let hasValue = false;
-  let value!: T;
-  let fetchedAt = 0;
-  let pending: Promise<T> | null = null;
-  return {
-    async get(): Promise<T> {
-      if (hasValue && Date.now() - fetchedAt < ttlMs) return value;
-      if (!pending) {
-        pending = loader()
-          .then(result => {
-            value = result;
-            fetchedAt = Date.now();
-            hasValue = true;
-            return result;
-          })
-          .catch(error => {
-            hasValue = false;
-            fetchedAt = 0;
-            throw error;
-          })
-          .finally(() => {
-            pending = null;
-          });
-      }
-      return pending;
-    },
-    clear(): void {
-      hasValue = false;
-      fetchedAt = 0;
-      pending = null;
-    },
-  };
-}
-
 export interface PersistentJsonStore {
   get<T>(key: string): Promise<T | null>;
   set<T>(key: string, value: T): Promise<void>;

@@ -87,6 +87,13 @@ export interface OfflineInstallProgress {
   url?: string;
 }
 
+/** Display state for the catalog saved on disk and shown by the manager. */
+export interface OfflineCatalogInfo {
+  fetchedAt?: number;
+  stale: boolean;
+  hasCache: boolean;
+}
+
 /**
  * Raised when a provider that only reads installed databases is asked for a
  * collection that has not been downloaded yet. The UI catches this specific

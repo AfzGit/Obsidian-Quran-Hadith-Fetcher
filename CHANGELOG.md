@@ -8,9 +8,13 @@
 - ZIP extraction now rejects truncated headers, too many entries, and oversized entries or archives before allocating unbounded memory.
 - Whole-book caches keep two hot books instead of three; health checks run with bounded concurrency and a 10-second per-provider limit.
 - Quranpedia falls back to known translations when its catalog request fails, and provider catalogs refresh after ten minutes.
-- Hadith and Tafsir ranges are capped before they expand into hundreds of requests.
+- The offline database manager opens instantly from the catalog saved on disk and installed records instead of blocking on the network.
+- The offline catalog is stored in `offline-catalog.json`, reused for 30 days, refreshed in the background when stale, and replaced only after a successful manual **Refresh Catalog** action with step-by-step progress. Failed refreshes keep the saved catalog.
+- When no catalog has ever been saved, the manager derives minimal entries from installed databases so downloaded books remain usable.
+- Hadith and Tafsir range caps now apply only to online requests; installed offline data can be fetched without the 200-Hadith or 300-Ayah provider caps.
 - Fetch limits are clamped to a safe maximum during settings migration.
 - Preview rendering is debounced, and Markdown child components are rotated so long preview sessions do not accumulate handlers.
+- Removed the unused `createCatalogCache` helper and fixed the Windows test glob so `npm test` runs the full suite.
 - The sql.js bundle patch now fails the build if sql.js changes, release tags accept an optional `v` prefix, and changelog extraction accepts bracketed headings.
 
 ## 1.5.5

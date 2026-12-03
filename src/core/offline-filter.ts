@@ -138,9 +138,8 @@ export type OfflineInstallAction = 'install' | 'update' | 'reinstall' | 'none';
 export function offlineInstallAction(
   state: DataManifestUpdateState,
   hasParts: boolean,
-  manifestUnavailable: boolean,
 ): OfflineInstallAction {
-  if (manifestUnavailable || !hasParts) return 'none';
+  if (!hasParts) return 'none';
   if (state === 'not-installed') return 'install';
   if (state === 'update-available') return 'update';
   if (state === 'up-to-date' || state === 'differs' || state === 'installed-unknown') return 'reinstall';

@@ -6,6 +6,7 @@ import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { languageName, normalizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
+import { isOfflineDatabaseInstalled } from '../../core/offline-access';
 import { tafsirGroupKey } from '../../core/tafsir';
 
 const VERSION='v1.2.3';
@@ -146,7 +147,9 @@ export class Spa5kTafsirProvider implements TafsirProvider {
 
   async fetchTafsir(reference:QuranReference,tafsir:TafsirDefinition,ctx:FetchContext):Promise<TafsirResult>{
     if(tafsir.providerId!==this.metadata.id) throw new AppError('Tafsir edition belongs to a different provider.','validation');
-    assertRangeSize(reference.startAyah,reference.endAyah,300,'Tafsir range');
+    if(!(await isOfflineDatabaseInstalled(this.offline,`${this.metadata.id}:${tafsir.id}`))) {
+      assertRangeSize(reference.startAyah,reference.endAyah,300,'Tafsir range');
+    }
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
     return this.loads.run(key,async()=>{
       const raw=await this.loadSurah(reference.surah,tafsir,ctx);

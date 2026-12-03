@@ -180,14 +180,13 @@ test('Hadith lookup only searches the supplied published catalog', () => {
   assert.equal(findHadithOfflineDefinition([removed], 'hadith-api', 'bukhari'), undefined);
 });
 
-test('install and update actions are disabled without a manifest or usable parts', () => {
-  assert.equal(offlineInstallAction('not-installed', true, false), 'install');
-  assert.equal(offlineInstallAction('update-available', true, false), 'update');
-  assert.equal(offlineInstallAction('up-to-date', true, false), 'reinstall');
-  assert.equal(offlineInstallAction('differs', true, false), 'reinstall');
-  assert.equal(offlineInstallAction('installed-unknown', true, false), 'reinstall');
-  assert.equal(offlineInstallAction('removed', true, false), 'none');
-  assert.equal(offlineInstallAction('not-installed', true, true), 'none');
-  assert.equal(offlineInstallAction('update-available', true, true), 'none');
-  assert.equal(offlineInstallAction('not-installed', false, false), 'none');
+test('install and update actions are disabled without usable parts', () => {
+  assert.equal(offlineInstallAction('not-installed', true), 'install');
+  assert.equal(offlineInstallAction('update-available', true), 'update');
+  assert.equal(offlineInstallAction('up-to-date', true), 'reinstall');
+  assert.equal(offlineInstallAction('differs', true), 'reinstall');
+  assert.equal(offlineInstallAction('installed-unknown', true), 'reinstall');
+  assert.equal(offlineInstallAction('removed', true), 'none');
+  assert.equal(offlineInstallAction('not-installed', false), 'none');
+  assert.equal(offlineInstallAction('update-available', false), 'none');
 });

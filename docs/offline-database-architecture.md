@@ -2,13 +2,23 @@
 
 This document describes the offline database system after the manifest-driven distribution change. The old dated `database-backup-*` release tooling remains in the repository as legacy publishing code, but the plugin runtime discovers data only from the rolling `data` release.
 
-## 1. Discovery
+## 1. Discovery and catalog cache
 
-The catalog is assembled in `src/main.ts`:
+Discovery is user-driven. Opening the manager never blocks on a network request:
 
-- `QuranHadithFetcherPlugin.listOfflineDatabases()` calls `loadDataManifest()` in `src/core/data-manifest.ts`.
-- `loadDataManifest()` fetches `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data/manifest.json` through `HttpClient` (`requestUrl`). It never calls the GitHub REST API.
-- The manifest cache is in memory for ten minutes. If a refresh fails, an existing in-memory manifest is reused. If there is no copy, the manager receives a friendly “database list is unavailable” reason and lists installed databases from local metadata only.
+- `QuranHadithFetcherPlugin.openOfflineDatabaseManager()` reads the saved catalog and installed database metadata, then opens `OfflineDatabaseModal` immediately.
+- The catalog is saved in the plugin data folder as `offline-catalog.json`:
+  `{ schemaVersion: 1, fetchedAt, manifest }`.
+- `parseCachedOfflineCatalog()` in `src/core/offline-catalog-cache.ts` validates the timestamp and reuses `parseDataManifest()`. A missing, unreadable, or invalid file is a cache miss.
+- A saved catalog younger than 30 days (`OFFLINE_CATALOG_MAX_AGE_MS`) is used directly with no network request.
+- A catalog older than 30 days is shown immediately while a background refresh runs. If that refresh fails, the saved catalog remains in use. Installed books are never affected by catalog staleness.
+- The **Refresh Catalog** button in the manager forces a network request regardless of age. It shows step-by-step progress inside the modal and replaces the saved catalog only on success. A failed request keeps the previous catalog and shows a short notice.
+- If no catalog exists at all (first run offline, cache cleared), `mergeOfflineCatalog()` derives minimal entries from the installed records so downloaded books remain visible and removable.
+
+The network path is:
+
+- `loadDataManifest()` in `src/core/data-manifest.ts` fetches `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data/manifest.json` through `HttpClient` (`requestUrl`). It never calls the GitHub REST API.
+- `loadDataManifest()` accepts `{ force, onProgress }`. `force` bypasses the short in-memory cache for a manual refresh and reports failures instead of silently reusing the in-memory copy. Non-forced loads still fall back to the in-memory/ETag copy when offline.
 - `parseDataManifest()` validates the schema version, update time, safe dataset IDs, safe `.json.gz` file names, integer versions, hex SHA-256 values, sizes, and removal flags.
 - `dataManifestDefinitions()` converts entries into the existing `OfflineDatabaseDefinition` shape. Each definition has one gzipped bundle part:
   `{ format: 'binary', encoding: 'gzip', bundle: true, sha256 }`.
@@ -16,7 +26,7 @@ The catalog is assembled in `src/main.ts`:
 
 Manifest keys use the existing database ID with `:` replaced by `__` (for example `hadith-api__bukhari__eng`), which is lossless because existing IDs never contain `__`. Optional display metadata (`providerId`, `kind`, `label`, `description`, categories, languages) keeps the catalog readable; the publisher fills defaults when it is absent.
 
-The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives definitions, installed records, provider summaries, callbacks for install/remove, and an optional manifest-unavailable reason. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
+The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives catalog definitions, installed records, provider summaries, callbacks for refresh/install/remove, and the saved catalog's age. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
 
 ## 2. Download
 
@@ -115,7 +125,9 @@ Examples:
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-json`, `hadith-datasets`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.
 
-`src/core/offline-cache.ts` `OfflineDatabaseMemoryCache` caches parsed manifests and parts in memory, keyed by a manifest revision (`installedAt:sizeBytes`). `src/main.ts` also caches the discovery catalog promise for the session.
+`src/core/offline-cache.ts` `OfflineDatabaseMemoryCache` caches parsed manifests and parts in memory, keyed by a manifest revision (`installedAt:sizeBytes`). The published catalog is cached separately in `offline-catalog.json` for 30 days; `src/main.ts` never blocks on it when opening the manager.
+
+Range caps protect upstream web resources only. Providers call `assertRangeSize()` only when the requested data is not already installed; `isOfflineDatabaseInstalled()` in `src/core/offline-access.ts` performs the cheap installed-ID check. Offline Hadith ranges above 200 and Quran/Tafsir ranges above 300 therefore remain usable.
 
 ## 7. Settings persistence
 
@@ -124,7 +136,7 @@ Examples:
 - `offlineLanguageFilter` (default `all`)
 - `promptHadithBookDownload` (default `true`)
 
-`DEFAULT_SETTINGS.schemaVersion` is `18`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The provider cache uses `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`, but offline database discovery and installation do not use it.
+`DEFAULT_SETTINGS.schemaVersion` is `18`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`. Offline database installation does not use either provider cache.
 
 ## 8. Manifest implementation summary
 
@@ -135,7 +147,8 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - Dataset-level version, hash, size, and update time stored in definitions and installed manifests.
 - Gzipped JSON bundle assets installed through `encoding: 'gzip'` plus `bundle: true`.
 - Startup recovery for interrupted replacement.
-- Update, differs, removed, and legacy-unknown states plus the manifest-unavailable UI path.
+- Update, differs, removed, and legacy-unknown states. The manager opens without the manifest when needed and falls back to installed-only entries.
+- Catalog persistence, 30-day reuse, stale-while-refresh, and the manual Refresh Catalog action in `src/core/offline-catalog-cache.ts`, `src/obsidian/offline-catalog-store.ts`, and `OfflineDatabaseModal`.
 - `isPublishedOfflineDataset()` rejects provider, legacy backup, and non-data-release definitions before installation; missing-book prompts use the manifest-only lookup helper and never call a provider's `listOfflineDatabases()`.
 - `scripts/build-manifest.mjs`, `scripts/publish-data.mjs`, and the manual **Publish offline data** workflow.
 - Installed-first lookup order and all per-provider parsers are unchanged.
@@ -152,8 +165,8 @@ The runtime now uses the existing storage, download, verification, caching, and 
 
 ### Good candidates
 
-- **Manifest discovery is implemented.** The plugin now reads the static `data` manifest instead of the GitHub REST API, and removes the old session-long definitions cache.
-- **Add a bounded refresh for catalog metadata.** Provider translation caches still have no expiry. A short in-memory TTL plus an explicit Refresh action in the manager would avoid stale provider metadata without adding disk state.
+- **Manifest discovery is implemented.** The plugin reads the static `data` manifest instead of the GitHub REST API and keeps the long-lived copy on disk.
+- **Catalog refresh is user-driven.** The manager opens from disk, reuses a catalog for 30 days, refreshes stale copies in the background, and exposes a manual **Refresh Catalog** action with step-by-step progress. Provider translation catalogs still use their shorter in-memory TTLs.
 - **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 32 MB and 12 parts. A part larger than that is re-read from disk and re-parsed on every fetch.
 - **Avoid loading `sql.js` unless a SQLite database is actually used.** `sql.js` is bundled inline and is a large part of `main.js`; lazy loading would improve plugin startup, at the cost of a second distributable file.
 - **Manifest ETag is implemented.** `HttpClient` can send request headers, and the manifest loader sends `If-None-Match` and reuses the cached copy on HTTP 304.

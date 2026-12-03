@@ -170,6 +170,47 @@ test('manifest loading sends and honors an ETag', async () => {
   assert.deepEqual(headersSeen[1], { 'If-None-Match': '"v1"' });
 });
 
+test('forced manifest loading bypasses a fresh cache and reports progress steps', async () => {
+  resetDataManifestCache();
+  const signal = new AbortController().signal;
+  let calls = 0;
+  const http: HttpClient = {
+    getText: async () => {
+      calls++;
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await loadDataManifest(http, signal, 1_000);
+  await loadDataManifest(http, signal, 1_001);
+  assert.equal(calls, 1);
+  const progress: Array<{ percent: number; detail: string }> = [];
+  await loadDataManifest(http, signal, 1_002, { force: true, onProgress: (percent, detail) => progress.push({ percent, detail }) });
+  assert.equal(calls, 2);
+  assert.deepEqual(progress.map(step => step.percent), [10, 45, 70, 90]);
+  assert.deepEqual(progress.map(step => step.percent), [...progress.map(step => step.percent)].sort((a, b) => a - b));
+  resetDataManifestCache();
+});
+
+test('a forced refresh reports failure instead of silently renewing the cached copy', async () => {
+  resetDataManifestCache();
+  const signal = new AbortController().signal;
+  const ok: HttpClient = {
+    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await loadDataManifest(ok, signal, 1_000);
+  const failing: HttpClient = {
+    getText: async () => { throw new AppError('Could not reach github.com.', 'network'); },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await assert.rejects(
+    () => loadDataManifest(failing, signal, 1_001, { force: true }),
+    (error: unknown) => error instanceof DataManifestUnavailableError,
+  );
+  resetDataManifestCache();
+});
+
 test('manifest loading reports an unreachable internet connection clearly', async () => {
   resetDataManifestCache();
   const offline: HttpClient = {

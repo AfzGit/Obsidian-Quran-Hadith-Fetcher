@@ -115,7 +115,6 @@ export class HadithUnlockedProvider implements HadithProvider {
     if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') {
       throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     }
-    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const collection = (await this.listCollections(ctx)).find(x => x.id === reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
     if (translation.providerId!==this.metadata.id || translation.id!=='en') throw new AppError('Translation is not supported by Hadith Unlocked.','validation');
@@ -131,6 +130,8 @@ export class HadithUnlockedProvider implements HadithProvider {
       return results;
     }
 
+    // No installed book was found, so this range will use the network.
+    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const results: HadithResult[] = [];
     const concurrency = 4;
     for (let start = reference.hadithNumber; start <= end; start += concurrency) {

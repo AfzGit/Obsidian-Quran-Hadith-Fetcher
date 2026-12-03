@@ -241,17 +241,30 @@ export function resetDataManifestCache(): void {
   manifestCache = null;
 }
 
+export interface DataManifestLoadOptions {
+  /** Ignore the in-memory cache and perform a network request. */
+  force?: boolean;
+  /** Optional step reporting for UI progress displays. */
+  onProgress?: (percent: number, detail: string) => void;
+}
+
 /**
  * Fetch the rolling data manifest with a short in-memory cache. On failure, an
  * existing copy (even an expired one) is used so installed databases remain
- * manageable while offline.
+ * manageable while offline. `force` is used by the manual Refresh Catalog action.
  */
 export async function loadDataManifest(
   http: HttpClient,
   signal: AbortSignal,
   now = Date.now(),
+  options: DataManifestLoadOptions = {},
 ): Promise<DataManifest> {
-  if (manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) return manifestCache.manifest;
+  const report = options.onProgress ?? (() => undefined);
+  if (!options.force && manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) {
+    report(100, 'Using the saved catalog.');
+    return manifestCache.manifest;
+  }
+  report(10, 'Connecting to the catalog server…');
   let raw;
   try {
     raw = await http.getText(
@@ -263,24 +276,36 @@ export async function loadDataManifest(
       },
     );
   } catch (error) {
-    if (manifestCache) return manifestCache.manifest;
+    // A forced refresh is an explicit user action: report the failure so the
+    // manager keeps the saved catalog instead of silently renewing its age.
+    if (manifestCache && !options.force) {
+      report(100, 'Network unavailable; using the saved catalog.');
+      return manifestCache.manifest;
+    }
     throw new DataManifestUnavailableError(
       isInternetUnavailable(error) ? 'Internet is not reachable. Check your connection.' : undefined,
       { cause: error },
     );
   }
   if (raw.status === 304 && manifestCache) {
+    report(100, 'Catalog is up to date.');
     manifestCache.fetchedAt = now;
     return manifestCache.manifest;
   }
+  report(45, 'Downloading catalog entries…');
   let manifest: DataManifest;
   try {
+    report(70, 'Validating catalog entries…');
     manifest = parseDataManifest(JSON.parse(raw.text));
   } catch (error) {
-    if (manifestCache) return manifestCache.manifest;
+    if (manifestCache && !options.force) {
+      report(100, 'Catalog was invalid; using the saved copy.');
+      return manifestCache.manifest;
+    }
     throw error instanceof DataManifestError ? error : new DataManifestError('The database list is malformed.', { cause: error });
   }
   const etag = raw.headers.etag ?? raw.headers.ETag;
   manifestCache = { manifest, fetchedAt: now, ...(etag ? { etag } : {}) };
+  report(90, 'Catalog downloaded.');
   return manifest;
 }

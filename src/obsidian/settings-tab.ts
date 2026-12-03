@@ -326,7 +326,7 @@ export class FetcherSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Offline databases')
-      .setDesc('Download Databases for offline-only use.')
+      .setDesc('Download databases for offline-only use. The manager opens instantly with installed databases and the saved catalog; use Refresh Catalog there to fetch the newest list.')
       .addButton(b=>{
         b.setButtonText('Manage');
         setButtonIcon(b.buttonEl,'database');

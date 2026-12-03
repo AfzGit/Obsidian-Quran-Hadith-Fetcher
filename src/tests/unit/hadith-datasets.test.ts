@@ -10,6 +10,10 @@ function signal():AbortSignal{return new AbortController().signal;}
 class FakeOfflineStore implements OfflineDatabaseStore {
   constructor(private readonly values=new Map<string,unknown>()){}
   async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
+  async has(databaseId:string):Promise<boolean>{
+    for(const key of this.values.keys()) if(key.startsWith(`${databaseId}:`)) return true;
+    return false;
+  }
   async getJson<T>(databaseId:string,partId:string):Promise<T|null>{
     const value=this.values.get(`${databaseId}:${partId}`);
     return value===undefined?null:value as T;
@@ -71,6 +75,24 @@ test('Hadith Datasets loads an installed offline database before the network',as
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
   assert.equal(result.english,'EN1');
   assert.equal(calls.length,0);
+});
+
+test('Hadith Datasets does not apply the online range cap to an installed book',async()=>{
+  const calls:string[]=[];
+  const rows=Array.from({length:201},(_,index)=>row(index+1,''));
+  const offline=new FakeOfflineStore(new Map([['hadith-datasets:bukhari:book',rows]]));
+  const provider=new HadithDatasetsProvider(makeHttp([],calls),()=>true,offline);
+  const results=await provider.fetchHadithRange({kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:201},translation,{signal:signal()});
+  assert.equal(results.length,201);
+  assert.equal(calls.length,0);
+});
+
+test('Hadith Datasets keeps the online range cap without an installed book',async()=>{
+  const provider=new HadithDatasetsProvider(makeHttp([row(1)]),()=>false);
+  await assert.rejects(
+    () => provider.fetchHadithRange({kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:201},translation,{signal:signal()}),
+    (error:unknown)=>error instanceof Error && /limited to 200/u.test(error.message),
+  );
 });
 
 test('Hadith Datasets exposes an offline database for every collection',async()=>{

@@ -29,9 +29,14 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
-import { DataManifestError, dataManifestDefinitions, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
+import { ObsidianOfflineCatalogStore } from './obsidian/offline-catalog-store';
+import { DataManifestError, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
 import { findHadithOfflineDefinition } from './core/offline-filter';
-import { prepareOfflineDefinitions } from './core/offline-catalog';
+import {
+  catalogDefinitionsFromManifest,
+  isCachedOfflineCatalogFresh,
+  mergeOfflineCatalog,
+} from './core/offline-catalog-cache';
 import { downloadDomain, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
@@ -44,9 +49,8 @@ import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
-import { createLoadingNotice } from './obsidian/loading-notice';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
-import type { OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
+import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 
 function clampQuranReference(reference:QuranReference):QuranReference {
@@ -190,6 +194,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private readonly commandModals = new Map<string, Modal>();
   private readonly http = new ObsidianHttpClient();
   private offlineStore!: ObsidianOfflineDatabaseStore;
+  private offlineCatalogStore!: ObsidianOfflineCatalogStore;
   private hadithJsonBookCache!: ObsidianPersistentJsonStore;
   private hadithDatasetBookCache!: ObsidianPersistentJsonStore;
   /** The last Markdown editor keeps insert-from-tab working while the fetcher tab is focused. */
@@ -204,6 +209,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());
     this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
+    this.offlineCatalogStore = new ObsidianOfflineCatalogStore(this.app, this.manifest.id);
     void this.offlineStore.recoverInterruptedInstalls().catch(error => {
       console.warn('[Quran Hadith Fetcher] Offline recovery failed; it will be retried when databases are listed.', error);
     });
@@ -339,13 +345,70 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     }));
   }
 
-  async listOfflineDatabases(signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]> {
-    const ctx={signal:signal ?? this.ambientController.signal};
-    const manifest=await loadDataManifest(this.http,ctx.signal);
-    let definitions=dataManifestDefinitions(manifest);
-    definitions=prepareOfflineDefinitions(definitions);
-    definitions.sort((a,b)=>`${a.providerId}:${a.label}`.localeCompare(`${b.providerId}:${b.label}`));
-    return definitions.map(definition=>({...definition}));
+  /**
+   * Read the catalog saved on disk plus installed records. This never performs a
+   * network request, so the manager can open immediately even on day 34 offline.
+   */
+  private async loadOfflineCatalog():Promise<{catalog:OfflineDatabaseDefinition[];installed:InstalledOfflineDatabase[];info:OfflineCatalogInfo}> {
+    const cached=await this.offlineCatalogStore.read();
+    let installed:InstalledOfflineDatabase[]=[];
+    try {
+      installed=await this.offlineStore.listInstalled();
+    } catch(error) {
+      console.warn('[Quran Hadith Fetcher] Could not read installed offline databases.',error);
+    }
+    const info:OfflineCatalogInfo={
+      hasCache:Boolean(cached),
+      stale:cached ? !isCachedOfflineCatalogFresh(cached.fetchedAt) : false,
+      ...(cached ? {fetchedAt:cached.fetchedAt} : {}),
+    };
+    return {
+      catalog:cached ? catalogDefinitionsFromManifest(cached.manifest) : [],
+      installed,
+      info,
+    };
+  }
+
+  /**
+   * Public discovery API: cached catalog plus installed-only entries. No network
+   * request is made; use the manager's Refresh Catalog action for that.
+   */
+  async listOfflineDatabases(_signal?:AbortSignal):Promise<OfflineDatabaseDefinition[]> {
+    const {catalog,installed}=await this.loadOfflineCatalog();
+    return mergeOfflineCatalog(catalog,installed);
+  }
+
+  /**
+   * Definitions for the missing-book prompts. These prompts are already the
+   * result of a failed fetch, so preserve the old behavior: use the saved catalog
+   * when it has installable entries, otherwise make one manifest request and save it.
+   */
+  private async offlineCatalogForPrompt():Promise<OfflineDatabaseDefinition[]> {
+    const {catalog,installed}=await this.loadOfflineCatalog();
+    const published=catalog.filter(isPublishedOfflineDataset);
+    if(published.length) return mergeOfflineCatalog(published,installed);
+    const manifest=await loadDataManifest(this.http,this.ambientController.signal);
+    try {
+      await this.offlineCatalogStore.write({fetchedAt:Date.now(),manifest});
+    } catch(error) {
+      console.warn('[Quran Hadith Fetcher] Could not save the offline catalog.',error);
+    }
+    return mergeOfflineCatalog(catalogDefinitionsFromManifest(manifest),installed);
+  }
+
+  /** Force a network refresh, save it to disk, and return fresh catalog entries. */
+  private async refreshOfflineCatalog(signal:AbortSignal,onProgress?:(percent:number,detail:string)=>void):Promise<OfflineDatabaseDefinition[]> {
+    const manifest=await loadDataManifest(this.http,signal,Date.now(),{force:true,onProgress});
+    const fetchedAt=Date.now();
+    onProgress?.(92,'Saving the catalog…');
+    try {
+      await this.offlineCatalogStore.write({fetchedAt,manifest});
+    } catch(error) {
+      // A read-only or full vault should not hide a catalog that was just fetched.
+      console.warn('[Quran Hadith Fetcher] Could not save the offline catalog.',error);
+    }
+    onProgress?.(98,'Preparing the database list…');
+    return catalogDefinitionsFromManifest(manifest);
   }
 
   async listInstalledOfflineDatabases():Promise<InstalledOfflineDatabase[]> { return this.offlineStore.listInstalled(); }
@@ -648,34 +711,20 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   async openOfflineDatabaseManager():Promise<void> {
-    const loading=createLoadingNotice('Loading offline databases');
-    loading.setProgress(10,'Checking the published GitHub data manifest…');
     try {
-      let definitions:OfflineDatabaseDefinition[]=[];
-      let manifestError='';
-      try {
-        definitions=await this.listOfflineDatabases();
-        loading.setProgress(55,`Preparing ${definitions.length} published database${definitions.length===1?'':'s'}…`);
-      } catch(error) {
-        manifestError=error instanceof DataManifestError ? error.message : 'The database list is unavailable. Check your connection and try again.';
-        new Notice(manifestError,10000);
-        loading.setProgress(45,'Manifest unavailable; loading installed databases…');
-      }
-      loading.setProgress(75,'Reading installed database metadata…');
-      const installed=await this.listInstalledOfflineDatabases();
-      loading.setProgress(90,`${installed.length} installed, ${definitions.length} published.`);
+      // No network request here: open with the saved catalog and installed books.
+      // A stale catalog refreshes in the background from inside the modal.
+      const {catalog,installed,info}=await this.loadOfflineCatalog();
       const providers=[...this.getQuranProviderSummaries(),...this.getHadithProviderSummaries(),...this.getTafsirProviderSummaries()];
-      loading.setProgress(100,'Opening the offline database manager…');
-      loading.hide();
-      this.openCommandModal('offline-manager', new OfflineDatabaseModal(this.app,definitions,installed,providers,
+      this.openCommandModal('offline-manager', new OfflineDatabaseModal(this.app,catalog,installed,providers,
         async(definition,signal,progress)=>this.installOfflineDatabase(definition,signal,progress),
         async(databaseId)=>this.removeOfflineDatabase(databaseId),
+        async(signal,onProgress)=>this.refreshOfflineCatalog(signal,onProgress),
+        info,
         this.pluginSettings.offlineLanguageFilter ?? 'all',
         language=>{ this.pluginSettings.offlineLanguageFilter=language; void this.saveSettings(); },
-        manifestError,
       ));
     } catch(error) {
-      loading.hide();
       new Notice(errorToNotice(error));
     }
   }
@@ -1117,10 +1166,14 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   private async quranRequestUsesOffline(providerId:string,translationId:string):Promise<boolean> {
-    if(providerId==='quran-project') return (await this.installedOfflineIds()).has('quran-project:complete');
-    if(providerId==='quran-api'){
-      const installed=await this.installedOfflineIds();
-      return installed.has('quran-api:arabic') && installed.has(`quran-api:${translationId}`);
+    const installed=await this.installedOfflineIds();
+    if(providerId==='quran-project') return installed.has('quran-project:complete');
+    if(providerId==='quran-api') return installed.has('quran-api:arabic') && installed.has(`quran-api:${translationId}`);
+    if(providerId==='quranenc') return installed.has(`quranenc:${translationId}`);
+    if(providerId==='quranpedia'){
+      return installed.has('quranpedia:core')
+        || installed.has('quranpedia:complete')
+        || installed.has(`quranpedia:translation-${translationId}`);
     }
     return false;
   }
@@ -1281,13 +1334,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async promptForOfflineCollection(error:OfflineDatabaseRequiredError,retry:()=>void,operationId:number):Promise<void>{
     let definitions:OfflineDatabaseDefinition[]=[];
     try{
-      definitions=await this.listOfflineDatabases();
+      definitions=await this.offlineCatalogForPrompt();
     }catch(manifestError){
       new Notice(manifestError instanceof DataManifestError ? manifestError.message : 'The offline library is unavailable. No download was offered.');
       return;
     }
     if(!this.operations.isCurrent(operationId)) return;
-    const available=definitions.filter(definition=>definition.providerId===error.providerId && !definition.dataset?.removed);
+    const available=definitions.filter(definition=>definition.providerId===error.providerId && isPublishedOfflineDataset(definition));
     const requested=available.find(definition=>definition.id===error.databaseId);
     if(!requested){
       new Notice(`${error.label} is not available in the published offline library.`);
@@ -1327,13 +1380,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async promptForMissingHadithBook(providerId:string,collectionId:string,error:unknown,retry:()=>void,operationId:number):Promise<void>{
     let definitions:OfflineDatabaseDefinition[]=[];
     try{
-      definitions=await this.listOfflineDatabases();
+      definitions=await this.offlineCatalogForPrompt();
     }catch(manifestError){
       new Notice(manifestError instanceof DataManifestError ? manifestError.message : 'The offline library is unavailable. No download was offered.');
       return;
     }
     if(!this.operations.isCurrent(operationId)) return;
-    const definition=findHadithOfflineDefinition(definitions,providerId,collectionId);
+    const definition=findHadithOfflineDefinition(definitions.filter(isPublishedOfflineDataset),providerId,collectionId);
     if(!definition){
       new Notice(errorToNotice(error));
       return;
