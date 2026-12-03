@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.4
+
+- Updated the table-aligned Quran modes with descriptive headers: `Translation | Arabic`, `Translation | Arabic | #`, and `# | Translation | Arabic`.
+- Removed trailing colons from ayah numbers in the numbering columns.
+- Wrapped table translation and Arabic cells in the configured Quran closures, matching the other range modes.
+- Kept ayah numbers out of translation cells so numbering appears only in its dedicated column.
+
 ## 1.9.3
 
 - Translation toggles now use the configured translation language instead of a fixed "English text" label, for example **French Text** or **Arabic Text**, in both the fetch dialogs and the all-in-one view.

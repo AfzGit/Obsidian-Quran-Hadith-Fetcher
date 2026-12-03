@@ -314,7 +314,7 @@ Provider results are normalized before formatting:
 4. `formatQuran`, `formatHadith`, or `formatHadithRange` builds Markdown.
 5. The preview target displays or inserts the Markdown.
 
-Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The table-aligned range modes escape literal pipes, turn internal line breaks into `<br>`, and keep each Ayah on one row.
+Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The table-aligned range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), wrap translation and Arabic cells in the configured Quran closures, omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, and keep each Ayah on one row.
 
 ## Testing
 

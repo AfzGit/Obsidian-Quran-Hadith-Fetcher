@@ -197,9 +197,11 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       // still a valid translation-only or Arabic-only row.
       if (!translation && !arabicText) continue;
       const number = ayah.reference.startAyah;
-      if (mode === 'table-aligned') rows.push([tableCellText(translation), tableCellText(arabicText)]);
-      else if (mode === 'table-aligned-numbered') rows.push([tableCellText(translation), tableCellText(arabicText), `${formatAyahDigits(number, true)}:`]);
-      else rows.push([`${number}:`, tableCellText(translation), tableCellText(arabicText)]);
+      const translationCell = translation ? tableCellText(`${cfg.quranAyahOpen}${translation}${cfg.quranAyahClose}`) : '';
+      const arabicCell = arabicText ? tableCellText(`${cfg.quranAyahOpen}${arabicText}${cfg.quranAyahClose}`) : '';
+      if (mode === 'table-aligned') rows.push([translationCell, arabicCell]);
+      else if (mode === 'table-aligned-numbered') rows.push([translationCell, arabicCell, formatAyahDigits(number, true)]);
+      else rows.push([String(number), translationCell, arabicCell]);
     }
     if (rows.length) {
       const alignments: TableAlignment[] = mode === 'table-aligned'
@@ -207,9 +209,14 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
         : mode === 'table-aligned-numbered'
           ? ['left', 'right', 'right']
           : ['left', 'left', 'right'];
+      const headers = mode === 'table-aligned'
+        ? ['Translation', 'Arabic']
+        : mode === 'table-aligned-numbered'
+          ? ['Translation', 'Arabic', '#']
+          : ['#', 'Translation', 'Arabic'];
       // Tables read best after a blank quoted line, matching the documented layout.
       lines.push(prefixCallout(cfg) ? separator : '');
-      lines.push(wrapLine(tableRow(alignments.map(() => '')), linePrefix, cfg.lineSuffix));
+      lines.push(wrapLine(tableRow(headers), linePrefix, cfg.lineSuffix));
       lines.push(wrapLine(tableSeparator(alignments), linePrefix, cfg.lineSuffix));
       for (const row of rows) lines.push(wrapLine(tableRow(row), linePrefix, cfg.lineSuffix));
     }
