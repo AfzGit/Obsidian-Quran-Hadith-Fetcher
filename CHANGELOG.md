@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - Removed the explicit **Cancel** button from Output Options; the X button, Esc, and click-outside still dismiss it.
 - Fetching from Output Options now shows a live status line and spinner with distinct phases: fetching, downloading a whole book, installing an offline database, and formatting the preview. The Fetch button is disabled while the request runs.
