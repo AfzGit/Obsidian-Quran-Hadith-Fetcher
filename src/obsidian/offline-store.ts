@@ -113,6 +113,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private installedIdsCache: Set<string> | null = null;
   private recovered = false;
   private recoveryPromise: Promise<void> | null = null;
+  private cleanupScheduled = false;
 
   constructor(app: App, pluginId: string, private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000]) {
     this.adapter = app.vault.adapter;
@@ -183,8 +184,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     }
   }
 
-  private async tryRemovePath(path: string): Promise<boolean> {
-    for (const delay of this.retryDelays) {
+  private async tryRemovePath(path: string, retry = true): Promise<boolean> {
+    const delays = retry ? this.retryDelays : [0];
+    for (const delay of delays) {
       if (delay) await new Promise<void>(resolve => window.setTimeout(resolve, delay));
       try {
         if (!(await this.adapter.exists(path))) return true;
@@ -209,6 +211,29 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       .map(folder => this.childFolderName(folder))
       .filter(folder => folder.includes('.removing-'))
       .map(folder => this.tryRemovePath(normalizePath(`${this.root}/${folder}`))));
+  }
+
+  /**
+   * Delete stale `.removing-*` folders after the manager is usable. This is
+   * deliberately not awaited by `listInstalled()`: a large OneDrive folder can
+   * take seconds to delete and must never delay opening the manager.
+   */
+  private scheduleRemovingCleanup(): void {
+    if (this.cleanupScheduled) return;
+    this.cleanupScheduled = true;
+    const run = (): void => {
+      void this.cleanupRemovingDirectories().catch(() => { /* best effort */ });
+    };
+    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      window.setTimeout(run, 0);
+    } else {
+      void Promise.resolve().then(run);
+    }
+  }
+
+  /** Await the background stale-folder cleanup (used by tests and shutdown). */
+  async cleanupStaleRemovingDirectories(): Promise<void> {
+    await this.cleanupRemovingDirectories();
   }
 
   private categoriesForManifest(manifest:OfflineManifest): readonly OfflineDatabaseCategory[] {
@@ -249,6 +274,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     this.recoveryPromise = pending;
     try {
       await pending;
+      this.recovered = true;
     } finally {
       if (this.recoveryPromise === pending) this.recoveryPromise = null;
     }
@@ -258,13 +284,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     if (!(await this.adapter.exists(this.root))) return;
     const listing = await (this.adapter as unknown as { list(path: string): Promise<{ files: string[]; folders: string[] }> }).list(this.root);
     const groups = new Map<string, { backups: string[]; installing: string[] }>();
-    const removing: string[] = [];
     for (const fullFolder of listing.folders) {
       const folder = this.childFolderName(fullFolder);
-      if (folder.includes('.removing-')) {
-        removing.push(folder);
-        continue;
-      }
+      if (folder.includes('.removing-')) continue;
       const match = /^(.*?)\.(backup|installing)-\d+-[a-z0-9]+$/u.exec(folder);
       if (!match) continue;
       const group = groups.get(match[1]!) ?? { backups: [], installing: [] };
@@ -272,7 +294,6 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       else group.installing.push(folder);
       groups.set(match[1]!, group);
     }
-    for (const folder of removing) await this.tryRemovePath(normalizePath(`${this.root}/${folder}`));
 
     for (const [encodedId, group] of groups) {
       let databaseId = encodedId;
@@ -300,14 +321,16 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
           }
         } else if (await this.adapter.exists(primary)) {
           // No valid copy remains; remove the unreadable primary so listing is stable.
-          await this.tryRemovePath(primary);
+          await this.tryRemovePath(primary, false);
         }
       }
 
       for (const folder of [...group.backups, ...group.installing]) {
         const path = normalizePath(`${this.root}/${folder}`);
         if (path === primary) continue;
-        if (!(await this.tryRemovePath(path))) {
+        // The recovery pass must not sleep on the manager-open path. Leftovers
+        // that are still locked are renamed and retried in the background.
+        if (!(await this.tryRemovePath(path, false))) {
           const stale = `${path}.removing-${Date.now()}`;
           try { await this.adapter.rename(path, stale); void this.tryRemovePath(stale); } catch { /* best effort */ }
         }
@@ -329,7 +352,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         // next call instead of leaving stale install folders for the whole session.
       }
     }
-    await this.cleanupRemovingDirectories();
+    this.scheduleRemovingCleanup();
     if (!(await this.adapter.exists(this.root))) {
       this.installedCache = [];
       this.installedIdsCache = new Set();
@@ -748,6 +771,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         throw new AppError(`The offline database could not be removed. Close any process using its files and try again. (${detail})`, 'unknown', undefined, {cause:error});
       }
       void this.tryRemovePath(removingPath);
+      this.cleanupScheduled = false;
+      this.scheduleRemovingCleanup();
     } finally {
       for (const key of [...this.verifiedParts]) if (key.startsWith(`${databaseId}:`)) this.verifiedParts.delete(key);
       this.invalidate(databaseId);

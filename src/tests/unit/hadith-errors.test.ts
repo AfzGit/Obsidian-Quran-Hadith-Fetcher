@@ -35,14 +35,27 @@ test('one callout is emitted per missing reference', () => {
     + '> [!Error] ERROR: Sahih Al-Bukhari 2 Not Found!\n> Resource: https://example.com/bukhari/2.json\n> two');
 });
 
-test('the fetch placeholder names the book, reference, and full resource URL', () => {
+test('the fetch placeholder names the book, number, and linked resource URL', () => {
   assert.equal(
     formatHadithFetchPlaceholder({
       collectionName: 'Sahih Al-Bukhari',
       referenceLabel: '1000',
       url: 'https://example.com/v1/bukhari/1000.json',
     }),
-    '> [!info] Fetching Sahih Al-Bukhari 1000 From https://example.com/v1/bukhari/1000.json…',
+    '> [!info] Fetching Sahih Al-Bukhari #1000…\n'
+    + '> - 🔗 URL: [https://example.com/v1/bukhari/1000.json](https://example.com/v1/bukhari/1000.json)',
+  );
+});
+
+test('the fetch placeholder does not duplicate a leading hash', () => {
+  assert.equal(
+    formatHadithFetchPlaceholder({
+      collectionName: 'Sahih Al-Bukhari',
+      referenceLabel: '#7',
+      url: 'https://example.com/bukhari/7',
+    }),
+    '> [!info] Fetching Sahih Al-Bukhari #7…\n'
+    + '> - 🔗 URL: [https://example.com/bukhari/7](https://example.com/bukhari/7)',
   );
 });
 

@@ -5,10 +5,14 @@ import {
   ALL_OFFLINE_TYPES,
   filterOfflineDefinitions,
   findHadithOfflineDefinition,
+  offlineCategoryRank,
   offlineDefinitionMatches,
   offlineInstallAction,
   offlineLanguageCodes,
   offlineTypeMatches,
+  OFFLINE_PAGE_SIZE,
+  paginateOfflineDefinitions,
+  sortOfflineDefinitionsByType,
 } from '../../core/offline-filter.js';
 import { languageName } from '../../core/languages.js';
 import { offlineDefinitionLanguages, prepareOfflineDefinitions } from '../../core/offline-catalog.js';
@@ -189,4 +193,42 @@ test('install and update actions are disabled without usable parts', () => {
   assert.equal(offlineInstallAction('removed', true), 'none');
   assert.equal(offlineInstallAction('not-installed', false), 'none');
   assert.equal(offlineInstallAction('update-available', false), 'none');
+});
+
+test('mixed editions sort quran, translation, hadith, then tafsir and keep catalog order', () => {
+  const ordered = [
+    definition({ id: 'tafsir-spa5k:one', providerId: 'tafsir-spa5k', kind: 'tafsir', categories: ['tafsir'], label: 'Tafsir one' }),
+    definition({ id: 'hadith-api:bukhari:eng', providerId: 'hadith-api', kind: 'hadith', categories: ['hadith'], label: 'Bukhari' }),
+    definition({ id: 'quranenc:english_saheeh', providerId: 'quranenc', kind: 'quran', categories: ['quran-translation'], label: 'Saheeh' }),
+    definition({ id: 'quranpedia:core', providerId: 'quranpedia', kind: 'quran', categories: ['quran', 'quran-translation'], label: 'Core' }),
+    definition({ id: 'quran-api:arabic', providerId: 'quran-api', kind: 'quran', categories: ['quran'], label: 'Arabic' }),
+    definition({ id: 'quranenc:afar', providerId: 'quranenc', kind: 'quran', categories: ['quran-translation'], label: 'Afar' }),
+    definition({ id: 'unknown:thing', providerId: 'unknown', kind: 'quran', categories: ['custom' as never], label: 'Unknown' }),
+  ];
+  assert.equal(offlineCategoryRank(ordered[3]!), 0);
+  assert.equal(offlineCategoryRank(ordered[2]!), 1);
+  assert.equal(offlineCategoryRank(ordered[1]!), 2);
+  assert.equal(offlineCategoryRank(ordered[0]!), 3);
+  assert.equal(offlineCategoryRank(ordered[6]!), 4);
+  assert.deepEqual(
+    sortOfflineDefinitionsByType(ordered).map(item => item.id),
+    ['quranpedia:core', 'quran-api:arabic', 'quranenc:english_saheeh', 'quranenc:afar', 'hadith-api:bukhari:eng', 'tafsir-spa5k:one', 'unknown:thing'],
+  );
+});
+
+test('pagination slices the filtered list and reports whether more rows remain', () => {
+  const many = Array.from({ length: OFFLINE_PAGE_SIZE + 5 }, (_, index) => definition({
+    id: `quranenc:item-${index}`,
+    providerId: 'quranenc',
+    kind: 'quran',
+    categories: ['quran-translation'],
+    label: `Item ${index}`,
+  }));
+  const first = paginateOfflineDefinitions(many);
+  assert.equal(first.total, OFFLINE_PAGE_SIZE + 5);
+  assert.equal(first.visible.length, OFFLINE_PAGE_SIZE);
+  assert.equal(first.hasMore, true);
+  const second = paginateOfflineDefinitions(many, OFFLINE_PAGE_SIZE * 2);
+  assert.equal(second.visible.length, many.length);
+  assert.equal(second.hasMore, false);
 });

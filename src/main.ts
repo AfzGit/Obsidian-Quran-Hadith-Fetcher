@@ -215,6 +215,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private smartCatalogRetryAt=0;
   /** Per-database backoff after a failed install attempt. */
   private readonly smartInstallRetryAt=new Map<string,number>();
+  /** Catalog definitions derived from the last catalog object read this session. */
+  private offlineCatalogMemo:{source:unknown;definitions:OfflineDatabaseDefinition[]}|null=null;
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());
@@ -367,6 +369,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
    */
   private async loadOfflineCatalog():Promise<{catalog:OfflineDatabaseDefinition[];installed:InstalledOfflineDatabase[];info:OfflineCatalogInfo}> {
     const cached=await this.offlineCatalogStore.read();
+    let definitions:OfflineDatabaseDefinition[];
+    if(this.offlineCatalogMemo?.source===cached){
+      definitions=this.offlineCatalogMemo.definitions;
+    }else{
+      definitions=cached ? catalogDefinitionsFromManifest(cached.manifest) : [];
+      this.offlineCatalogMemo={source:cached,definitions};
+    }
     let installed:InstalledOfflineDatabase[]=[];
     try {
       installed=await this.offlineStore.listInstalled();
@@ -379,7 +388,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       ...(cached ? {fetchedAt:cached.fetchedAt} : {}),
     };
     return {
-      catalog:cached ? catalogDefinitionsFromManifest(cached.manifest) : [],
+      catalog:definitions,
       installed,
       info,
     };

@@ -47,7 +47,11 @@ export function formatHadithFetchPlaceholder({
   referenceLabel: string;
   url: string;
 }): string {
-  return `> [!info] Fetching ${collectionName} ${referenceLabel} From ${url}…`;
+  const number = referenceLabel.trim().replace(/^#+/u, '');
+  return [
+    `> [!info] Fetching ${collectionName} #${number}…`,
+    `> - 🔗 URL: [${url}](${url})`,
+  ].join('\n');
 }
 
 /**

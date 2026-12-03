@@ -2,7 +2,7 @@ import { DEFAULT_FORMATTING, type FormattingConfig } from '../core/formatting';
 import { DEFAULT_REPLACEMENT_RULES, type ReplacementRule } from '../core/normalization';
 import type { HadithLinkDestination, QuranWebsite } from '../core/url';
 import type { OutputOptions, QuranRangeMode } from '../domain/models';
-import { defaultCommandVisibility, type CommandVisibility } from '../core/commands';
+import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
 
 export interface Settings {
   schemaVersion:number;
@@ -93,7 +93,7 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 // settings test. Adding a persisted field without that safety net leaves existing
 // users with `undefined` after upgrade.
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion:18, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
+  schemaVersion:19, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
@@ -185,11 +185,18 @@ export function migrateSettings(raw:unknown):Settings {
   const allLegacyCommandsWereEnabled = isPreV13Settings
     && !!sourceCommandVisibility
     && legacyAllEnabledIds.every(id => normalizedCommandVisibility[id] === true);
-  const migratedCommandVisibility = allLegacyCommandsWereEnabled
-    ? knownDefaults
-    : { ...knownDefaults, ...normalizedCommandVisibility };
+  const migratedCommandVisibility = {
+    ...(allLegacyCommandsWereEnabled ? knownDefaults : { ...knownDefaults, ...normalizedCommandVisibility }),
+  };
+  // 1.9.0 exposes every command by default. Older profiles stored the previous
+  // defaults as explicit `false` values, so a one-time schema bump reveals the
+  // formerly hidden set; a later explicit hide is preserved because it carries
+  // the new schema version.
+  if (source.schemaVersion === undefined || source.schemaVersion < 19) {
+    for (const id of COMMANDS_ENABLED_IN_V19) migratedCommandVisibility[id] = true;
+  }
   return {
-    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:18, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
+    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:19, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
     hadithProvider:removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : (typeof source.hadithProvider==='string' && source.hadithProvider.trim() ? source.hadithProvider : DEFAULT_SETTINGS.hadithProvider),
     hadithLinkDestination:source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion),

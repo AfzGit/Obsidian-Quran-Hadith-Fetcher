@@ -246,6 +246,49 @@ test('Quranpedia fetches the selected translation online when only Arabic is ins
   assert.ok(calls.some(url => url.includes('/translation/1947/1')));
 });
 
+test('Quranpedia keeps online text for an installed translation row with an empty cell', async () => {
+  const http: HttpClient = {
+    getText: async () => { throw new Error('not used'); },
+    getJson: async <T>(url: string) => {
+      if (url.includes('/mushafs/1/1')) {
+        return { status: 200, headers: {}, json: [
+          { number: 1, text: 'Network Arabic one' },
+          { number: 2, text: 'Network Arabic two' },
+        ] as T };
+      }
+      if (url.includes('/translation/1947/1')) {
+        return { status: 200, headers: {}, json: [
+          { ayah_number: 1, translation_text: 'Online English one' },
+          { ayah_number: 2, translation_text: 'Online English two' },
+        ] as T };
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    },
+  };
+  const store: OfflineDatabaseStore = {
+    listInstalled: async () => [
+      quranpediaInstalled('quranpedia:core', 'Quranpedia - Core Database'),
+      quranpediaInstalled('quranpedia:translation-1947', 'Saheeh International — English', 'quran-translation'),
+    ],
+    getJson: async <T>(id: string, part: string) => {
+      if (id === 'quranpedia:core' && part === 'mushafs-1') return quranpediaMushaf() as T;
+      if (id === 'quranpedia:translation-1947' && part === 'file') {
+        return quranpediaTranslation(['Installed English one', '']) as T;
+      }
+      return null;
+    },
+    install: async () => { throw new Error('not used'); },
+    remove: async () => {},
+  };
+  const provider = new QuranpediaProvider(http, () => false, store);
+  const result = await provider.fetchQuran(
+    { kind: 'quran', surah: 1, startAyah: 1, endAyah: 2 },
+    { id: '1947', language: 'en', name: 'Saheeh International', providerId: 'quranpedia' },
+    { signal: new AbortController().signal },
+  );
+  assert.deepEqual(result.ayahs.map(ayah => ayah.translation?.text), ['Installed English one', 'Online English two']);
+});
+
 test('Quranpedia lists and reads an installed translation when the online catalog is unavailable', async () => {
   const store: OfflineDatabaseStore = {
     listInstalled: async () => [

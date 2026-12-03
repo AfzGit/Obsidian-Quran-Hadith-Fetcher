@@ -291,19 +291,33 @@ export function formatHadith(result: HadithResult, cfg: FormattingConfig, option
   const arabicText = result.arabic ?? '(Arabic: Not found)';
   const englishText = result.english ?? '(English: Not found)';
   const pushWrapped = (text:string) => lines.push(wrapLine(text, linePrefix, cfg.lineSuffix));
+  // Provider text can contain blank lines between paragraphs. Prefix every line
+  // so a `\n\n` never terminates the callout; paragraph breaks become quoted
+  // separator lines instead of bare empty lines.
+  const pushText = (text:string) => {
+    const textLines=text.replace(/\r\n?/gu,'\n').split('\n');
+    let start=0;
+    let end=textLines.length;
+    while(start<end && !textLines[start]!.trim()) start++;
+    while(end>start && !textLines[end-1]!.trim()) end--;
+    for(let index=start;index<end;index++){
+      const line=textLines[index]!;
+      lines.push(line.trim() ? wrapLine(line,linePrefix,cfg.lineSuffix) : separator);
+    }
+  };
 
   if (options.arabic) {
     if (separateIsnad) {
-      if (result.arabicIsnad) pushWrapped(result.arabicIsnad);
-      pushWrapped(arabicText);
-    } else pushWrapped(result.arabicIsnad ? `${result.arabicIsnad} ${arabicText}` : arabicText);
+      if (result.arabicIsnad) pushText(result.arabicIsnad);
+      pushText(arabicText);
+    } else pushText(result.arabicIsnad ? `${result.arabicIsnad} ${arabicText}` : arabicText);
   }
   if (options.english) {
     if (options.arabic) lines.push(separator);
     if (separateIsnad) {
-      if (result.englishIsnad) pushWrapped(result.englishIsnad);
-      pushWrapped(englishText);
-    } else pushWrapped(result.englishIsnad ? `${result.englishIsnad} ${englishText}` : englishText);
+      if (result.englishIsnad) pushText(result.englishIsnad);
+      pushText(englishText);
+    } else pushText(result.englishIsnad ? `${result.englishIsnad} ${englishText}` : englishText);
   }
   if (options.grading && result.grades.length) {
     if (lines.length) lines.push(separator);

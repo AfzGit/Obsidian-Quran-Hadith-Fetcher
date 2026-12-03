@@ -177,8 +177,12 @@
 .qhf-offline-label { display:flex; align-items:center; gap:0.4rem; font-weight:600; overflow-wrap:anywhere; }
 .qhf-offline-label-icon { display:inline-flex; align-items:center; flex:0 0 auto; color:var(--text-muted); }
 .qhf-offline-label-icon svg { width:1em; height:1em; }
+.qhf-offline-info-icon { flex:0 0 auto; color:var(--text-muted); font-weight:400; font-size:var(--font-small); cursor:help; }
+.qhf-offline-info-icon:focus-visible { outline:1px solid var(--interactive-accent); outline-offset:2px; border-radius:2px; }
 .qhf-offline-description,.qhf-offline-provider { color:var(--text-muted); font-size:var(--font-small); overflow-wrap:anywhere; }
 .qhf-offline-row button { flex:0 0 auto; }
+.qhf-offline-more { display:block; margin:0.9rem auto 0; }
+.qhf-offline-block-separator { margin:0.25rem 0 0.75rem; border:0; border-top:1px solid var(--background-modifier-border); }
 
 .qhf-offline-filters { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem; }
 .qhf-offline-language-separator { margin:0.25rem 0 0.75rem; border:0; border-top:1px solid var(--background-modifier-border); }

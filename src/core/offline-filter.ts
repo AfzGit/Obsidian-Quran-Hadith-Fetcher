@@ -96,6 +96,38 @@ export function offlineDefinitionMatches(
 }
 
 /**
+ * Type order used by the manager list: Arabic Quran, Quran translations,
+ * Hadith, then Tafsir. A mixed edition takes the first matching category.
+ */
+const OFFLINE_CATEGORY_ORDER: readonly OfflineDatabaseCategory[] = [
+  'quran',
+  'quran-translation',
+  'hadith',
+  'tafsir',
+];
+
+export function offlineCategoryRank(definition: OfflineDatabaseDefinition): number {
+  const categories = offlineDefinitionCategories(definition);
+  for (let rank = 0; rank < OFFLINE_CATEGORY_ORDER.length; rank++) {
+    if (categories.includes(OFFLINE_CATEGORY_ORDER[rank]!)) return rank;
+  }
+  return OFFLINE_CATEGORY_ORDER.length;
+}
+
+/**
+ * Stable sort by the manager's filter order. Existing catalog order is kept
+ * inside a rank so a refresh does not shuffle equal-priority rows.
+ */
+export function sortOfflineDefinitionsByType(
+  definitions: readonly OfflineDatabaseDefinition[],
+): OfflineDatabaseDefinition[] {
+  return definitions
+    .map((definition, index) => ({ definition, index, rank: offlineCategoryRank(definition) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(item => item.definition);
+}
+
+/**
  * Apply the shared type, language, downloaded and search filters. A specific
  * language never falls back to all languages: with no match the result is empty.
  */
@@ -104,6 +136,28 @@ export function filterOfflineDefinitions(
   options: OfflineFilterOptions = {},
 ): OfflineDatabaseDefinition[] {
   return definitions.filter(definition => offlineDefinitionMatches(definition, options));
+}
+
+export interface OfflineDefinitionPage {
+  visible: OfflineDatabaseDefinition[];
+  total: number;
+  hasMore: boolean;
+}
+
+/** Manager page size. Large catalogs render one page at a time. */
+export const OFFLINE_PAGE_SIZE = 80;
+
+/** Slice the already-filtered list without re-running filters or sorting. */
+export function paginateOfflineDefinitions(
+  definitions: readonly OfflineDatabaseDefinition[],
+  limit: number = OFFLINE_PAGE_SIZE,
+): OfflineDefinitionPage {
+  const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : OFFLINE_PAGE_SIZE;
+  return {
+    visible: definitions.slice(0, safeLimit),
+    total: definitions.length,
+    hasMore: definitions.length > safeLimit,
+  };
 }
 
 /** Languages that actually have at least one edition matching the non-language filters. */

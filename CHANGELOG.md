@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0
+
+- All command palette commands are now enabled by default, including provider, translation, Tafsir, offline manager, and text conversion commands. Existing profiles receive a one-time schema migration that reveals the formerly hidden set; users can hide any command again through the command visibility dialog.
+- The offline database manager now opens immediately on repeat visits: the parsed catalog and installed-database index are reused for the session, interrupted-install recovery runs once, stale `.removing-*` cleanup runs in the background, and foreground reads no longer apply retry sleeps.
+- Manager rows are compact: the label and provider/type line stay visible while description, version, install state, and size live in a hover/focus tooltip with an `(i)` affordance. Large catalogs paginate with a Load more button, and rows sort Quran → Quran translation → Hadith → Tafsir.
+- The manager layout now brackets the “Show only downloaded” toggle and language chooser between two separators, with search below. Selecting only the Quran type filter resets the language filter to All.
+- Hadith preview placeholders now show `Fetching {Book} #{Number}…` followed by a linked `🔗 URL` line.
+- Hadith body text with paragraph breaks stays inside a single quote callout; every line is quoted and blank lines become callout separator lines.
+- Quranpedia keeps the installed translation even when a row is empty, filling only missing cells from the online response.
+- Added regression tests for command migration, compact-row sorting/pagination, Hadith callout containment, placeholder formatting, and the offline database cache/cleanup path.
+
 ## 1.8.0
 
 - Added offline database support for the published Quranpedia and QuranEnc JSON datasets. QuranEnc keeps SQLite and CSV as the primary sources and now falls back to `quranenc-rows-v1` translation mirrors and the `quranenc-csv-v1` Arabic mirror when those binaries are absent or are actually JSON.

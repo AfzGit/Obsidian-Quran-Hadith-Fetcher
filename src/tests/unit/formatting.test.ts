@@ -248,6 +248,15 @@ test('Quran standard English display-name regression',()=>{
   assert.match(out,/\[Surah Al-Fatihah, 2:255-257\]/);
 });
 
+test('Hadith paragraph breaks stay inside one quote callout',()=>{
+  const result:HadithResult={...h,english:'Heraclius at Ilyāʾ (Jerusalem).\n\nHeraclius called them…',grades:[]};
+  const out=formatHadith(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false});
+  const lines=out.split('\n');
+  assert.equal(lines.every(line=>line.startsWith('>')),true);
+  assert.equal(lines.includes(''),false);
+  assert.match(out,/Heraclius at Ilyāʾ \(Jerusalem\)\.\n>\n> Heraclius called them…/);
+});
+
 test('Hadith range formatting renders each referenced hadith',()=>{
   const results=[1,2].map(number=>({kind:'hadith' as const,reference:{kind:'hadith' as const,collectionId:'bukhari',hadithNumber:number},collectionName:'Sahih Al-Bukhari',arabic:`AR${number}`,english:`EN${number}`,grades:[],source:{providerId:'hadith-api',providerName:'hadith-api',sourceUrl:`https://example/${number}`,retrievedAt:'now'}}));
   const output=formatHadithRange(results,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false});

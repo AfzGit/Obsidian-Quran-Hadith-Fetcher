@@ -134,6 +134,11 @@ function store(adapter: FakeAdapter): ObsidianOfflineDatabaseStore {
   return new ObsidianOfflineDatabaseStore(app as never, PLUGIN_ID, [0]);
 }
 
+function storeWithRetries(adapter: FakeAdapter, retryDelays: number[]): ObsidianOfflineDatabaseStore {
+  const app = { vault: { configDir: '.obsidian', adapter } };
+  return new ObsidianOfflineDatabaseStore(app as never, PLUGIN_ID, retryDelays);
+}
+
 function textHttp(text: string): HttpClient {
   return {
     getText: async () => ({ status: 200, text, headers: {} }),
@@ -259,7 +264,7 @@ test('removal renames the database first and deletes it in the background', asyn
   const listing = await adapter.list(ROOT);
   assert.equal(listing.folders.some(folder => folder.includes('.removing-')), true);
   adapter.clearFailures();
-  await service.recoverInterruptedInstalls();
+  await service.cleanupStaleRemovingDirectories();
   const after = await adapter.list(ROOT);
   assert.equal(after.folders.some(folder => folder.includes('.removing-')), false);
 });
@@ -438,5 +443,80 @@ test('aborting the initiating install rejects every concurrent waiter', async ()
   await assert.rejects(() => first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
   await assert.rejects(() => second, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
   assert.deepEqual(await service.listInstalled(), []);
+});
+
+test('a warm listInstalled reuses the cached index without rereading manifests', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  await service.listInstalled();
+  // Let the one-time background cleanup finish before measuring the warm path.
+  await new Promise(resolve => setTimeout(resolve, 5));
+
+  let manifestReads = 0;
+  const originalRead = adapter.read.bind(adapter);
+  adapter.read = async (path: string) => {
+    if (path.endsWith('/manifest.json')) manifestReads++;
+    return originalRead(path);
+  };
+  const second = await service.listInstalled();
+  assert.equal(second.length, 1);
+  assert.equal(manifestReads, 0);
+});
+
+test('installing and removing invalidate the cached installed index', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  assert.equal(service.cachedInstalled(), null);
+  await service.listInstalled();
+  assert.equal(service.cachedInstalled()?.length, 1);
+  await service.remove(ID);
+  assert.equal(service.cachedInstalled(), null);
+});
+
+test('stale removing folders are cleaned in the background after listing', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const stale = `${ROOT}/${ENCODED}.removing-1-abc`;
+  void adapter.mkdir(ROOT);
+  void adapter.mkdir(stale);
+  adapter.files.set(`${stale}/book.json`, '{}');
+
+  const installed = await service.listInstalled();
+  assert.deepEqual(installed, []);
+  for (let attempt = 0; attempt < 200 && adapter.has(stale); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  assert.equal(adapter.has(stale), false);
+});
+
+test('the manager-open path never sleeps on retry delays', async () => {
+  const adapter = new FakeAdapter();
+  const service = storeWithRetries(adapter, [600]);
+  const broken = `${ROOT}/${ENCODED}.installing-1-abc`;
+  void adapter.mkdir(ROOT);
+  void adapter.mkdir(broken);
+  // A manifest whose part file is missing is unusable, so recovery attempts a
+  // synchronous removal. The adapter keeps failing that removal.
+  adapter.files.set(`${broken}/manifest.json`, JSON.stringify({
+    version: 1,
+    id: ID,
+    providerId: 'test',
+    kind: 'hadith',
+    label: 'Test Book',
+    description: '',
+    installedAt: 1,
+    sizeBytes: 1,
+    parts: { book: { fileName: 'book.json', bytes: 1 } },
+  }));
+  adapter.fail('remove', path => path.includes('.installing-') || path.includes('.removing-'));
+
+  const started = Date.now();
+  const installed = await service.listInstalled();
+  const elapsed = Date.now() - started;
+  assert.deepEqual(installed, []);
+  assert.ok(elapsed < 300, `foreground listInstalled took ${elapsed}ms`);
+  adapter.clearFailures();
 });
 

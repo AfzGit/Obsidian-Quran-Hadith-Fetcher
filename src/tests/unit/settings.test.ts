@@ -6,9 +6,10 @@ import { COMMAND_DEFINITIONS } from '../../core/commands';
 
 
 
-test('command palette defaults expose only fetch, normalization, and health commands',()=>{
+test('command palette defaults expose every command',()=>{
   const enabled=COMMAND_DEFINITIONS.filter(command=>command.defaultEnabled).map(command=>command.id);
-  assert.deepEqual(enabled,['fetch-quran','fetch-hadith','all-in-one','all-in-one-tab','check-provider-health','normalize-salutations']);
+  assert.deepEqual(enabled, COMMAND_DEFINITIONS.map(command=>command.id));
+  assert.equal(COMMAND_DEFINITIONS.every(command=>command.defaultEnabled),true);
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-quran')?.name,'Fetch Quran');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-hadith')?.name,'Fetch Hadith');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-quran-provider')?.name,'Set Quran content provider');
@@ -18,7 +19,7 @@ test('command palette defaults expose only fetch, normalization, and health comm
 });
 
 test('defaults are stable',()=>{
-  assert.equal(DEFAULT_SETTINGS.schemaVersion,18);
+  assert.equal(DEFAULT_SETTINGS.schemaVersion,19);
   assert.equal(DEFAULT_SETTINGS.quranProvider,'alquran-cloud');
   assert.equal(DEFAULT_SETTINGS.hadithProvider,'hadith-api');
   assert.equal(DEFAULT_SETTINGS.quranLanguage,'en');
@@ -41,15 +42,15 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['fetch-hadith'],true);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['normalize-salutations'],true);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['check-provider-health'],true);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-provider'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-language'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-translation'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-website'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-hadith-provider'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-hadith-translation'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['manage-offline-databases'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['convert-ra'],false);
-  assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],false);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-provider'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-language'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-translation'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-quran-website'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-hadith-provider'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['set-hadith-translation'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['manage-offline-databases'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['convert-ra'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.tafsir,false);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
@@ -86,7 +87,7 @@ test('migration keeps legacy output preferences in separate last-used options',(
   assert.equal(migrated.lastQuranOptions.link,false);
   assert.equal(migrated.lastHadithOptions.grading,false);
   assert.equal(migrated.lastHadithOptions.link,false);
-  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.quranProvider,'alquran-cloud');
   assert.equal(migrated.formatting.ayahNumberOpen,'⟪');
   assert.equal(migrated.formatting.ayahNumberClose,'⟫');
@@ -228,7 +229,7 @@ test('legacy command ids migrate to renamed commands',()=>{
     'check-provider-health':true,
     'disable-all-text-conversions':true,
   } as any});
-  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.commandVisibility['fetch-quran'],false);
   assert.equal(migrated.commandVisibility['fetch-hadith'],true);
   assert.equal(migrated.commandVisibility['normalize-salutations'],true);
@@ -241,19 +242,39 @@ test('legacy command ids migrate to renamed commands',()=>{
 test('v12 untouched command visibility adopts the new command defaults',()=>{
   const legacyAllEnabled=Object.fromEntries(COMMAND_DEFINITIONS.map(command=>[command.id,true]));
   const migrated=migrateSettings({schemaVersion:12,commandVisibility:legacyAllEnabled});
-  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.commandVisibility['fetch-quran'],true);
   assert.equal(migrated.commandVisibility['fetch-hadith'],true);
   assert.equal(migrated.commandVisibility['normalize-salutations'],true);
   assert.equal(migrated.commandVisibility['check-provider-health'],true);
+  assert.equal(migrated.commandVisibility['set-quran-provider'],true);
+  assert.equal(migrated.commandVisibility['convert-ra'],true);
+});
+
+test('v18 command visibility reveals all formerly hidden commands once',()=>{
+  const legacyHidden=Object.fromEntries(COMMAND_DEFINITIONS.map(command=>[
+    command.id,
+    !['set-quran-provider','set-quran-language','set-quran-translation','set-quran-website','set-hadith-provider','set-hadith-translation','set-hadith-website','set-tafsir-provider','set-tafsir-book','set-tafsir-language','manage-offline-databases','convert-ra','toggle-text-conversions'].includes(command.id),
+  ]));
+  const migrated=migrateSettings({schemaVersion:18,commandVisibility:legacyHidden});
+  assert.equal(migrated.schemaVersion,19);
+  assert.equal(migrated.commandVisibility['set-quran-provider'],true);
+  assert.equal(migrated.commandVisibility['manage-offline-databases'],true);
+  assert.equal(migrated.commandVisibility['toggle-text-conversions'],true);
+});
+
+test('a v19 explicit command hide is preserved',()=>{
+  const migrated=migrateSettings({schemaVersion:19,commandVisibility:{'set-quran-provider':false,'fetch-quran':false}});
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.commandVisibility['set-quran-provider'],false);
-  assert.equal(migrated.commandVisibility['convert-ra'],false);
+  assert.equal(migrated.commandVisibility['fetch-quran'],false);
+  assert.equal(migrated.commandVisibility['manage-offline-databases'],true);
 });
 
 test('current v13 command visibility is not mistaken for legacy defaults',()=>{
   const allEnabled=Object.fromEntries(COMMAND_DEFINITIONS.map(command=>[command.id,true]));
   const migrated=migrateSettings({schemaVersion:13,commandVisibility:allEnabled});
-  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.commandVisibility['set-quran-provider'],true);
   assert.equal(migrated.commandVisibility['convert-ra'],true);
   assert.equal(migrated.commandVisibility['toggle-text-conversions'],true);
@@ -268,7 +289,7 @@ test('new settings migrate safely and preserve customized command visibility',()
   assert.equal(migrated.commandVisibility['fetch-hadith'],true);
   assert.equal(migrated.commandVisibility['normalize-salutations'],true);
   assert.equal(migrated.commandVisibility['check-provider-health'],true);
-  assert.equal(migrated.commandVisibility['set-quran-provider'],false);
+  assert.equal(migrated.commandVisibility['set-quran-provider'],true);
 });
 
 test('invalid fetch limits fall back to safe defaults',()=>{
@@ -286,7 +307,7 @@ test('fetch limits above the cap are clamped',()=>{
 
 test('an empty persisted object receives every current default',()=>{
   const migrated=migrateSettings({});
-  assert.equal(migrated.schemaVersion,18);
+  assert.equal(migrated.schemaVersion,19);
   assert.equal(migrated.quranProvider,DEFAULT_SETTINGS.quranProvider);
   assert.equal(migrated.hadithProvider,DEFAULT_SETTINGS.hadithProvider);
   assert.equal(migrated.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit);
