@@ -5,6 +5,7 @@ import { OfflineDatabaseRequiredError } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+import type { SmartDownloadHandler } from '../../core/smart-download';
 import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE } from './release';
 
 /** Fallback snapshot date; downloads resolve the newest published `sunnahcom-*` release. */
@@ -190,8 +191,8 @@ function assetUrl(file:string,tag:string):string{
  * served entirely from the vault's offline database store.
  */
 export class SunnahComProvider implements HadithProvider{
-  readonly metadata:ProviderMetadata={id:'sunnahcom',name:'Sunnah.com (offline use)',kind:'hadith',baseUrl:'https://sunnah.com',projectUrl:'https://sunnah.com'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false};
+  readonly metadata:ProviderMetadata={id:'sunnahcom',name:'Sunnah.com (December dataset)',kind:'hadith',baseUrl:'https://sunnah.com',projectUrl:'https://sunnah.com'};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
   private readonly books=new Map<string,{revision:string|null;data:unknown}>();
   private readonly indexes=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   private readonly loads=new Map<string,Promise<unknown>>();
@@ -199,7 +200,7 @@ export class SunnahComProvider implements HadithProvider{
   // letting a long session hold several complete datasets in RAM.
   private readonly maxMemoryBooks=2;
 
-  constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient){}
+  constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient,private readonly smartDownload?:SmartDownloadHandler){}
 
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{
     return BOOKS.map(({id,name,providerId,author})=>normalizeHadithCollectionMetadata({id,name,providerId,...(author?{author}:{})}));
@@ -305,9 +306,27 @@ export class SunnahComProvider implements HadithProvider{
     return index;
   }
 
+  /**
+   * A first read of a missing book can install the published December dataset
+   * through the same Smart Download path as the whole-book JSON providers.
+   * `undefined` means "fall back to the existing download prompt".
+   */
+  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown|undefined>{
+    if(!this.smartDownload)return undefined;
+    const databaseId=this.databaseId(collectionId);
+    const installed=await this.smartDownload(databaseId,ctx.signal).catch(()=>false);
+    if(!installed)return undefined;
+    const data=await this.offline.getJson<unknown>(databaseId,'book');
+    return data ?? undefined;
+  }
+
+  private async installedRevision(databaseId:string):Promise<string|null>{
+    return this.offline.revision ? this.offline.revision(databaseId).catch(()=>null) : null;
+  }
+
   private async loadBook(book:SunnahBook,ctx:FetchContext):Promise<unknown>{
     const databaseId=this.databaseId(book.id);
-    const revision=this.offline.revision ? await this.offline.revision(databaseId).catch(()=>null) : null;
+    const revision=await this.installedRevision(databaseId);
     const cached=this.books.get(book.id);
     if(cached&&(revision===null||revision===cached.revision)){
       this.books.delete(book.id);
@@ -319,13 +338,18 @@ export class SunnahComProvider implements HadithProvider{
     if(existingLoad)return existingLoad;
 
     const load=(async():Promise<unknown>=>{
-      const data=await this.offline.getJson<unknown>(databaseId,'book');
+      let data=await this.offline.getJson<unknown>(databaseId,'book');
+      // An installed read is authoritative. Only a missing book is offered to
+      // Smart Download, so an existing install never triggers a reinstall.
+      if(data===null||data===undefined) data=await this.trySmartDownload(book.id,ctx);
       if(data===null||data===undefined){
         const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
         throw new OfflineDatabaseRequiredError(this.metadata.id,databaseId,book.name,snapshot.date,snapshot.tag);
       }
       if(ctx.signal.aborted)throw new AppError('Operation cancelled.','cancelled');
-      this.rememberBook(book.id,revision,data);
+      // Re-read the revision after a possible install so the hot-book cache is
+      // invalidated correctly if the dataset is replaced later.
+      this.rememberBook(book.id,await this.installedRevision(databaseId),data);
       return data;
     })();
     this.loads.set(book.id,load);

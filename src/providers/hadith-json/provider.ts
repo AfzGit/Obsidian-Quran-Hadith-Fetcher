@@ -265,7 +265,12 @@ export class HadithJsonProvider implements HadithProvider{
   private async loadBook(collectionId:string,ctx:FetchContext):Promise<unknown>{
     // Installed database is authoritative and is deliberately checked first.
     const offline=await this.offline?.getJson<unknown>(`hadith-json:${collectionId}`,'book');
-    if(offline!==null&&offline!==undefined)return offline;
+    if(offline!==null&&offline!==undefined){
+      // Warm the provider's hot-book cache after a reinstall or a fresh session;
+      // the next navigation then reuses both the parsed book and its index.
+      if(this.cacheEnabled())this.rememberBook(collectionId,offline);
+      return offline;
+    }
 
     // Single-flight the whole load so concurrent requests cannot all miss the same
     // cache and re-download (or reinstall) the book.
@@ -278,7 +283,10 @@ export class HadithJsonProvider implements HadithProvider{
       // not just an invisible persistent-cache entry. A declined or failed install
       // falls through to the existing cache/network path.
       const installed=await this.trySmartDownload(collectionId,ctx);
-      if(installed!==undefined)return installed;
+      if(installed!==undefined){
+        if(this.cacheEnabled())this.rememberBook(collectionId,installed);
+        return installed;
+      }
 
       if(this.cacheEnabled()){
         const memory=this.bookMemoryCache.get(collectionId);

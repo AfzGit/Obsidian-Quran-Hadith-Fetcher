@@ -8,8 +8,8 @@ import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
-import { fetchHadithReferencesWithMisses } from './core/hadith-references';
-import { formatMissingHadithCallouts } from './core/hadith-errors';
+import { fetchHadithReferencesWithMisses, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
+import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
 import { AYAH_COUNTS, validateHadithReference, validateQuranReference } from './parsing/validation';
@@ -42,7 +42,7 @@ import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOff
 import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewNavigation, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -209,6 +209,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private readonly ambientController=new AbortController();
   /** Loading-state reporter for the currently open Output Options modal, if any. */
   private activeFetchProgress?:FetchProgressReporter;
+  /** Only the newest Hadith preview fetch may replace preview sections. */
+  private hadithFetchGeneration=0;
   /** Backoff for a failed Smart Download catalog request, so offline fetches stay fast. */
   private smartCatalogRetryAt=0;
   /** Per-database backoff after a failed install attempt. */
@@ -235,7 +237,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
     this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
-    this.registry.registerHadith(new SunnahComProvider(this.offlineStore, this.http));
+    this.registry.registerHadith(new SunnahComProvider(this.offlineStore, this.http, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
@@ -1357,93 +1359,237 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     ));
   }
 
-  private async fetchAndInsertHadith(editor:Editor|null, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewTarget, back?:()=>void, progress?:FetchProgressReporter) {
+  /**
+   * Resolve the host shown in a Hadith placeholder before any request starts.
+   * Whole-book providers prefer the published dataset host when Smart Download
+   * can install it; every other provider uses its own base URL.
+   */
+  private async hadithPlaceholderDomain(provider:import('./domain/provider').HadithProvider,refs:readonly HadithReference[]):Promise<string> {
+    if(provider.capabilities.wholeBookDownload && this.pluginSettings.smartDownloadDatabases!==false){
+      const collectionId=refs[0]?.collectionId;
+      if(collectionId){
+        try{
+          const cached=await this.offlineCatalogStore.read();
+          if(cached){
+            const definition=findSmartDownloadDefinition(catalogDefinitionsFromManifest(cached.manifest),`${provider.metadata.id}:${collectionId}`);
+            const url=definition?.parts[0]?.url;
+            if(url) return downloadDomain(url);
+          }
+        }catch{ /* fall back to the provider host */ }
+      }
+    }
+    return downloadDomain(provider.metadata.baseUrl);
+  }
+
+  private hadithCollectionName(collections:CollectionDefinition[]|undefined,collectionId:string):string {
+    return collections?.find(collection=>collection.id===collectionId)?.name ?? collectionId;
+  }
+
+  /**
+   * Navigation must survive a cancelled or superseded operation. Reusing the live
+   * operation keeps Insert and Back working; when another command has cancelled
+   * it, begin a fresh operation instead of silently doing nothing.
+   */
+  private hadithPreviewNavigation(options:{
+    editor:Editor|null;
+    refs:readonly HadithReference[];
+    id:number;
+    signal:AbortSignal;
+    opts:OutputOptions;
+    collections?:CollectionDefinition[];
+    modal:PreviewTarget;
+    back?:()=>void;
+  }):PreviewNavigation {
+    const {editor,refs,id,signal,opts,collections,modal,back}=options;
+    const navigationStep=hadithNavigationStep(refs);
+    const currentOperation=()=>this.operations.isCurrent(id) ? {id,signal} : this.operations.begin();
+    const navigate=(next:readonly HadithReference[])=>{
+      const operation=currentOperation();
+      void this.fetchAndInsertHadith(editor,next,operation.id,operation.signal,opts,collections,modal,back);
+    };
+    return {
+      currentReference:hadithReferenceLabel(refs),
+      onBack:back ?? (editor ? () => {
+        const operation=currentOperation();
+        void this.chooseHadithOptions(editor,refs,operation.id,operation.signal,collections,opts);
+      } : undefined),
+      onPrevious:()=>navigate(shiftHadithReferences(refs,-1,navigationStep)),
+      onNext:()=>navigate(shiftHadithReferences(refs,1,navigationStep)),
+      onShiftPrevious:()=>navigate(shiftHadithSelection(refs,-1)),
+      onShiftNext:()=>navigate(shiftHadithSelection(refs,1)),
+      onDecreaseRange:()=>navigate(resizeHadithReferences(refs,-1)),
+      onIncreaseRange:()=>navigate(resizeHadithReferences(refs,1)),
+      onDecreaseRangeBy5:()=>navigate(resizeHadithReferences(refs,-1,5)),
+      onIncreaseRangeBy5:()=>navigate(resizeHadithReferences(refs,1,5)),
+      onGoTo:value => {
+        const collectionId=refs[0]?.collectionId;
+        if(!collectionId) return;
+        const parsed=parseHadithReferences(value.includes(':')?value:`${collectionId}:${value}`);
+        if(!parsed){new Notice('Invalid Hadith reference.');return;}
+        navigate(clampHadithReferences(parsed));
+      },
+    };
+  }
+
+  /** Normalize and format the found and missing parts of one requested reference. */
+  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider):string {
+    const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
+    const transformed:HadithResult[]=outcome.results.map(result=>{
+      const gradedResult=applyDefaultHadithGrading(result);
+      // Shallow copies keep provider-owned objects untouched while the pipeline
+      // replaces the fields it normalizes.
+      const item:HadithResult={...gradedResult,source:{...gradedResult.source}};
+      if (item.arabicIsnad) item.arabicIsnad=normalizeArabic(item.arabicIsnad);
+      if (item.arabic) item.arabic=normalizeArabic(item.arabic);
+      if (item.englishIsnad) item.englishIsnad=normalizeEnglish(item.englishIsnad);
+      if (item.english) item.english=normalizeEnglish(item.english);
+      item.grades=normalizeGrades(item.grades);
+      const destination=hadithLinkDestinationForReference(this.pluginSettings.hadithLinkDestination,provider.metadata.id,item.reference.collectionId,item.reference.referenceSystem === 'provider');
+      if (destination) {
+        const link=buildHadithSourceUrl(destination,item.reference.collectionId,item.reference.hadithNumber);
+        if(link) item.source.sourceUrl=link;
+      }
+      return item;
+    });
+    const hadithMarkdown=transformed.length===0
+      ? ''
+      : transformed.length===1
+        ? formatHadith(transformed[0]!, {...this.pluginSettings.formatting,showLink:opts.link}, opts)
+        : formatHadithRange(transformed, {...this.pluginSettings.formatting,showLink:opts.link}, opts);
+    // A missing reference is rendered inside the already-open preview instead
+    // of throwing, so found Hadith and the modal both survive the attempt.
+    const missingMarkdown=formatMissingHadithCallouts(outcome.missing.map(miss=>({
+      collectionName:this.hadithCollectionName(collections,miss.reference.collectionId),
+      reference:miss.reference,
+      details:errorToNotice(miss.error),
+    })));
+    return [hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n');
+  }
+
+  /**
+   * Fetch Hadith in the preview. The modal opens immediately with one placeholder
+   * per requested reference; each placeholder is replaced as that reference
+   * settles, so a slow install never leaves the user staring at a blank dialog.
+   */
+  private async fetchAndInsertHadith(editor:Editor|null, refs:readonly HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewTarget, back?:()=>void, progress?:FetchProgressReporter) {
     this.activeFetchProgress=progress;
+    const generation=++this.hadithFetchGeneration;
+    const isCurrent=()=>generation===this.hadithFetchGeneration && this.operations.isCurrent(id);
+    let modal:PreviewTarget|undefined=preview;
     try {
       progress?.('fetching');
-      refs=clampHadithReferences(refs);
+      const clamped=clampHadithReferences(refs);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
+
+      const domain=await this.hadithPlaceholderDomain(provider,clamped);
+      const sections=new Map<number,string>();
+      clamped.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({
+        collectionName:this.hadithCollectionName(collections,reference.collectionId),
+        referenceLabel:hadithReferenceLabel([reference]),
+        domain,
+      })));
+      const compose=()=>clamped.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
+
+      const target=preview ?? new PreviewModal(
+        this.app,
+        compose(),
+        edited => { if (editor) this.insertMarkdownBelowCursor(editor,edited); },
+      );
+      modal=target;
+      target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back}));
+      if(preview) target.setMarkdown(compose());
+      else this.openCommandModal('hadith-flow', target as PreviewModal);
+      if(!isCurrent()) return;
+
       const translations = await provider.listTranslations({signal});
       const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];
       if(!translation) throw new AppError('No Hadith translation is configured for this provider.','validation');
-      const local = await this.hadithRequestIsLocal(provider, refs, translation.id);
+      if(!isCurrent()) return;
+
+      const local = await this.hadithRequestIsLocal(provider, clamped, translation.id);
+      if(!isCurrent()) return;
       if(!local && provider.capabilities.wholeBookDownload){
-        const collectionName=collections?.find(collection=>collection.id===refs[0]?.collectionId)?.name ?? refs[0]?.collectionId ?? 'the selected book';
+        const collectionName=this.hadithCollectionName(collections,clamped[0]?.collectionId ?? '');
         progress?.('downloading',`Downloading ${collectionName} — this provider downloads the whole book the first time.`);
       }
-      const outcome = await fetchHadithReferencesWithMisses(provider, refs, translation, {signal}, local ? Number.POSITIVE_INFINITY : this.pluginSettings.hadithFetchLimit);
-      if (!this.operations.isCurrent(id)) return;
-      const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
-      const transformed:HadithResult[]=outcome.results.map(result=>{
-        const gradedResult=applyDefaultHadithGrading(result);
-        // Shallow copies keep provider-owned objects untouched while the pipeline
-        // replaces the fields it normalizes.
-        const item:HadithResult={...gradedResult,source:{...gradedResult.source}};
-        if (item.arabicIsnad) item.arabicIsnad=normalizeArabic(item.arabicIsnad);
-        if (item.arabic) item.arabic=normalizeArabic(item.arabic);
-        if (item.englishIsnad) item.englishIsnad=normalizeEnglish(item.englishIsnad);
-        if (item.english) item.english=normalizeEnglish(item.english);
-        item.grades=normalizeGrades(item.grades);
-        const destination=hadithLinkDestinationForReference(this.pluginSettings.hadithLinkDestination,provider.metadata.id,item.reference.collectionId,item.reference.referenceSystem === 'provider');
-        if (destination) {
-          const link=buildHadithSourceUrl(destination,item.reference.collectionId,item.reference.hadithNumber);
-          if(link) item.source.sourceUrl=link;
+      if(!local && countHadithReferences(clamped) > this.pluginSettings.hadithFetchLimit){
+        throw new AppError(`Hadith fetch limit is ${this.pluginSettings.hadithFetchLimit} hadiths.`,'validation');
+      }
+
+      let firstError:unknown=undefined;
+      let offlineError:OfflineDatabaseRequiredError|undefined=undefined;
+      await mapWithConcurrency(clamped.map((reference,index)=>({reference,index})),4,async item=>{
+        if(!isCurrent() || offlineError) return;
+        try{
+          const outcome=await fetchHadithReferencesWithMisses(provider,[item.reference],translation,{signal},Number.POSITIVE_INFINITY);
+          if(!isCurrent()) return;
+          const block=this.formatHadithOutcome(outcome,collections,opts,provider);
+          sections.set(item.index,block || formatHadithFailureCallout({
+            collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
+            referenceLabel:hadithReferenceLabel([item.reference]),
+            details:'The selected provider returned no Hadith for this reference.',
+          }));
+        }catch(error){
+          if(!isCurrent()) return;
+          if(error instanceof OfflineDatabaseRequiredError) offlineError ??= error;
+          else firstError ??= error;
+          sections.set(item.index,formatHadithFailureCallout({
+            collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
+            referenceLabel:hadithReferenceLabel([item.reference]),
+            details:errorToNotice(error),
+          }));
+        }finally{
+          if(isCurrent()) target.setMarkdown(compose());
         }
-        return item;
       });
+      if(!isCurrent()) return;
+
       progress?.('formatting');
-      const hadithMarkdown=transformed.length===0
-        ? ''
-        : transformed.length===1
-          ? formatHadith(transformed[0]!, {...this.pluginSettings.formatting,showLink:opts.link}, opts)
-          : formatHadithRange(transformed, {...this.pluginSettings.formatting,showLink:opts.link}, opts);
-      // A missing reference is rendered inside the already-open preview instead
-      // of throwing, so found Hadith and the modal both survive the attempt.
-      const missingMarkdown=formatMissingHadithCallouts(outcome.missing.map(miss=>({
-        collectionName:collections?.find(collection=>collection.id===miss.reference.collectionId)?.name ?? miss.reference.collectionId,
-        reference:miss.reference,
-        details:errorToNotice(miss.error),
-      })));
-      const markdown=[hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n');
-      const modal=preview ?? new PreviewModal(
-        this.app,
-        markdown,
-        edited => { if (editor && this.operations.isCurrent(id)) this.insertMarkdownBelowCursor(editor,edited); },
-      );
-      modal.setMarkdown(markdown);
-      const navigationStep=hadithNavigationStep(refs);
-      modal.setNavigation({
-        currentReference:hadithReferenceLabel(refs),
-        onBack:back ?? (editor ? () => { if (this.operations.isCurrent(id)) void this.chooseHadithOptions(editor,refs,id,signal,collections,opts); } : undefined),
-        onPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,-1,navigationStep),id,signal,opts,collections,modal,back); },
-        onNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithReferences(refs,1,navigationStep),id,signal,opts,collections,modal,back); },
-        onShiftPrevious:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithSelection(refs,-1),id,signal,opts,collections,modal,back); },
-        onShiftNext:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,shiftHadithSelection(refs,1),id,signal,opts,collections,modal,back); },
-        onDecreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,-1),id,signal,opts,collections,modal,back); },
-        onIncreaseRange:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,1),id,signal,opts,collections,modal,back); },
-        onDecreaseRangeBy5:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,-1,5),id,signal,opts,collections,modal,back); },
-        onIncreaseRangeBy5:() => { if (this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,resizeHadithReferences(refs,1,5),id,signal,opts,collections,modal,back); },
-        onGoTo:value => {
-          const collectionId=refs[0]?.collectionId;
-          if(!collectionId) return;
-          const parsed=parseHadithReferences(value.includes(':')?value:`${collectionId}:${value}`);
-          if(!parsed){new Notice('Invalid Hadith reference.');return;}
-          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,clampHadithReferences(parsed),id,signal,opts,collections,modal,back);
-        },
-      });
-      if(!preview) this.openCommandModal('hadith-flow', modal as PreviewModal);
-    } catch (error) {
-      if(error instanceof OfflineDatabaseRequiredError){
-        if(!this.operations.isCurrent(id)) return;
-        void this.promptForOfflineCollection(error,()=>{
-          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,refs,id,signal,opts,collections,preview,back);
+      // Always apply the final composition: a fully cached item can finish without
+      // its per-item render becoming the last visible state.
+      target.setMarkdown(compose());
+
+      if(offlineError){
+        void this.promptForOfflineCollection(offlineError,()=>{
+          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,clamped,id,signal,opts,collections,target,back);
         },id);
         return;
       }
-      if (!this.operations.isCurrent(id)) return;
-      const collectionId=refs[0]?.collectionId;
+      if(firstError){
+        const collectionId=clamped[0]?.collectionId;
+        const detail=errorToNotice(firstError);
+        if(collectionId && isInternetUnavailable(firstError)){
+          new Notice(`Internet is not reachable. Check your connection.\n${detail}`,12000);
+          return;
+        }
+        if(collectionId && this.shouldOfferHadithDownload(firstError)){
+          new Notice(detail,8000);
+          void this.promptForMissingHadithBook(this.pluginSettings.hadithProvider,collectionId,firstError,()=>{
+            if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,clamped,id,signal,opts,collections,target,back);
+          },id);
+          return;
+        }
+        new Notice(detail);
+      }
+    } catch (error) {
+      if(!isCurrent()) return;
+      const fallbackRefs=clampHadithReferences(refs);
+      if(error instanceof OfflineDatabaseRequiredError){
+        void this.promptForOfflineCollection(error,()=>{
+          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,fallbackRefs,id,signal,opts,collections,modal,back);
+        },id);
+        return;
+      }
       const detail=errorToNotice(error);
+      if(modal){
+        modal.setMarkdown(formatHadithFailureCallout({
+          collectionName:this.hadithCollectionName(collections,fallbackRefs[0]?.collectionId ?? ''),
+          referenceLabel:hadithReferenceLabel(fallbackRefs),
+          details:detail,
+        }));
+      }
+      const collectionId=fallbackRefs[0]?.collectionId;
       if(collectionId && isInternetUnavailable(error)){
         new Notice(`Internet is not reachable. Check your connection.\n${detail}`,12000);
         return;
@@ -1451,11 +1597,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(collectionId && this.shouldOfferHadithDownload(error)){
         new Notice(detail,8000);
         void this.promptForMissingHadithBook(this.pluginSettings.hadithProvider,collectionId,error,()=>{
-          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,refs,id,signal,opts,collections,preview,back);
+          if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,fallbackRefs,id,signal,opts,collections,modal,back);
         },id);
         return;
       }
-      new Notice(detail);
+      if(!modal) new Notice(detail);
     } finally {
       if(this.activeFetchProgress===progress) this.activeFetchProgress=undefined;
     }

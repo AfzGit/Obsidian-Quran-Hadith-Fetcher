@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchHadithReferences, fetchHadithReferencesWithMisses, expandHadithReferenceNumbers } from '../../core/hadith-references.js';
+import { fetchHadithReferences, fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferenceNumbers } from '../../core/hadith-references.js';
 import { AppError } from '../../core/errors.js';
 import type { FetchContext, HadithProvider } from '../../domain/provider.js';
 import type { HadithReference, HadithResult, TranslationDefinition } from '../../domain/models.js';
@@ -134,6 +134,16 @@ test('reference numbers expand for cache checks',()=>{
   assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3}),[3]);
   assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3,endHadithNumber:5}),[3,4,5]);
   assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'muslim',hadithNumber:'204a'}),['204a']);
+});
+
+test('reference counts match the expanded ranges used by online limits',()=>{
+  assert.equal(countHadithReferences([{kind:'hadith',collectionId:'bukhari',hadithNumber:3}]),1);
+  assert.equal(countHadithReferences([{kind:'hadith',collectionId:'bukhari',hadithNumber:3,endHadithNumber:5}]),3);
+  assert.equal(countHadithReferences([
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:1},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:10,endHadithNumber:12},
+    {kind:'hadith',collectionId:'muslim',hadithNumber:'204a'},
+  ]),5);
 });
 
 test('missing references keep the descriptive not-found message',async()=>{

@@ -111,7 +111,7 @@ interface ReferenceJob {
 const HADITH_FETCH_CONCURRENCY = 4;
 
 /** Count expanded reference numbers without allocating an array for large ranges. */
-function expandedCount(references: readonly HadithReference[]): number {
+export function countHadithReferences(references: readonly HadithReference[]): number {
   let total = 0;
   for (const reference of references) {
     const end = reference.endHadithNumber ?? reference.hadithNumber;
@@ -166,7 +166,7 @@ export async function fetchHadithReferencesWithMisses(
   provider: HadithProvider, references: readonly HadithReference[], translation: TranslationDefinition,
   ctx: FetchContext, maximum: number,
 ): Promise<HadithFetchOutcome> {
-  if (expandedCount(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
+  if (countHadithReferences(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
 
   const jobs: ReferenceJob[] = [];
   for (const reference of references) {

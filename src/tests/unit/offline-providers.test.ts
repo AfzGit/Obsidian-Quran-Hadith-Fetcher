@@ -528,6 +528,38 @@ test('Hadith JSON installs the published book before downloading it',async()=>{
   assert.equal(networkCalls,0);
 });
 
+test('Hadith JSON reuses the installed book for the next navigation without reinstalling',async()=>{
+  let wholeBookCalls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      // The optional canonical crosswalk may still probe the network and fall back.
+      if(url.includes('/db/by_book/')) wholeBookCalls++;
+      throw new Error(`network should not be used: ${url}`);
+    },
+  };
+  const values=new Map<string,unknown>();
+  const offline=new FakeOfflineStore(values);
+  const requested:string[]=[];
+  const provider=new HadithJsonProvider(http,()=>true,offline,undefined,async databaseId=>{
+    requested.push(databaseId);
+    values.set(`${databaseId}:book`,[
+      {id:1,idInBook:1,arabic:'AR1',english:{narrator:'N1',text:'EN1'}},
+      {id:2,idInBook:2,arabic:'AR2',english:{narrator:'N2',text:'EN2'}},
+    ]);
+    return true;
+  });
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:abortSignal()});
+  const second=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:2},translation,{signal:abortSignal()});
+  assert.deepEqual(requested,['hadith-json:bukhari']);
+  assert.equal(first.english,'EN1');
+  assert.equal(second.english,'EN2');
+  assert.equal(wholeBookCalls,0);
+  // The installed book is also remembered for the cache-aware fetch-limit check.
+  assert.equal(await provider.isRangeCached([{kind:'hadith',collectionId:'bukhari',hadithNumber:2}],translation.id),true);
+});
+
 test('Hadith JSON keeps the network path when smart download declines',async()=>{
   let networkCalls=0;
   const http:HttpClient={

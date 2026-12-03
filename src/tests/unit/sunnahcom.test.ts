@@ -74,6 +74,35 @@ test('Sunnah.com reports a missing collection as a download request',async()=>{
   );
 });
 
+test('Sunnah.com exposes the December dataset display name',()=>{
+  const provider=new SunnahComProvider(new FakeOfflineStore());
+  assert.equal(provider.metadata.name,'Sunnah.com (December dataset)');
+  assert.equal(provider.capabilities.wholeBookDownload,true);
+});
+
+test('Sunnah.com installs a missing book through Smart Download before prompting',async()=>{
+  const values=new Map<string,unknown>();
+  const offline=new FakeOfflineStore(values);
+  const requested:string[]=[];
+  const provider=new SunnahComProvider(offline,undefined,async databaseId=>{
+    requested.push(databaseId);
+    values.set(`${databaseId}:book`,[row('1')]);
+    return true;
+  });
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
+  assert.deepEqual(requested,['sunnahcom:bukhari']);
+  assert.equal(result.collectionName,'Sahih Al-Bukhari');
+  assert.equal(result.english,'Narrated Umar: Actions are judged by intentions & deeds.');
+});
+
+test('Sunnah.com keeps the download prompt when Smart Download declines',async()=>{
+  const provider=new SunnahComProvider(new FakeOfflineStore(),undefined,async()=>false);
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()}),
+    (error:unknown)=>error instanceof OfflineDatabaseRequiredError && error.databaseId==='sunnahcom:bukhari',
+  );
+});
+
 test('Sunnah.com resolves combined and lettered canonical numbers',async()=>{
   const offline=new FakeOfflineStore(new Map([['sunnahcom:bukhari:book',[
     {...row('272, 273'),collection:'bukhari',englishText:'COMBINED'},

@@ -13,6 +13,12 @@
 - Whole-book caches keep two hot books instead of three; health checks run with bounded concurrency and a 10-second per-provider limit.
 - Quranpedia falls back to known translations when its catalog request fails, and provider catalogs refresh after ten minutes.
 - The offline database manager opens instantly from the catalog saved on disk and installed records instead of blocking on the network.
+- Hadith previews now open immediately with one `🔃 Fetching <book> <reference> From <host>…` placeholder per requested reference. Each placeholder is replaced independently as its fetch succeeds or fails, so a slow Smart Download install never leaves a blank modal.
+- Preview placeholders and preview navigation are generation-guarded: rapid Next/Previous, Go to, or a new fetch cannot show content from an older request.
+- `Sunnah.com (offline use)` is now the display-only name `Sunnah.com (December dataset)`. Its first missing-book fetch uses Smart Download like Hadith JSON, and the current-book/all-books prompt remains only as a fallback when Smart Download is off, unavailable, cancelled, or fails.
+- Hadith JSON and Hadith Datasets remember an installed or just-installed book in their hot cache, so Next/Previous and range changes after the first Smart Download reuse the installed data instead of reloading or reinstalling it.
+- Preview navigation recovers from a cancelled or superseded operation by starting a fresh one, so navigation keeps working after a first Smart Download without a manual re-fetch.
+- Editing the non-rendered preview updates the Markdown source. Switching **Rendered view** on now renders the latest text, and Copy/Insert use the edited value in both the preview modal and the All-in-One view.
 - The offline catalog is stored in `offline-catalog.json`, reused for 30 days, refreshed in the background when stale, and replaced only after a successful manual **Refresh Catalog** action with step-by-step progress. Failed refreshes keep the saved catalog.
 - When no catalog has ever been saved, the manager derives minimal entries from installed databases so downloaded books remain usable.
 - Hadith and Tafsir range caps now apply only to online requests; installed offline data can be fetched without the 200-Hadith or 300-Ayah provider caps.

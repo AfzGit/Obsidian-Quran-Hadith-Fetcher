@@ -424,6 +424,11 @@ export class AllInOneView extends ItemView {
     this.previewText.readOnly=false;
     this.previewText.rows=24;
     this.previewText.spellcheck=false;
+    this.previewText.addEventListener('input',()=>{
+      this.markdown=this.previewText?.value ?? '';
+      this.updatePreviewActions();
+      if(this.renderedView) void this.renderQueue.request();
+    });
     this.renderedEl=parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
 
     const controlsRow=parent.createDiv({cls:'qhf-preview-controls'});
@@ -499,7 +504,10 @@ export class AllInOneView extends ItemView {
     };
     this.insertButton=row.createEl('button',{text:'Insert',cls:'mod-cta'});
     setButtonIcon(this.insertButton,'check');
-    this.insertButton.onclick=()=>{if(this.markdown)this.host.insertMarkdown(this.markdown);};
+    this.insertButton.onclick=()=>{
+      const value=this.previewText?.value ?? this.markdown;
+      if(value)this.host.insertMarkdown(value);
+    };
 
     this.syncNavigation();
     this.updatePreviewActions();
@@ -560,13 +568,16 @@ export class AllInOneView extends ItemView {
 
   private async renderRendered():Promise<void>{
     if(!this.renderedEl) return;
+    // Direct edits with Rendered view off must be visible when it is turned on.
+    if(this.previewText) this.markdown=this.previewText.value;
+    const markdown=this.markdown;
     const generation=++this.renderGeneration;
     this.renderedEl.empty();
     // Rotate the component so repeated previews do not accumulate Markdown children.
     const previous=this.renderComponent;
     this.renderComponent=new Component();
     this.renderComponent.load();
-    await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+    await MarkdownRenderer.render(this.app,markdown,this.renderedEl,'',this.renderComponent);
     previous.unload();
     if(generation!==this.renderGeneration) return;
   }
@@ -574,7 +585,7 @@ export class AllInOneView extends ItemView {
   private async copyMarkdown():Promise<void>{
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
-      await navigator.clipboard.writeText(this.markdown);
+      await navigator.clipboard.writeText(this.previewText?.value ?? this.markdown);
       new Notice('Copied to clipboard.');
     }catch{
       new Notice('Could not copy to clipboard.');

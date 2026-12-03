@@ -131,7 +131,7 @@ You submit the initial listing once. After the plugin is accepted, users receive
 
 ## Publish the Sunnah.com offline snapshot
 
-The **Sunnah.com (offline use)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first. The staging script also copies other snapshot files such as `convert.py` and `HadithTable.sql`:
+The **Sunnah.com (December dataset)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first. The staging script also copies other snapshot files such as `convert.py` and `HadithTable.sql`:
 
 ```bash
 node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01

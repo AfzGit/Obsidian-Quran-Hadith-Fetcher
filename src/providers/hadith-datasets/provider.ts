@@ -200,7 +200,10 @@ export class HadithDatasetsProvider implements HadithProvider {
 
   private async loadBook(collectionId:string,ctx:FetchContext):Promise<unknown>{
     const offline=await this.offline?.getJson<unknown>(`hadith-datasets:${collectionId}`,'book');
-    if(offline!==null&&offline!==undefined)return offline;
+    if(offline!==null&&offline!==undefined){
+      if(this.cacheEnabled())this.rememberBook(collectionId,offline);
+      return offline;
+    }
 
     const existingLoad=this.bookLoads.get(collectionId);
     if(existingLoad)return existingLoad;
@@ -209,7 +212,10 @@ export class HadithDatasetsProvider implements HadithProvider {
       // Install the published dataset before consulting the generic caches, so the
       // first whole-book download is visible as a real installed database.
       const installed=await this.trySmartDownload(collectionId,ctx);
-      if(installed!==undefined)return installed;
+      if(installed!==undefined){
+        if(this.cacheEnabled())this.rememberBook(collectionId,installed);
+        return installed;
+      }
 
       if(this.cacheEnabled()){
         const memory=this.bookMemoryCache.get(collectionId);

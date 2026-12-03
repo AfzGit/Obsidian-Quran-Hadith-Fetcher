@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatMissingHadithCallout, formatMissingHadithCallouts } from '../../core/hadith-errors.js';
+import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallout, formatMissingHadithCallouts } from '../../core/hadith-errors.js';
 
 test('a missing Hadith renders the exact preview callout', () => {
   const markdown = formatMissingHadithCallout({
@@ -31,4 +31,27 @@ test('one callout is emitted per missing reference', () => {
   assert.equal(markdown,
     '> [!Error] ERROR: Sahih Al-Bukhari 1 Not Found!\n> one\n\n'
     + '> [!Error] ERROR: Sahih Al-Bukhari 2 Not Found!\n> two');
+});
+
+test('the fetch placeholder names the book, reference, and source host', () => {
+  assert.equal(
+    formatHadithFetchPlaceholder({
+      collectionName: 'Sahih Al-Bukhari',
+      referenceLabel: '1000-1010',
+      domain: 'raw.githubusercontent.com',
+    }),
+    '🔃 Fetching Sahih Al-Bukhari 1000-1010 From raw.githubusercontent.com…',
+  );
+});
+
+test('a non-missing failure stays inside the preview as an error callout', () => {
+  assert.equal(
+    formatHadithFailureCallout({
+      collectionName: 'Sahih Muslim',
+      referenceLabel: '204a',
+      details: 'The provider timed out.\nTry again later.',
+    }),
+    '> [!Error] ERROR: Sahih Muslim 204a Fetch Failed!\n'
+    + '> The provider timed out.\n> Try again later.',
+  );
 });

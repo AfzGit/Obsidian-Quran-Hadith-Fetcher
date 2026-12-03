@@ -897,6 +897,10 @@ export class PreviewModal extends Modal implements PreviewTarget {
   }
   private async renderMarkdown():Promise<void>{
     if(!this.renderedEl) return;
+    // The textarea is the editable source of truth. Read it at render time so an
+    // edit made with Rendered view off appears as soon as the view is toggled on.
+    if(this.textarea) this.markdown=this.textarea.value;
+    const markdown=this.markdown;
     const generation=++this.renderGeneration;
     this.renderedEl.empty();
     // MarkdownRenderer registers child components on the supplied Component. Reusing
@@ -904,7 +908,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     const previous=this.renderComponent;
     this.renderComponent=new Component();
     this.renderComponent.load();
-    await MarkdownRenderer.render(this.app,this.markdown,this.renderedEl,'',this.renderComponent);
+    await MarkdownRenderer.render(this.app,markdown,this.renderedEl,'',this.renderComponent);
     previous.unload();
     if(generation!==this.renderGeneration) return;
   }
@@ -983,6 +987,12 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.textarea.readOnly=false;
     this.textarea.rows=30;
     this.textarea.spellcheck=false;
+    // Keep the Markdown model in sync with direct edits. The coalescing queue
+    // folds rapid keystrokes into one render and leaves the textarea cursor alone.
+    this.textarea.addEventListener('input',()=>{
+      this.markdown=this.textarea.value;
+      if(this.renderedView) void this.renderQueue.request();
+    });
     this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
     const controls=this.contentEl.createDiv({cls:'qhf-preview-controls'});
     this.goToRow=controls.createDiv({cls:'qhf-preview-goto'});
