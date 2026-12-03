@@ -264,6 +264,21 @@ test('removal renames the database first and deletes it in the background', asyn
   assert.equal(after.folders.some(folder => folder.includes('.removing-')), false);
 });
 
+test('cachedInstalled is null until the index is warm and then returns copies', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  // Installing invalidates the index, so a synchronous read must report a miss.
+  assert.equal(service.cachedInstalled(), null);
+  const installed = await service.listInstalled();
+  const cached = service.cachedInstalled();
+  assert.equal(cached?.length, 1);
+  assert.notEqual(cached, installed);
+  assert.notEqual(cached?.[0], installed[0]);
+  assert.notEqual(cached?.[0]?.parts, installed[0]?.parts);
+  assert.deepEqual(service.cachedInstalled()?.[0]?.parts, ['book']);
+});
+
 test('a checksum mismatch installs nothing', async () => {
   const adapter = new FakeAdapter();
   const service = store(adapter);

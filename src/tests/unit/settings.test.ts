@@ -319,3 +319,10 @@ test('download prompts and language filter migrate safely',()=>{
   assert.equal(defaults.promptHadithBookDownload,true);
   assert.equal(defaults.offlineLanguageFilter,'all');
 });
+
+test('smart download defaults on and preserves an explicit opt-out',()=>{
+  assert.equal(DEFAULT_SETTINGS.smartDownloadDatabases,true);
+  assert.equal(migrateSettings({schemaVersion:17}).smartDownloadDatabases,true);
+  assert.equal(migrateSettings({schemaVersion:18,smartDownloadDatabases:false}).smartDownloadDatabases,false);
+  assert.equal(migrateSettings({schemaVersion:18,smartDownloadDatabases:true}).smartDownloadDatabases,true);
+});

@@ -77,6 +77,30 @@ test('Hadith Datasets loads an installed offline database before the network',as
   assert.equal(calls.length,0);
 });
 
+test('Hadith Datasets installs the published book before downloading it',async()=>{
+  const calls:string[]=[];
+  const values=new Map<string,unknown>();
+  const offline=new FakeOfflineStore(values);
+  const requested:string[]=[];
+  const provider=new HadithDatasetsProvider(makeHttp([],calls),()=>false,offline,undefined,async databaseId=>{
+    requested.push(databaseId);
+    values.set(`${databaseId}:book`,[row(1)]);
+    return true;
+  });
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
+  assert.deepEqual(requested,['hadith-datasets:bukhari']);
+  assert.equal(result.english,'EN1');
+  assert.equal(calls.length,0);
+});
+
+test('Hadith Datasets keeps the network path when smart download declines',async()=>{
+  const calls:string[]=[];
+  const provider=new HadithDatasetsProvider(makeHttp([row(1)],calls),()=>false,new FakeOfflineStore(),undefined,async()=>false);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
+  assert.equal(result.english,'EN1');
+  assert.equal(calls.length,1);
+});
+
 test('Hadith Datasets does not apply the online range cap to an installed book',async()=>{
   const calls:string[]=[];
   const rows=Array.from({length:201},(_,index)=>row(index+1,''));

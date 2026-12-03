@@ -7,6 +7,7 @@ import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { setPersistentCacheBestEffort, type PersistentJsonStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { isOfflineDatabaseInstalled } from '../../core/offline-access';
+import type { SmartDownloadHandler } from '../../core/smart-download';
 
 const BASE='https://raw.githubusercontent.com/AhmedBaset/hadith-json/v1.2.0';
 const DATASET_VERSION='v1.2.0';
@@ -77,7 +78,7 @@ export class HadithJsonProvider implements HadithProvider{
   private readonly maxMemoryBooks=2;
   private readonly bookLoads=new Map<string,Promise<unknown>>();
   private readonly canonicalIndexes=new Map<string,Promise<Map<string,string>>>();
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore,private readonly smartDownload?:SmartDownloadHandler){}
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{return COLLECTIONS.map(x=>normalizeHadithCollectionMetadata(x));}
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
   async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{return COLLECTIONS.map(c=>({id:`hadith-json:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Arabic and English hadith database for ${c.name}, pinned to hadith-json v1.2.0.`,languages:['ar','en'],parts:[{id:'book',label:c.name,url:`${BASE}/db/by_book/${BOOK_PATHS[c.id]}.json`,fileName:'book.json'}]}));}
@@ -228,6 +229,20 @@ export class HadithJsonProvider implements HadithProvider{
   }
 
   /**
+   * A single Hadith would otherwise download the whole book. When Smart Download
+   * is enabled and the published dataset is in the saved catalog, install it first
+   * and serve the request locally. `undefined` means "continue with the online path".
+   */
+  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown|undefined>{
+    if(!this.smartDownload)return undefined;
+    const databaseId=`hadith-json:${collectionId}`;
+    const installed=await this.smartDownload(databaseId,ctx.signal).catch(()=>false);
+    if(!installed)return undefined;
+    const data=await this.offline?.getJson<unknown>(databaseId,'book');
+    return data ?? undefined;
+  }
+
+  /**
    * Resolve a complete book through the layered offline/memory/persistent/network
    * strategy. `bookLoads` is the single-flight guard that prevents concurrent calls
    * for the same collection from downloading the same large JSON file twice.
@@ -257,6 +272,9 @@ export class HadithJsonProvider implements HadithProvider{
         const persistent=await this.persistentCache?.get<unknown>(this.persistentKey(collectionId));
         if(persistent!==null&&persistent!==undefined){this.rememberBook(collectionId,persistent);return persistent;}
       }
+
+      const installed=await this.trySmartDownload(collectionId,ctx);
+      if(installed!==undefined)return installed;
 
       const path=BOOK_PATHS[collectionId];
       if(!path)throw new AppError('Unknown collection.','validation');

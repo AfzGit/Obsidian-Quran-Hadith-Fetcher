@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseQuranUnlockedResponse } from '../../providers/quran-unlocked/parser';
-import { parseHadithUnlockedResponse } from '../../providers/hadith-unlocked/parser';
+import { hadithUnlockedMcpErrorMessage, parseHadithUnlockedMcpResponse, parseHadithUnlockedResponse } from '../../providers/hadith-unlocked/parser';
 import { parseHadithApiResponse } from '../../providers/hadith-api/parser';
 import { HADITH_API_COLLECTIONS } from '../../providers/hadith-api/collections';
 import { HADITH_UNLOCKED_COLLECTIONS } from '../../providers/hadith-unlocked/collections';
@@ -308,6 +308,43 @@ test('Hadith Unlocked collection metadata keeps apostrophes and exposes authors'
   const r=parseHadithUnlockedResponse([{ref:'ibnrajab50:1',num:1,body:'AR',body_en:'EN'}],{kind:'hadith',collectionId:'ibnrajab50',hadithNumber:1},collection,'https://hadithunlocked.com/ibnrajab50:1');
   assert.equal(r.collectionName,"Ibn Rajab's Fifty");
   assert.equal(HADITH_UNLOCKED_COLLECTIONS.find(x=>x.id==='ibnrajab50')?.author,'Abd Al-Rahman Ibn Ahmad Ibn Rajab Al-Hanbali');
+});
+
+test('Hadith Unlocked MCP detail responses map body, chain, grade, and reference',()=>{
+  const collection={id:'bukhari',name:'Sahih Al-Bukhari',providerId:'hadith-unlocked'};
+  const raw={
+    jsonrpc:'2.0',id:1,
+    result:{structuredContent:{
+      requested_reference:'bukhari:1',
+      records:[{
+        reference:'bukhari:1',
+        number:'1',
+        arabic:{title:null,chain:'سند عربي',body:'AR BODY',footnote:null},
+        english:{title:'Intentions',chain:'EN CHAIN',body:'EN BODY',footnote:null},
+        grade:{english:'Sahih',arabic:null,grader_english:'Al-Bukhari',grader_arabic:null},
+        truncated:false,
+      }],
+    }},
+  };
+  const r=parseHadithUnlockedMcpResponse(raw,{kind:'hadith',collectionId:'bukhari',hadithNumber:1},collection,'https://hadithunlocked.com/bukhari:1');
+  assert.equal(r.arabic,'AR BODY');
+  assert.equal(r.english,'EN BODY');
+  assert.equal(r.arabicIsnad,'سند عربي');
+  assert.equal(r.englishIsnad,'EN CHAIN');
+  assert.equal(r.title,'Intentions');
+  assert.equal(r.grades.length,1);
+  assert.equal(r.grades[0]?.text,'Sahih');
+  assert.equal(r.grades[0]?.author,'Al-Bukhari');
+  assert.equal(r.reference.hadithNumber,1);
+});
+
+test('Hadith Unlocked MCP errors surface the server message',()=>{
+  const raw={jsonrpc:'2.0',id:1,result:{isError:true,structuredContent:{error:'Hadith bukhari:999999 was not found.'}}};
+  assert.equal(hadithUnlockedMcpErrorMessage(raw),'Hadith bukhari:999999 was not found.');
+  const collection={id:'bukhari',name:'Sahih Al-Bukhari',providerId:'hadith-unlocked'};
+  const r=parseHadithUnlockedMcpResponse(raw,{kind:'hadith',collectionId:'bukhari',hadithNumber:999999},collection,'https://hadithunlocked.com/bukhari:999999');
+  assert.equal(r.arabic,undefined);
+  assert.equal(r.english,undefined);
 });
 
 test('Hadith API uses its own hardcoded book list',()=>{

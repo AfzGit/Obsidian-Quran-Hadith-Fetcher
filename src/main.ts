@@ -8,7 +8,8 @@ import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
-import { fetchHadithReferences } from './core/hadith-references';
+import { fetchHadithReferencesWithMisses } from './core/hadith-references';
+import { formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
 import { AYAH_COUNTS, validateHadithReference, validateQuranReference } from './parsing/validation';
@@ -37,10 +38,11 @@ import {
   isCachedOfflineCatalogFresh,
   mergeOfflineCatalog,
 } from './core/offline-catalog-cache';
-import { downloadDomain, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
+import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
+import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -225,8 +227,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
     this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache));
-    this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache));
+    this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
+    this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
     this.registry.registerHadith(new SunnahComProvider(this.offlineStore, this.http));
     this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
@@ -239,6 +241,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.app.workspace.onLayoutReady(()=>{
       const editor=this.getActiveEditor();
       if(editor) this.lastActiveEditor=editor;
+      // Warm only the lightweight installed index. It lets the first collection
+      // picker show downloaded badges without waiting for a cold folder scan,
+      // and never parses a book file. Failures are retried on demand.
+      void this.offlineStore.installedIds().catch(error=>{
+        console.warn('[Quran Hadith Fetcher] Installed database index warm-up failed; it will be retried on demand.',error);
+      });
     });
     this.registerCommands();
     this.addSettingTab(new FetcherSettingTab(this.app, this, () => this.runHealthChecks()));
@@ -419,6 +427,52 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       throw new AppError('Offline datasets can only be installed from the published GitHub data release.','validation');
     }
     return this.offlineStore.install(definition,this.http,signal,onProgress);
+  }
+
+  /**
+   * Whole-book providers call this before their network download. Only the saved
+   * catalog is consulted, so a fetch never waits on a manifest request; a missing
+   * entry falls back to the provider's existing online/missing-book behavior.
+   * Returns true only when the database is ready to read locally.
+   */
+  private async smartDownloadDatabase(databaseId:string,signal:AbortSignal):Promise<boolean> {
+    const settingEnabled=this.pluginSettings.smartDownloadDatabases!==false;
+    if(signal.aborted || !settingEnabled) return false;
+    let loaded;
+    try {
+      loaded=await this.loadOfflineCatalog();
+    } catch(error) {
+      console.warn('[Quran Hadith Fetcher] Smart Download could not read the saved catalog.',error);
+      return false;
+    }
+    const {catalog,installed}=loaded;
+    const definition=findSmartDownloadDefinition(catalog,databaseId);
+    if(!definition) return false;
+    if(!shouldSmartDownloadDatabases({
+      settingEnabled,
+      installed:installed.some(database=>database.id===databaseId),
+      definition,
+    })) return false;
+
+    let domain=downloadDomain(definition.parts[0]?.url);
+    const progressNotice=createOfflineProgressNotice(downloadProgressTitle(definition.label,domain));
+    try {
+      const result=await this.installOfflineDatabase(definition,signal,progress=>{
+        const percent=progress.total>0?Math.round((progress.completed/progress.total)*100):0;
+        domain=downloadDomain(progress.url ?? definition.parts[0]?.url);
+        progressNotice.titleEl.setText(downloadProgressTitle(definition.label,domain));
+        progressNotice.progressEl.value=percent;
+        progressNotice.detailEl.setText(`${percent}% (${progress.completed}/${progress.total}) · ${progress.partLabel}`);
+      });
+      progressNotice.notice.hide();
+      if(signal.aborted) return false;
+      new Notice(installSuccessMessage(result,domain),8000);
+      return true;
+    } catch(error) {
+      progressNotice.notice.hide();
+      if(!signal.aborted) new Notice(`Smart Download failed for ${definition.label}: ${errorToNotice(error)}`,10000);
+      return false;
+    }
   }
 
   async removeOfflineDatabase(databaseId:string):Promise<void> { await this.offlineStore.remove(databaseId); }
@@ -1104,9 +1158,16 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try { collections = await provider.listCollections({signal:operation.signal}); }
     catch (error) { new Notice(errorToNotice(error)); return; }
     if(!this.operations.isCurrent(operation.id)) return;
+    // Seed the badges from the index warmed at startup when it is ready, so the
+    // first picker already shows downloaded collections. The async refresh below
+    // still covers the startup race (index not yet warm).
+    const cachedInstalled=this.offlineStore.cachedInstalled();
+    const initialOfflineIds=cachedInstalled
+      ? this.getOfflineHadithCollectionIds(provider.metadata.id,cachedInstalled)
+      : new Set<string>();
     const modal=new CollectionModal(this.app, collections, collection => {
       void this.chooseHadithReference(editor,collection,collections,operation.id,operation.signal);
-    });
+    }, initialOfflineIds);
     this.openCommandModal('hadith-flow', modal);
     // Installed badges are decoration only; load them without delaying the picker.
     void this.offlineStore.listInstalled().then(installed => {
@@ -1249,10 +1310,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const translations = await provider.listTranslations({signal});
       const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];
       if(!translation) throw new AppError('No Hadith translation is configured for this provider.','validation');
-      const results = await fetchHadithReferences(provider, refs, translation, {signal}, await this.hadithFetchLimitFor(provider.metadata.id,refs,translation.id));
+      const outcome = await fetchHadithReferencesWithMisses(provider, refs, translation, {signal}, await this.hadithFetchLimitFor(provider.metadata.id,refs,translation.id));
       if (!this.operations.isCurrent(id)) return;
       const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
-      const transformed:HadithResult[]=results.map(result=>{
+      const transformed:HadithResult[]=outcome.results.map(result=>{
         const gradedResult=applyDefaultHadithGrading(result);
         // Shallow copies keep provider-owned objects untouched while the pipeline
         // replaces the fields it normalizes.
@@ -1269,9 +1330,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }
         return item;
       });
-      const markdown=transformed.length===1
-        ? formatHadith(transformed[0]!, {...this.pluginSettings.formatting,showLink:opts.link}, opts)
-        : formatHadithRange(transformed, {...this.pluginSettings.formatting,showLink:opts.link}, opts);
+      const hadithMarkdown=transformed.length===0
+        ? ''
+        : transformed.length===1
+          ? formatHadith(transformed[0]!, {...this.pluginSettings.formatting,showLink:opts.link}, opts)
+          : formatHadithRange(transformed, {...this.pluginSettings.formatting,showLink:opts.link}, opts);
+      // A missing reference is rendered inside the already-open preview instead
+      // of throwing, so found Hadith and the modal both survive the attempt.
+      const missingMarkdown=formatMissingHadithCallouts(outcome.missing.map(miss=>({
+        collectionName:collections?.find(collection=>collection.id===miss.reference.collectionId)?.name ?? miss.reference.collectionId,
+        reference:miss.reference,
+        details:errorToNotice(miss.error),
+      })));
+      const markdown=[hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n');
       const modal=preview ?? new PreviewModal(
         this.app,
         markdown,

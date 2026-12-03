@@ -8,6 +8,7 @@ import { languageName } from '../core/languages';
 import type { PreviewNavigation, PreviewTarget } from './modals';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { installViewAccessKeys } from './access-keys';
+import { CoalescingRenderQueue } from './render-queue';
 
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 
@@ -89,7 +90,10 @@ export class AllInOneView extends ItemView {
   private renderedEl?:HTMLElement;
   private renderedView=true;
   private renderComponent=new Component();
-  private renderTimer:number|null=null;
+  private readonly renderQueue=new CoalescingRenderQueue(
+    ()=>this.renderRendered(),
+    error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),
+  );
   private renderGeneration=0;
   private markdown='';
   private previewNavigation:PreviewNavigation={};
@@ -138,7 +142,6 @@ export class AllInOneView extends ItemView {
     this.destroyAccessKeys?.();
     this.destroyAccessKeys=undefined;
     this.collectionsAbort?.abort();
-    if(this.renderTimer!==null){window.clearTimeout(this.renderTimer);this.renderTimer=null;}
     this.renderComponent.unload();
     this.contentEl.empty();
   }
@@ -510,13 +513,7 @@ export class AllInOneView extends ItemView {
       this.previewText.value=markdown;
       this.previewText.scrollTop=0;
     }
-    if(this.renderedView){
-      if(this.renderTimer!==null) window.clearTimeout(this.renderTimer);
-      this.renderTimer=window.setTimeout(()=>{
-        this.renderTimer=null;
-        void this.renderRendered();
-      },100);
-    }
+    if(this.renderedView) void this.renderQueue.request();
     this.updatePreviewActions();
   }
 
@@ -558,7 +555,7 @@ export class AllInOneView extends ItemView {
     this.renderedView=value;
     this.previewText?.toggleClass('qhf-hidden',value);
     this.renderedEl?.toggleClass('qhf-hidden',!value);
-    if(value) await this.renderRendered();
+    if(value) await this.renderQueue.request();
   }
 
   private async renderRendered():Promise<void>{

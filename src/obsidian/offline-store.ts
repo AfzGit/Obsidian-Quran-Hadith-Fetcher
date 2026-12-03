@@ -369,6 +369,16 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   /**
+   * Synchronous view of the installed index for callers that cannot await
+   * (for example, seeding a modal before it opens). Returns `null` until the
+   * first `listInstalled()` completes, so callers can fall back to the async path.
+   */
+  cachedInstalled(): InstalledOfflineDatabase[] | null {
+    if (!this.installedCache || !this.recovered) return null;
+    return this.installedCache.map(database => this.copyInstalled(database));
+  }
+
+  /**
    * Cheap installed-id lookup for fetch-limit decisions. The returned set is a
    * copy so callers cannot mutate the cached index.
    */

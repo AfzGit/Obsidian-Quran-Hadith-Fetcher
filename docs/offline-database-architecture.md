@@ -38,6 +38,16 @@ The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receive
   - `src/core/http.ts` `ObsidianHttpClient` wraps Obsidian `requestUrl`, normalizes headers, retries retryable HTTP statuses, honors `Retry-After`, and handles cancellation through the supplied `AbortSignal`.
 - Progress is reported after each definition part as `{databaseId, completed, total, partLabel, url}`. The UI derives percent and shows the source domain through `src/core/offline-feedback.ts`.
 
+### Smart Download
+
+`smartDownloadDatabases` (default `true`) prevents book-oriented providers from downloading a whole book over the network for one Hadith when a published dataset exists:
+
+- `HadithJsonProvider.loadBook()` and `HadithDatasetsProvider.loadBook()` call the Smart Download handler only after the installed, memory, and persistent caches miss and immediately before their whole-book HTTP request.
+- `QuranHadithFetcherPlugin.smartDownloadDatabase()` reads the saved `offline-catalog.json` through `loadOfflineCatalog()` (no manifest request) and uses `shouldSmartDownloadDatabases()` from `src/core/smart-download.ts`. The decision requires the setting to be on, the database to be absent from `InstalledOfflineDatabase`, and the catalog entry to pass `isPublishedOfflineDataset()`.
+- A qualifying entry is installed through `installOfflineDatabase()` with the normal progress notice and cancellation signal. The provider then re-reads the installed part and serves the request locally.
+- If the setting is off, the catalog has no published entry, installation fails, or the user cancels, the provider continues with its existing online download or missing-book prompt. No synthetic catalog is created on the fetch path.
+- The installed-index warm-up (`offlineStore.installedIds()` at layout-ready) is independent of Smart Download; it only makes badges and limit checks fast and never parses a book.
+
 ## 3. Storage layout
 
 `ObsidianOfflineDatabaseStore` writes under:

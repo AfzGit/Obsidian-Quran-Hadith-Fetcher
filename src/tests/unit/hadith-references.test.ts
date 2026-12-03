@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchHadithReferences } from '../../core/hadith-references.js';
+import { fetchHadithReferences, fetchHadithReferencesWithMisses } from '../../core/hadith-references.js';
 import { AppError } from '../../core/errors.js';
 import type { FetchContext, HadithProvider } from '../../domain/provider.js';
 import type { HadithReference, HadithResult, TranslationDefinition } from '../../domain/models.js';
@@ -136,6 +136,40 @@ test('missing references keep the descriptive not-found message',async()=>{
     () => fetchHadithReferences(provider,[{kind:'hadith',collectionId:'bukhari',hadithNumber:5}],translation,ctx(),100),
     error=>error instanceof AppError && error.kind==='parse' && /Hadith bukhari 5 was not found/u.test(error.message),
   );
+});
+
+test('partial misses keep found references and report one miss each',async()=>{
+  const provider=fakeProvider({
+    fetchHadith:async(reference)=>{
+      if(reference.hadithNumber===2) throw new AppError('missing','parse');
+      return result(reference,`ok-${reference.hadithNumber}`);
+    },
+  });
+  const outcome=await fetchHadithReferencesWithMisses(provider,[
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:1},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:2},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:3},
+  ],translation,ctx(),100);
+  assert.deepEqual(outcome.results.map(item=>item.reference.hadithNumber),[1,3]);
+  assert.equal(outcome.missing.length,1);
+  assert.equal(outcome.missing[0]?.reference.hadithNumber,2);
+  assert.match(outcome.missing[0]?.error instanceof Error ? outcome.missing[0].error.message : '',/Hadith bukhari 2 was not found/u);
+});
+
+test('a missed range retries individually so found Hadith survive',async()=>{
+  const provider=fakeProvider({
+    fetchHadithRange:async()=>{throw new AppError('missing','parse');},
+    fetchHadith:async(reference)=>{
+      if(reference.hadithNumber===3) throw new AppError('missing','parse');
+      return result(reference,`ok-${reference.hadithNumber}`);
+    },
+  });
+  const outcome=await fetchHadithReferencesWithMisses(provider,[
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:4},
+  ],translation,ctx(),100);
+  assert.deepEqual(outcome.results.map(item=>item.reference.hadithNumber),[1,2,4]);
+  assert.equal(outcome.missing.length,1);
+  assert.equal(outcome.missing[0]?.reference.hadithNumber,3);
 });
 
 test('concurrent failures report the earliest reference by input order',async()=>{

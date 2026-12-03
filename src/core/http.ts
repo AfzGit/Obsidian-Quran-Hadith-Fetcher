@@ -17,6 +17,8 @@ const DEFAULT_BINARY_TIMEOUT_MS = 5 * 60 * 1000;
 export interface HttpClient {
   getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; text: string; headers: Record<string, string> }>;
   getJson<T>(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; json: T; headers: Record<string, string> }>;
+  /** JSON POST for JSON-RPC endpoints such as Hadith Unlocked's MCP server. */
+  postJson?<T>(url: string, body: unknown, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; json: T; headers: Record<string, string> }>;
   /** Binary download for ZIP/SQLite database parts. */
   getBytes?(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; bytes: Uint8Array; headers: Record<string, string> }>;
 }
@@ -172,12 +174,20 @@ export class ObsidianHttpClient implements HttpClient {
     requestHeaders: Readonly<Record<string,string>> | undefined,
     timeoutMs: number,
     extract: (response: RequestUrlResponse) => T,
+    method: 'GET' | 'POST' = 'GET',
+    body?: string,
   ): Promise<{status:number;value:T;headers:Record<string,string>}> {
     let lastNetworkError: unknown;
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
       if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try {
-        const params: RequestUrlParam = { url, method: 'GET', throw: false, ...(requestHeaders ? { headers: { ...requestHeaders } } : {}) };
+        const params: RequestUrlParam = {
+          url,
+          method,
+          throw: false,
+          ...(body !== undefined ? { body, contentType: 'application/json' } : {}),
+          ...(requestHeaders ? { headers: { ...requestHeaders } } : {}),
+        };
         // `requestUrl` ignores AbortSignal; `withAbort` makes cancellation immediate
         // while the underlying request finishes in the background.
         const response = await withTimeout(withAbort(requestUrl(params), signal), timeoutMs, 'The request timed out.');
@@ -218,6 +228,22 @@ export class ObsidianHttpClient implements HttpClient {
       return { status: raw.status, json: JSON.parse(raw.text) as T, headers: raw.headers };
     } catch (e) {
       throw new AppError(`Malformed JSON response from ${providerLabelForUrl(url)} (${url}).`, 'parse', raw.status, { cause: e });
+    }
+  }
+
+  async postJson<T>(url: string, body: unknown, signal: AbortSignal, options?: HttpRequestOptions) {
+    if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+    const policy = policyForUrl(url);
+    const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
+      url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS,
+      response => response.text,
+      'POST',
+      JSON.stringify(body),
+    ));
+    try {
+      return { status: result.status, json: JSON.parse(result.value) as T, headers: result.headers };
+    } catch (e) {
+      throw new AppError(`Malformed JSON response from ${providerLabelForUrl(url)} (${url}).`, 'parse', result.status, { cause: e });
     }
   }
 }

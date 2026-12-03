@@ -3,7 +3,7 @@ import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapab
 import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { parseHadithUnlockedResponse } from './parser';
+import { hadithUnlockedMcpErrorMessage, parseHadithUnlockedMcpResponse, parseHadithUnlockedResponse } from './parser';
 import { HADITH_UNLOCKED_COLLECTIONS } from './collections';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
@@ -86,6 +86,29 @@ export class HadithUnlockedProvider implements HadithProvider {
     return result;
   }
 
+  /**
+   * Hadith Unlocked's former `collection:number?json` route now returns the
+   * reader's HTML page. Its supported machine interface is the stateless MCP
+   * JSON-RPC `lookup_hadith_detail` tool, which returns the same fields the
+   * offline parser already understands.
+   */
+  private async requestOnlineHadith(reference: HadithReference, collection: CollectionDefinition, ctx: FetchContext): Promise<HadithResult> {
+    const pageUrl = `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`;
+    if (!this.http.postJson) throw new AppError('Hadith Unlocked now requires a JSON-RPC request, which this client cannot send.', 'network');
+    const payload = {
+      jsonrpc:'2.0',
+      id:1,
+      method:'tools/call',
+      params:{ name:'lookup_hadith_detail', arguments:{ reference:`${reference.collectionId}:${reference.hadithNumber}`, response_profile:'compact' } },
+    };
+    const response = await this.http.postJson<unknown>(`${this.metadata.baseUrl}/mcp`, payload, ctx.signal, {
+      headers:{ Accept:'application/json, text/event-stream', 'MCP-Protocol-Version':'2025-11-25' },
+    });
+    const error = hadithUnlockedMcpErrorMessage(response.json);
+    if (error) throw new AppError(error, 'parse', response.status);
+    return parseHadithUnlockedMcpResponse(response.json, reference, collection, pageUrl);
+  }
+
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {
     const key = makeCacheKey({ provider: this.metadata.id, collection: reference.collectionId, hadith: reference.hadithNumber, translation: translation.id });
     return this.hadithLoads.run(key, async()=>{
@@ -94,15 +117,13 @@ export class HadithUnlockedProvider implements HadithProvider {
       if (!collection) throw new AppError('Unknown collection.', 'validation');
       if(translation.providerId!==this.metadata.id || translation.id!=='en') throw new AppError('Translation is not supported by Hadith Unlocked.','validation');
 
-      const pageUrl = `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`;
       const offline = await this.loadInstalledBook(collection.id);
       if(offline!==null&&offline!==undefined) return this.parseInstalled(offline, reference, collection);
       if (this.cacheEnabled()) {
         const cached = await this.cache.get<HadithResult>(key);
         if (cached) return structuredClone(cached.value);
       }
-      const raw = (await this.http.getJson<unknown>(`${pageUrl}?json`, ctx.signal)).json;
-      const result = parseHadithUnlockedResponse(raw, reference, collection, pageUrl);
+      const result = await this.requestOnlineHadith(reference, collection, ctx);
       if (!result.arabic && !result.english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${collection.name}.`, 'parse');
       if (this.cacheEnabled()) await setCacheBestEffort(this.cache, { version: 1, key, storedAt: Date.now(), value: result });
       return result;
@@ -143,8 +164,14 @@ export class HadithUnlockedProvider implements HadithProvider {
   }
   async healthCheck(ctx: FetchContext): Promise<ProviderHealth> {
     const started=performance.now();
-    // Probe one small Hadith JSON response instead of the collection index.
-    try { const r=await this.http.getJson<unknown>(`${this.metadata.baseUrl}/bukhari:1?json`,ctx.signal); return {providerId:this.metadata.id,ok:true,status:r.status,latencyMs:Math.round(performance.now()-started)}; }
+    // Probe one compact MCP detail response: the old ?json route now returns HTML.
+    try {
+      const collection=(await this.listCollections(ctx)).find(item=>item.id==='bukhari');
+      if(!collection) throw new AppError('Hadith Unlocked collection list is unavailable.','parse');
+      const result=await this.requestOnlineHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},collection,ctx);
+      if(!result.arabic && !result.english) throw new AppError('Hadith Unlocked health probe returned no text.','parse');
+      return {providerId:this.metadata.id,ok:true,status:200,latencyMs:Math.round(performance.now()-started)};
+    }
     catch(e) { const err=e as AppError; return {providerId:this.metadata.id,ok:false,status:err.status,latencyMs:Math.round(performance.now()-started),errorKind: ['network','http','timeout','parse','unknown'].includes(err.kind) ? err.kind as ProviderHealth['errorKind'] : 'unknown',message:err.userMessage}; }
   }
 }

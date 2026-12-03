@@ -81,7 +81,20 @@ async function fetchMuslimReference(provider: HadithProvider, reference: HadithR
   catch (error) { if (missing(error)) throw new AppError(notFoundMessage(reference), 'parse', error instanceof AppError ? error.status : undefined, {cause:error}); throw error; }
 }
 
-type ReferenceJob = () => Promise<HadithResult[]>;
+export interface HadithFetchMiss {
+  reference: HadithReference;
+  error: unknown;
+}
+
+export interface HadithFetchOutcome {
+  results: HadithResult[];
+  missing: HadithFetchMiss[];
+}
+
+interface ReferenceJob {
+  reference: HadithReference;
+  run: () => Promise<HadithResult[]>;
+}
 
 /** Bounded concurrency keeps comma-separated requests from becoming a burst. */
 const HADITH_FETCH_CONCURRENCY = 4;
@@ -101,44 +114,92 @@ function expandedCount(references: readonly HadithReference[]): number {
 }
 
 /**
- * Resolve references in UI order.
- *
- * Simple numeric ranges are delegated to `HadithProvider.fetchHadithRange` so a
- * whole collection is parsed/downloaded once instead of once per Hadith. Only
- * references that genuinely need individual handling (Sahih Muslim suffix
- * probing, provider-local numbering) run one by one; those independent lookups
- * are still executed with bounded concurrency while results stay in input order.
+ * Run one job and keep a genuine not-found from discarding the rest of a range.
+ * A batch range fails as a unit, so retry its numbers individually only after a
+ * miss; this preserves the fast path while still returning every found Hadith.
  */
-export async function fetchHadithReferences(
+async function runReferenceJob(
+  job: ReferenceJob,
+  provider: HadithProvider,
+  translation: TranslationDefinition,
+  ctx: FetchContext,
+): Promise<HadithFetchOutcome> {
+  try {
+    return {results: await job.run(), missing: []};
+  } catch (error) {
+    if (!missing(error)) throw error;
+    const parts = numbers(job.reference);
+    if (parts.length <= 1) return {results: [], missing: [{reference:job.reference, error}]};
+    const results: HadithResult[] = [];
+    const misses: HadithFetchMiss[] = [];
+    for (const part of parts) {
+      try {
+        results.push(...(isMuslimProbe(part)
+          ? await fetchMuslimReference(provider, part, translation, ctx)
+          : [await fetchOne(provider, part, translation, ctx)]));
+      } catch (partError) {
+        if (!missing(partError)) throw partError;
+        misses.push({reference:part, error:partError});
+      }
+    }
+    return {results, missing:misses};
+  }
+}
+
+/**
+ * Resolve references in UI order, keeping found Hadith even when some references
+ * are absent. Missing references are reported separately so the preview can show
+ * one error callout per miss without closing.
+ */
+export async function fetchHadithReferencesWithMisses(
   provider: HadithProvider, references: readonly HadithReference[], translation: TranslationDefinition,
   ctx: FetchContext, maximum: number,
-): Promise<HadithResult[]> {
+): Promise<HadithFetchOutcome> {
   if (expandedCount(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
 
   const jobs: ReferenceJob[] = [];
   for (const reference of references) {
     if (isBatchableRange(reference)) {
-      jobs.push(() => provider.fetchHadithRange(reference, translation, ctx));
+      jobs.push({reference, run:() => provider.fetchHadithRange(reference, translation, ctx)});
       continue;
     }
     for (const item of numbers(reference)) {
-      jobs.push(isMuslimProbe(item)
+      jobs.push({reference:item, run:isMuslimProbe(item)
         ? () => fetchMuslimReference(provider, item, translation, ctx)
-        : async () => [await fetchOne(provider, item, translation, ctx)]);
+        : async () => [await fetchOne(provider, item, translation, ctx)]});
     }
   }
 
-  // Run independent lookups concurrently, but report failures in input order so
-  // the user sees the same "first bad reference" message as the serial version.
+  // Run independent lookups concurrently while preserving input order in the output.
+  // Non-miss failures are collected too, so the earliest reference still wins.
   const outcomes = await mapWithConcurrency(jobs, HADITH_FETCH_CONCURRENCY, async job => {
-    try { return {results: await job()}; }
-    catch (error) { return {error}; }
+    try {
+      return {...await runReferenceJob(job, provider, translation, ctx), error: undefined};
+    } catch (error) {
+      return {results: [] as HadithResult[], missing: [] as HadithFetchMiss[], error};
+    }
   });
   const results: HadithResult[] = [];
+  const misses: HadithFetchMiss[] = [];
   for (const outcome of outcomes) {
-    if ('error' in outcome) throw outcome.error;
+    if (outcome.error !== undefined) throw outcome.error;
     results.push(...outcome.results);
+    misses.push(...outcome.missing);
   }
   if (results.length > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
-  return results;
+  return {results, missing:misses};
+}
+
+/**
+ * Strict variant used where a missing reference must fail the whole operation.
+ * The first miss in input order is thrown with the same message as before.
+ */
+export async function fetchHadithReferences(
+  provider: HadithProvider, references: readonly HadithReference[], translation: TranslationDefinition,
+  ctx: FetchContext, maximum: number,
+): Promise<HadithResult[]> {
+  const outcome = await fetchHadithReferencesWithMisses(provider, references, translation, ctx, maximum);
+  const first = outcome.missing[0];
+  if (first) throw first.error;
+  return outcome.results;
 }

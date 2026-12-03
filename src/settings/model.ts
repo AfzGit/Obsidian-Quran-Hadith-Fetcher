@@ -24,6 +24,7 @@ export interface Settings {
   cacheEnabled:boolean;
   accessKeysEnabled:boolean;
   promptHadithBookDownload:boolean;
+  smartDownloadDatabases:boolean;
   offlineLanguageFilter:string;
   romanEnglish:boolean;
   raNormalization:boolean;
@@ -98,7 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
-  promptHadithBookDownload:true, offlineLanguageFilter:'all',
+  promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
@@ -202,6 +203,7 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : (typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage),
     accessKeysEnabled:source.accessKeysEnabled !== false,
     promptHadithBookDownload:source.promptHadithBookDownload !== false,
+    smartDownloadDatabases:source.smartDownloadDatabases !== false,
     offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim()
       ? source.offlineLanguageFilter.trim()
       : 'all',

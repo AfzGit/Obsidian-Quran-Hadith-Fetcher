@@ -13,7 +13,12 @@
 - When no catalog has ever been saved, the manager derives minimal entries from installed databases so downloaded books remain usable.
 - Hadith and Tafsir range caps now apply only to online requests; installed offline data can be fetched without the 200-Hadith or 300-Ayah provider caps.
 - Fetch limits are clamped to a safe maximum during settings migration.
-- Preview rendering is debounced, and Markdown child components are rotated so long preview sessions do not accumulate handlers.
+- Preview updates render immediately instead of waiting for a 100 ms debounce. A microtask render queue still coalesces bursts and prevents an older render from appending after a newer one; Markdown child components are rotated so long preview sessions do not accumulate handlers.
+- The installed-database index is warmed once at vault layout-ready, and the Hadith collection picker seeds its downloaded badges from that cache before it opens. The picker no longer looks empty until the first fetch.
+- Added the default-on **Smart Download Databases** setting. Hadith JSON and Hadith Datasets now install the published dataset instead of downloading a whole book from the provider when one Hadith is requested; cancelling or an unavailable dataset falls back to the existing online path.
+- Hadith Unlocked now fetches through its supported MCP `lookup_hadith_detail` JSON-RPC endpoint. The legacy `collection:number?json` route returns the reader's HTML page, which caused every online fetch to fail.
+- Added JSON POST support to the HTTP client for JSON-RPC providers.
+- A missing Hadith, including a 404 or missing database entry, now renders an `[!Error]` callout inside the open preview instead of closing it. Found Hadiths in the same request are preserved, with one callout per missing reference.
 - Removed the unused `createCatalogCache` helper and fixed the Windows test glob so `npm test` runs the full suite.
 - The sql.js bundle patch now fails the build if sql.js changes, release tags accept an optional `v` prefix, and changelog extraction accepts bracketed headings.
 

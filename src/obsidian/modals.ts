@@ -14,6 +14,7 @@ import { filterOfflineDefinitions, offlineInstallAction, offlineLanguageCodes, t
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
+import { CoalescingRenderQueue } from './render-queue';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
@@ -822,7 +823,10 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private pendingScroll:'top'|'bottom'|null=null;
   private viewGeneration=0;
   private renderComponent=new Component();
-  private renderTimer:number|null=null;
+  private readonly renderQueue=new CoalescingRenderQueue(
+    ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()),
+    error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),
+  );
   private renderGeneration=0;
   private markdown:string;
   private onBack?:()=>void;
@@ -853,16 +857,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
     }
     this.markdown=markdown;
     if(this.textarea) this.textarea.value=markdown;
-    if(this.renderedView) this.scheduleRender();
+    if(this.renderedView) void this.renderQueue.request();
     else this.applyPendingScroll();
-  }
-  private scheduleRender():void{
-    if(this.renderTimer!==null) window.clearTimeout(this.renderTimer);
-    // Rapid navigation can change the markdown several times per frame; render once.
-    this.renderTimer=window.setTimeout(()=>{
-      this.renderTimer=null;
-      void this.renderMarkdown().then(()=>this.applyPendingScroll());
-    },100);
   }
   private async renderMarkdown():Promise<void>{
     if(!this.renderedEl) return;
@@ -883,7 +879,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.renderedView=value;
     this.textarea?.toggleClass('qhf-hidden',value);
     this.renderedEl?.toggleClass('qhf-hidden',!value);
-    if(value) await this.renderMarkdown();
+    if(value) await this.renderQueue.request();
     this.restorePreviewRatio(ratio,generation);
   }
   private applyPendingScroll():void{
@@ -1070,7 +1066,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     });
     window.setTimeout(focusInsertButton,50);
   }
-  override onClose(){destroyModalAccessKeys(this);if(this.renderTimer!==null){window.clearTimeout(this.renderTimer);this.renderTimer=null;}this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
+  override onClose(){destroyModalAccessKeys(this);this.renderComponent.unload();this.modalEl.removeClass('qhf-preview-modal');this.contentEl.empty();}
 }
 
 
@@ -1144,14 +1140,14 @@ export class OfflineCollectionPromptModal extends Modal {
   }
 }
 
-interface OfflineProgressNotice {
+export interface OfflineProgressNotice {
   notice: Notice;
   titleEl: HTMLElement;
   detailEl: HTMLElement;
   progressEl: HTMLProgressElement;
 }
 
-function createOfflineProgressNotice(title:string,indeterminate=false):OfflineProgressNotice {
+export function createOfflineProgressNotice(title:string,indeterminate=false):OfflineProgressNotice {
   const fragment=createFragment();
   const container=createDiv({cls:'qhf-offline-notice'});
   const titleEl=container.createDiv({cls:'qhf-offline-notice-title',text:title});

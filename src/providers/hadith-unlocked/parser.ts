@@ -183,6 +183,60 @@ function gradeFromItem(item: HadithUnlockedItem): HadithGrade[] {
   return out;
 }
 
+interface McpHadithRecord {
+  reference?: unknown;
+  number?: unknown;
+  english?: {title?: unknown; chain?: unknown; body?: unknown};
+  arabic?: {title?: unknown; chain?: unknown; body?: unknown};
+  grade?: {english?: unknown; arabic?: unknown; grader_english?: unknown; grader_arabic?: unknown};
+}
+
+interface McpPayload {
+  record?: McpHadithRecord;
+  error?: string;
+}
+
+/**
+ * Unwrap the JSON-RPC response returned by Hadith Unlocked's MCP
+ * `lookup_hadith_detail` tool. The public site no longer returns JSON from its
+ * legacy `collection:number?json` route, so this envelope is the supported
+ * machine-readable interface.
+ */
+function mcpPayload(raw: unknown): McpPayload {
+  if (!isRecord(raw)) return {};
+  const result = isRecord(raw.result) ? raw.result : raw;
+  if (result.isError === true) {
+    const structured = isRecord(result.structuredContent) ? result.structuredContent : undefined;
+    return { error: str(structured?.error) ?? str(result.error) ?? 'Hadith Unlocked reported an error.' };
+  }
+  const structured = isRecord(result.structuredContent) ? result.structuredContent : result;
+  const records = Array.isArray(structured.records) ? structured.records : [];
+  const record = records.find(isRecord);
+  return record ? { record: record as McpHadithRecord } : {};
+}
+
+export function hadithUnlockedMcpErrorMessage(raw: unknown): string | undefined {
+  return mcpPayload(raw).error;
+}
+
+/** Map one MCP detail record onto the existing Hadith Unlocked result shape. */
+export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
+  const { record } = mcpPayload(raw);
+  if (!record) return {kind:'hadith',reference,collectionName:decodeEntities(collection.name),grades:[],source:{providerId:collection.providerId,providerName:'Hadith Unlocked',sourceUrl,retrievedAt:new Date().toISOString(),collectionId:collection.id,collectionName:decodeEntities(collection.name)}};
+  const item: HadithUnlockedItem = {
+    ref: record.reference,
+    num: record.number,
+    body: str(record.arabic?.body),
+    body_en: str(record.english?.body),
+    isnad_ar: str(record.arabic?.chain),
+    isnad_en: str(record.english?.chain),
+    title_en: str(record.english?.title),
+    grader_shortName_en: record.grade?.grader_english,
+    ...(record.grade ? { grades: [{ grade_en: record.grade.english }] } : {}),
+  };
+  return parseHadithUnlockedResponse(item, reference, collection, sourceUrl);
+}
+
 export function parseHadithUnlockedResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
   const item = pickItem(raw, reference);
   const collectionName=decodeEntities(collection.name);

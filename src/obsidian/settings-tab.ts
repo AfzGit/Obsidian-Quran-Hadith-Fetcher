@@ -340,6 +340,16 @@ export class FetcherSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
+      .setName('Smart Download Databases')
+      .setDesc('Automatically download and install the book when a fetch would otherwise download the whole book. Uses the published data release.')
+      .addToggle(t=>t
+        .setValue(this.plugin.pluginSettings.smartDownloadDatabases !== false)
+        .onChange(async value=>{
+          this.plugin.pluginSettings.smartDownloadDatabases=value;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
       .setName('Prompt to download missing Hadith books')
       .setDesc('When a Hadith fetch cannot reach its provider, offer to download the book for offline use. Re-enable prompts here if they were disabled.')
       .addToggle(t=>t

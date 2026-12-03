@@ -132,6 +132,8 @@ Parsing and validation are separate so modals can validate input and providers r
 - Sunnah.com (offline use)
 - Hadith API (pages.dev)
 
+Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
+
 ### Tafsir
 
 - spa5k Tafsir

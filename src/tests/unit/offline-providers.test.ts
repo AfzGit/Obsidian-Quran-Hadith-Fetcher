@@ -144,6 +144,55 @@ test('Hadith Unlocked uses installed book data without pinging the hadith endpoi
   assert.equal(result.english,'EN');
 });
 
+test('Hadith Unlocked fetches online through the MCP detail endpoint',async()=>{
+  const requests:Array<{url:string;body:unknown}>=[];
+  const http:HttpClient={
+    getText:async()=>{throw new Error('the legacy route should not be used');},
+    getJson:async()=>{throw new Error('the legacy route should not be used');},
+    postJson:async<T>(url:string,body:unknown)=>{
+      requests.push({url,body});
+      return {status:200,json:{
+        jsonrpc:'2.0',id:1,
+        result:{structuredContent:{records:[{
+          reference:'bukhari:1',
+          number:'1',
+          arabic:{title:null,chain:'AR CHAIN',body:'AR BODY'},
+          english:{title:null,chain:'EN CHAIN',body:'EN BODY'},
+          grade:{english:'Sahih',grader_english:'Al-Bukhari'},
+        }]}},
+      } as T,headers:{}};
+    },
+  };
+  const provider=new HadithUnlockedProvider(http,()=>false);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-unlocked'},{signal:abortSignal()});
+  assert.equal(result.arabic,'AR BODY');
+  assert.equal(result.english,'EN BODY');
+  assert.equal(result.englishIsnad,'EN CHAIN');
+  assert.equal(result.grades[0]?.author,'Al-Bukhari');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0]?.url,'https://hadithunlocked.com/mcp');
+  const body=requests[0]?.body as {params?:{name?:string;arguments?:unknown}};
+  assert.equal(body.params?.name,'lookup_hadith_detail');
+  assert.deepEqual(body.params?.arguments,{reference:'bukhari:1',response_profile:'compact'});
+});
+
+test('Hadith Unlocked surfaces the MCP not-found message',async()=>{
+  const http:HttpClient={
+    getText:async()=>{throw new Error('the legacy route should not be used');},
+    getJson:async()=>{throw new Error('the legacy route should not be used');},
+    postJson:async<T>()=>({
+      status:200,
+      json:{jsonrpc:'2.0',id:1,result:{isError:true,structuredContent:{error:'Hadith bukhari:999999 was not found.'}}} as T,
+      headers:{},
+    }),
+  };
+  const provider=new HadithUnlockedProvider(http,()=>false);
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:999999},{id:'en',language:'en',name:'English',providerId:'hadith-unlocked'},{signal:abortSignal()}),
+    (error:unknown)=>error instanceof Error && /Hadith bukhari:999999 was not found/u.test(error.message),
+  );
+});
+
 function installedBook(): unknown {
   return {
     format:'book-v44',
@@ -437,6 +486,48 @@ test('Hadith JSON uses installed combined Arabic and English book data',async()=
   assert.equal(result.arabic,'AR');
   assert.equal(result.english,'EN');
   assert.equal(result.englishIsnad,'Narrator');
+});
+
+test('Hadith JSON installs the published book before downloading it',async()=>{
+  let networkCalls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      // The optional Bukhari canonical crosswalk may still probe the network and
+      // fall back; only a whole-book download means Smart Download failed.
+      if(url.includes('/db/by_book/')) networkCalls++;
+      throw new Error(`network should not be used: ${url}`);
+    },
+  };
+  const values=new Map<string,unknown>();
+  const offline=new FakeOfflineStore(values);
+  const requested:string[]=[];
+  const provider=new HadithJsonProvider(http,()=>false,offline,undefined,async databaseId=>{
+    requested.push(databaseId);
+    values.set(`${databaseId}:book`,[{id:1,arabic:'AR',english:{narrator:'Narrator',text:'EN'}}]);
+    return true;
+  });
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
+  assert.deepEqual(requested,['hadith-json:bukhari']);
+  assert.equal(result.arabic,'AR');
+  assert.equal(networkCalls,0);
+});
+
+test('Hadith JSON keeps the network path when smart download declines',async()=>{
+  let networkCalls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      if(url.endsWith('/eng-bukhari.min.json')) throw new Error('crosswalk unavailable');
+      networkCalls++;
+      assert.match(url,/\/db\/by_book\/the_9_books\/bukhari\.json$/u);
+      return {status:200,json:[{id:1,arabic:'AR',english:{narrator:'',text:'EN'}}],headers:{}} as {status:number;json:T;headers:Record<string,string>};
+    },
+  };
+  const provider=new HadithJsonProvider(http,()=>false,new FakeOfflineStore(),undefined,async()=>false);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
+  assert.equal(result.arabic,'AR');
+  assert.equal(networkCalls,1);
 });
 
 test('Hadith JSON removes newline markers from fetched text',async()=>{
