@@ -563,6 +563,23 @@ test('Quranpedia provider parses HTML footnotes',async()=>{
   assert.equal(provider.capabilities.quranFootnotes,true);
 });
 
+test('Quranpedia parses an unnumbered footnote block using its inline marker',async()=>{
+  const { QuranpediaProvider } = await import('../../providers/quranpedia/provider.js');
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      const json=url.includes('/translation/')
+        ? [{ayah_number:3,translation_text:' 3. Body text.[3]<br />\n<div class="foot-notes">\n(V.2:3) Footnote without a numeric prefix.</div>'}]
+        : [{number:3,text:'AR3'}];
+      return {status:200,json:json as unknown as T,headers:{}};
+    },
+  };
+  const provider=new QuranpediaProvider(http,()=>false);
+  const result=await provider.fetchQuran({kind:'quran',surah:2,startAyah:3,endAyah:3},{id:'1948',language:'en',name:'Hilali-Khan',providerId:'quranpedia'},{signal:new AbortController().signal});
+  assert.equal(result.ayahs[0]?.translation?.text,'Body text.[3]');
+  assert.deepEqual(result.ayahs[0]?.footnotes,[{number:3,text:'Footnote without a numeric prefix.'}]);
+});
+
 test('Quranpedia strips leading ayah numbers from translation text',async()=>{
   const { QuranpediaProvider } = await import('../../providers/quranpedia/provider.js');
   const http:HttpClient={

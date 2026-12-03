@@ -23,7 +23,6 @@ export interface AllInOneViewState {
 export interface AllInOneHadithCapabilities {
   arabic:boolean;
   grading:boolean;
-  sanad:boolean;
   providerReference:boolean;
   providerReferenceDefault:boolean;
 }
@@ -87,6 +86,7 @@ export class AllInOneView extends ItemView {
   private errorEl?:HTMLElement;
   private fetchButton?:HTMLButtonElement;
   private tafsirLanguageToken=0;
+  private tafsirSelectorsEl?:HTMLElement;
 
   private previewText?:HTMLTextAreaElement;
   private renderedEl?:HTMLElement;
@@ -202,27 +202,6 @@ export class AllInOneView extends ItemView {
       for(const provider of this.host.quranProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.quranProviderId()).onChange(value=>{void this.changeProvider('quran',value);});
     });
-    const tafsirProviderSetting=new Setting(this.quranPane).setName('Tafsir provider');
-    setSettingNameIcon(tafsirProviderSetting,'book-open');
-    tafsirProviderSetting.addDropdown(dropdown=>{
-      for(const provider of this.host.tafsirProviders()) dropdown.addOption(provider.id,provider.name);
-      dropdown.setValue(this.host.tafsirProviderId()).onChange(value=>{void this.changeTafsirProvider(value);});
-    });
-    const tafsirSetting=new Setting(this.quranPane).setName('Tafsir book');
-    setSettingNameIcon(tafsirSetting,'book');
-    const tafsirLanguageSetting=new Setting(this.quranPane).setName('Tafsir language');
-    setSettingNameIcon(tafsirLanguageSetting,'languages');
-    let bookSelect!:HTMLSelectElement;
-    let languageSelect!:HTMLSelectElement;
-    tafsirSetting.addDropdown(dropdown=>{
-      bookSelect=dropdown.selectEl;
-      bookSelect.replaceChildren(new Option('Loading…',''));
-    });
-    tafsirLanguageSetting.addDropdown(dropdown=>{
-      languageSelect=dropdown.selectEl;
-      languageSelect.replaceChildren(new Option('Loading…',''));
-    });
-    void this.loadTafsirOptions(bookSelect,languageSelect);
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
@@ -242,7 +221,34 @@ export class AllInOneView extends ItemView {
     this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;},()=>this.saveQuranOptions());
     if(this.host.quranFootnotesSupported()) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
     else this.quranOptions.quranFootnotes=false;
-    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{
+      this.quranOptions.tafsir=value;
+      this.tafsirSelectorsEl?.toggleClass('qhf-hidden',!value);
+    },()=>this.saveQuranOptions());
+    const tafsirSelectors=this.quranPane.createDiv({cls:'qhf-tafsir-selectors'});
+    this.tafsirSelectorsEl=tafsirSelectors;
+    tafsirSelectors.toggleClass('qhf-hidden',!this.quranOptions.tafsir);
+    const tafsirProviderSetting=new Setting(tafsirSelectors).setName('Tafsir provider');
+    setSettingNameIcon(tafsirProviderSetting,'book-open');
+    tafsirProviderSetting.addDropdown(dropdown=>{
+      for(const provider of this.host.tafsirProviders()) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.host.tafsirProviderId()).onChange(value=>{void this.changeTafsirProvider(value);});
+    });
+    const tafsirSetting=new Setting(tafsirSelectors).setName('Tafsir book');
+    setSettingNameIcon(tafsirSetting,'book');
+    const tafsirLanguageSetting=new Setting(tafsirSelectors).setName('Tafsir language');
+    setSettingNameIcon(tafsirLanguageSetting,'languages');
+    let bookSelect!:HTMLSelectElement;
+    let languageSelect!:HTMLSelectElement;
+    tafsirSetting.addDropdown(dropdown=>{
+      bookSelect=dropdown.selectEl;
+      bookSelect.replaceChildren(new Option('Loading…',''));
+    });
+    tafsirLanguageSetting.addDropdown(dropdown=>{
+      languageSelect=dropdown.selectEl;
+      languageSelect.replaceChildren(new Option('Loading…',''));
+    });
+    void this.loadTafsirOptions(bookSelect,languageSelect);
     const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
     setSettingNameIcon(formattingSetting,'text');
     formattingSetting.addDropdown(dropdown=>dropdown
@@ -307,7 +313,6 @@ export class AllInOneView extends ItemView {
     this.toggle(this.hadithPane,languageTextLabel(this.host.hadithLanguage()),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
     if(capabilities.grading) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;},()=>this.saveHadithOptions());
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;},()=>this.saveHadithOptions());
-    if(capabilities.sanad) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;},()=>this.saveHadithOptions());
   }
 
   private syncProviderReferenceVisibility():void{

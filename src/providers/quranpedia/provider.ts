@@ -45,6 +45,7 @@ function cleanTranslation(value:string):string {
 }
 function cleanFootnoteText(value:string):string {
   return value
+    .trimStart()
     .replace(/^\(V\.\s*\d+\s*:\s*\d+\s*\)\.?\s*/iu,'')
     .replace(/^\[?\d+\]?\s*[:.)-]\s*/u,'')
     .replace(/^[-–—:]\s*/u,'')
@@ -52,7 +53,7 @@ function cleanFootnoteText(value:string):string {
     .replace(/\s+/gu,' ')
     .trim();
 }
-function parseFootnotes(value:string):QuranFootnote[] {
+function parseFootnotes(value:string,fallbackNumbers:readonly number[]=[]):QuranFootnote[] {
   const text=value.replace(/<br\s*\/?>/giu,'\n').replace(/<[^>]+>/gu,' ').replace(/[ \t]+/gu,' ');
   const notes:QuranFootnote[]=[];
   for(const match of text.matchAll(/\[(\d+)\]\s*([\s\S]*?)(?=\n?\s*\[\d+\]|$)/gu)){
@@ -60,7 +61,18 @@ function parseFootnotes(value:string):QuranFootnote[] {
     const body=cleanFootnoteText(match[2] ?? '');
     if(Number.isInteger(number)&&body) notes.push({number,text:body});
   }
+  if(notes.length) return notes;
+  // Some Quranpedia books omit the `[n]` prefix from a single footnote block.
+  // The matching inline marker in the translation body supplies its number.
+  const body=cleanFootnoteText(text);
+  if(body) notes.push({number:fallbackNumbers[0] ?? 1,text:body});
   return notes;
+}
+
+function inlineFootnoteNumbers(value:string):number[] {
+  return [...value.matchAll(/\[(\d+)\]/gu)]
+    .map(match=>Number(match[1]))
+    .filter(number=>Number.isInteger(number));
 }
 
 /**
@@ -79,9 +91,15 @@ function stripAyahNumberPrefix(value:string,ayahNumber?:number):string {
 
 function parseTranslation(value:string,ayahNumber?:number):{text:string;footnotes:QuranFootnote[]} {
   const noteBlock=/<div[^>]*class="foot-notes"[^>]*>([\s\S]*?)<\/div>/iu.exec(value);
-  if(noteBlock) return {text:cleanTranslation(stripAyahNumberPrefix(value.slice(0,noteBlock.index),ayahNumber)),footnotes:parseFootnotes(noteBlock[1] ?? '')};
+  if(noteBlock){
+    const body=value.slice(0,noteBlock.index);
+    return {text:cleanTranslation(stripAyahNumberPrefix(body,ayahNumber)),footnotes:parseFootnotes(noteBlock[1] ?? '',inlineFootnoteNumbers(body))};
+  }
   const separator=/_{5,}/u.exec(value);
-  if(separator) return {text:cleanTranslation(stripAyahNumberPrefix(value.slice(0,separator.index),ayahNumber)),footnotes:parseFootnotes(value.slice(separator.index))};
+  if(separator){
+    const body=value.slice(0,separator.index);
+    return {text:cleanTranslation(stripAyahNumberPrefix(body,ayahNumber)),footnotes:parseFootnotes(value.slice(separator.index),inlineFootnoteNumbers(body))};
+  }
   return {text:cleanTranslation(stripAyahNumberPrefix(value,ayahNumber)),footnotes:[]};
 }
 

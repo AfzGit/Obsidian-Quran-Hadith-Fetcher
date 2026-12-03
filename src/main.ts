@@ -344,12 +344,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return this.registry.getQuran(this.pluginSettings.quranProvider).capabilities.quranFootnotes===true;
   }
 
-  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;sanad:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
+  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
     const provider=this.registry.getHadith(providerId);
     return {
       arabic:provider.capabilities.arabicText,
       grading:provider.capabilities.grading || collections.some(collection=>['bukhari','muslim'].includes(collection.id.toLowerCase())),
-      sanad:provider.metadata.id==='hadith-unlocked',
       providerReference:provider.metadata.id==='hadith-json' || provider.metadata.id==='hadith-api',
       providerReferenceDefault:provider.metadata.id==='hadith-json',
     };
@@ -955,7 +954,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       collections,
       hadithArabicAvailable:hadithCaps.arabic,
       hadithGradingAvailable:hadithCaps.grading,
-      hadithSanadAvailable:hadithCaps.sanad,
       providerReferenceAvailable:hadithCaps.providerReference,
       providerReferenceDefault:hadithCaps.providerReferenceDefault,
       quranProviders:this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
@@ -990,7 +988,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           collections:nextCollections,
           hadithArabicAvailable:caps.arabic,
           hadithGradingAvailable:caps.grading,
-          hadithSanadAvailable:caps.sanad,
           providerReferenceAvailable:caps.providerReference,
           providerReferenceDefault:caps.providerReferenceDefault,
         };
@@ -1364,7 +1361,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         // Bukhari and Muslim receive a default Sahih grade when the provider omits one.
         // Keep that fallback user-controlled even for providers without grade metadata.
         grading:provider.capabilities.grading || refs.some(ref=>['bukhari','muslim'].includes(ref.collectionId.toLowerCase())),
-        sanad:provider.metadata.id === 'hadith-unlocked',
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
         translationLanguage:this.pluginSettings.hadithLanguage,
       },

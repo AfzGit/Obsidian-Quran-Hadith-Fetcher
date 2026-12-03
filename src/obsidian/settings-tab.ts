@@ -608,7 +608,7 @@ export class FetcherSettingTab extends PluginSettingTab {
   private renderFormattingSection(containerEl:HTMLElement):void {
     new Setting(containerEl)
       .setName('Use traditional Hadith terminology')
-      .setDesc('Display Sahih, Hasan, and Sanad instead of Sound, Good, and Chain. Enabled by default.')
+      .setDesc('Display Sahih and Hasan instead of Sound and Good. Enabled by default.')
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.formatting.traditionalHadithTerms).onChange(async v=>{
         this.plugin.pluginSettings.formatting.traditionalHadithTerms=v;
         await this.plugin.saveSettings();

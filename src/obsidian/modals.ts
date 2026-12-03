@@ -273,7 +273,7 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string},
     private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
     private readonly onBack?:()=>void,
   ){super(app);}
@@ -283,7 +283,7 @@ export class OptionsModal extends Modal {
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
-    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'hadithSeparateIsnad',label:string,enabled:boolean,description?:string)=>{
+    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir',label:string,enabled:boolean,description?:string)=>{
       const setting=new Setting(this.contentEl).setName(label);
       if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
@@ -317,10 +317,6 @@ export class OptionsModal extends Modal {
           })
           .setValue(opts.quranRangeMode)
           .onChange(v=>{opts.quranRangeMode=v as OutputOptions['quranRangeMode'];}));
-    }
-
-    if(this.capabilities.sanad){
-      make('hadithSeparateIsnad',this.capabilities.traditionalHadithTerms === false ? 'Chain of Narration' : 'Sanad',true,'Separate the Sanad (chain of narration) from the Hadith text.');
     }
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
@@ -388,7 +384,6 @@ export interface AllInOneProviderState {
   collections?:CollectionDefinition[];
   hadithArabicAvailable?:boolean;
   hadithGradingAvailable?:boolean;
-  hadithSanadAvailable?:boolean;
   providerReferenceAvailable?:boolean;
   providerReferenceDefault?:boolean;
   quranFootnotesAvailable?:boolean;
@@ -400,7 +395,6 @@ export interface AllInOneOptions {
   collections:CollectionDefinition[];
   hadithArabicAvailable:boolean;
   hadithGradingAvailable:boolean;
-  hadithSanadAvailable:boolean;
   providerReferenceAvailable:boolean;
   providerReferenceDefault:boolean;
   quranProviders:AllInOneProviderOption[];
@@ -437,7 +431,6 @@ export class AllInOneModal extends Modal {
   private collections:CollectionDefinition[];
   private hadithArabicAvailable:boolean;
   private hadithGradingAvailable:boolean;
-  private hadithSanadAvailable:boolean;
   private providerReferenceAvailable:boolean;
   private providerReferenceDefault:boolean;
   private quranProvider:string;
@@ -467,7 +460,6 @@ export class AllInOneModal extends Modal {
     this.collections=config.collections;
     this.hadithArabicAvailable=config.hadithArabicAvailable;
     this.hadithGradingAvailable=config.hadithGradingAvailable;
-    this.hadithSanadAvailable=config.hadithSanadAvailable;
     this.providerReferenceAvailable=config.providerReferenceAvailable;
     this.providerReferenceDefault=config.providerReferenceDefault;
     this.quranProvider=config.quranProvider;
@@ -526,27 +518,6 @@ export class AllInOneModal extends Modal {
       for(const provider of this.config.quranProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.quranProvider).onChange(value=>{void this.changeProvider('quran',value);});
     });
-    const tafsirProviderSetting=new Setting(this.quranPane).setName('Tafsir provider');
-    setSettingNameIcon(tafsirProviderSetting,'book-open');
-    tafsirProviderSetting.addDropdown(dropdown=>{
-      for(const provider of this.config.tafsirProviders) dropdown.addOption(provider.id,provider.name);
-      dropdown.setValue(this.tafsirProvider).onChange(value=>{void this.changeTafsirProvider(value);});
-    });
-    const tafsirSetting=new Setting(this.quranPane).setName('Tafsir book');
-    setSettingNameIcon(tafsirSetting,'book');
-    const tafsirLanguageSetting=new Setting(this.quranPane).setName('Tafsir language');
-    setSettingNameIcon(tafsirLanguageSetting,'languages');
-    let bookSelect!:HTMLSelectElement;
-    let languageSelect!:HTMLSelectElement;
-    tafsirSetting.addDropdown(dropdown=>{
-      bookSelect=dropdown.selectEl;
-      bookSelect.replaceChildren(new Option('Loading…',''));
-    });
-    tafsirLanguageSetting.addDropdown(dropdown=>{
-      languageSelect=dropdown.selectEl;
-      languageSelect.replaceChildren(new Option('Loading…',''));
-    });
-    void this.loadTafsirOptions(bookSelect,languageSelect);
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
     surahSetting.addDropdown(dropdown=>{
@@ -566,7 +537,34 @@ export class AllInOneModal extends Modal {
     this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;});
     if(this.quranFootnotesAvailable) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;});
     else this.quranOptions.quranFootnotes=false;
-    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{this.quranOptions.tafsir=value;});
+    let tafsirSelectors:HTMLElement|undefined;
+    this.toggle(this.quranPane,'Tafsir',()=>this.quranOptions.tafsir,value=>{
+      this.quranOptions.tafsir=value;
+      tafsirSelectors?.toggleClass('qhf-hidden',!value);
+    });
+    tafsirSelectors=this.quranPane.createDiv({cls:'qhf-tafsir-selectors'});
+    tafsirSelectors.toggleClass('qhf-hidden',!this.quranOptions.tafsir);
+    const tafsirProviderSetting=new Setting(tafsirSelectors).setName('Tafsir provider');
+    setSettingNameIcon(tafsirProviderSetting,'book-open');
+    tafsirProviderSetting.addDropdown(dropdown=>{
+      for(const provider of this.config.tafsirProviders) dropdown.addOption(provider.id,provider.name);
+      dropdown.setValue(this.tafsirProvider).onChange(value=>{void this.changeTafsirProvider(value);});
+    });
+    const tafsirSetting=new Setting(tafsirSelectors).setName('Tafsir book');
+    setSettingNameIcon(tafsirSetting,'book');
+    const tafsirLanguageSetting=new Setting(tafsirSelectors).setName('Tafsir language');
+    setSettingNameIcon(tafsirLanguageSetting,'languages');
+    let bookSelect!:HTMLSelectElement;
+    let languageSelect!:HTMLSelectElement;
+    tafsirSetting.addDropdown(dropdown=>{
+      bookSelect=dropdown.selectEl;
+      bookSelect.replaceChildren(new Option('Loading…',''));
+    });
+    tafsirLanguageSetting.addDropdown(dropdown=>{
+      languageSelect=dropdown.selectEl;
+      languageSelect.replaceChildren(new Option('Loading…',''));
+    });
+    void this.loadTafsirOptions(bookSelect,languageSelect);
     const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
     setSettingNameIcon(formattingSetting,'text');
     formattingSetting.addDropdown(dropdown=>dropdown
@@ -621,7 +619,6 @@ export class AllInOneModal extends Modal {
     this.toggle(this.hadithPane,languageTextLabel(this.config.hadithLanguage ?? 'en'),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
     if(this.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
-    if(this.hadithSanadAvailable) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;});
   }
 
   private async changeTafsirProvider(id:string):Promise<void>{
@@ -701,7 +698,6 @@ export class AllInOneModal extends Modal {
       if(state?.collections) this.collections=state.collections;
       if(typeof state?.hadithArabicAvailable==='boolean') this.hadithArabicAvailable=state.hadithArabicAvailable;
       if(typeof state?.hadithGradingAvailable==='boolean') this.hadithGradingAvailable=state.hadithGradingAvailable;
-      if(typeof state?.hadithSanadAvailable==='boolean') this.hadithSanadAvailable=state.hadithSanadAvailable;
       if(typeof state?.providerReferenceAvailable==='boolean') this.providerReferenceAvailable=state.providerReferenceAvailable;
       if(typeof state?.providerReferenceDefault==='boolean') this.providerReferenceDefault=state.providerReferenceDefault;
       if(typeof state?.quranFootnotesAvailable==='boolean') this.quranFootnotesAvailable=state.quranFootnotesAvailable;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.7
+
+- Removed the Sanad / Chain of Narration output toggle from Hadith Unlocked, since it did not meaningfully change the inserted result.
+- Fixed Quranpedia footnotes that omit a numeric `[n]` prefix. The footnote number now comes from the matching inline marker in the translation.
+- Moved the Tafsir provider, book, and language selectors below the Ayah input in both All-in-one implementations.
+- The All-in-one Tafsir selectors are hidden while the Tafsir toggle is off.
+
 ## 1.9.6
 
 - Cleared the Obsidian community-plugin lint warnings for unsafe Quran Unlocked heading access and an unnecessary regex escape in the Quranpedia ayah-prefix parser.
