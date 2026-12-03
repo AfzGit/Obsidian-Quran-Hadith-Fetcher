@@ -34,6 +34,7 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.romanEnglish,true);
   assert.equal(DEFAULT_SETTINGS.raNormalization,false);
   assert.equal(DEFAULT_SETTINGS.textConversionsEnabled,true);
+  assert.equal(DEFAULT_SETTINGS.debugMode,false);
   assert.equal(DEFAULT_SETTINGS.accessKeysEnabled,true);
   assert.equal(DEFAULT_SETTINGS.quranFetchLimit,30);
   assert.equal(DEFAULT_SETTINGS.hadithFetchLimit,15);
@@ -73,6 +74,11 @@ test('defaults are stable',()=>{
 test('migration preserves the Mushaf-like merged Quran range mode',()=>{
   const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:'merged-mushaf'}});
   assert.equal(migrated.lastQuranOptions.quranRangeMode,'merged-mushaf');
+});
+
+test('migration keeps debug mode opt-in',()=>{
+  assert.equal(migrateSettings({schemaVersion:15}).debugMode,false);
+  assert.equal(migrateSettings({schemaVersion:15,debugMode:true} as never).debugMode,true);
 });
 
 test('migration preserves the table-aligned Quran range modes',()=>{

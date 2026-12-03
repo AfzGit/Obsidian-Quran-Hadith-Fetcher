@@ -8,6 +8,11 @@ export interface HttpRequestOptions {
   timeoutMs?: number;
 }
 
+export interface HttpRequestLogEntry {
+  url: string;
+  method: 'GET' | 'POST' | 'BYTES';
+}
+
 const DEFAULT_TEXT_TIMEOUT_MS = 20_000;
 // Binary parts are much larger than normal API responses, but an unbounded
 // download can hang forever on a stalled connection. Five minutes is generous
@@ -146,9 +151,28 @@ class RequestScheduler {
  */
 export class ObsidianHttpClient implements HttpClient {
   private readonly scheduler = new RequestScheduler();
+  private readonly requestLog: HttpRequestLogEntry[] = [];
+  private readonly maxRequestLog = 500;
+
+  /** Request-log cursor used to report exact fetch URLs while debug mode is on. */
+  getDebugRequestCount(): number {
+    return this.requestLog.length;
+  }
+
+  getDebugRequestsSince(index: number): readonly HttpRequestLogEntry[] {
+    return this.requestLog.slice(Math.max(0, index));
+  }
+
+  private recordRequest(url: string, method: HttpRequestLogEntry['method']): void {
+    this.requestLog.push({ url, method });
+    if (this.requestLog.length > this.maxRequestLog) {
+      this.requestLog.splice(0, this.requestLog.length - this.maxRequestLog);
+    }
+  }
 
   async getText(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;text:string;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+    this.recordRequest(url, 'GET');
     const policy = policyForUrl(url);
     const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
       url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS,
@@ -159,6 +183,7 @@ export class ObsidianHttpClient implements HttpClient {
 
   async getBytes(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{status:number;bytes:Uint8Array;headers:Record<string,string>}> {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+    this.recordRequest(url, 'BYTES');
     const policy = policyForUrl(url);
     const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
       url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_BINARY_TIMEOUT_MS,
@@ -233,6 +258,7 @@ export class ObsidianHttpClient implements HttpClient {
 
   async postJson<T>(url: string, body: unknown, signal: AbortSignal, options?: HttpRequestOptions) {
     if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+    this.recordRequest(url, 'POST');
     const policy = policyForUrl(url);
     const result = await this.scheduler.run(policy, signal, () => this.performWithRetry(
       url, signal, policy, options?.headers, options?.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS,

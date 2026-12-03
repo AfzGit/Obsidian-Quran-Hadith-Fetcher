@@ -313,6 +313,14 @@ export class FetcherSettingTab extends PluginSettingTab {
       }));
 
     new Setting(containerEl)
+      .setName('Debug mode')
+      .setDesc('Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.debugMode).onChange(async v=>{
+        this.plugin.pluginSettings.debugMode=v;
+        await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl)
       .setName('Keyboard access keys')
       .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.')
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysEnabled).onChange(async v=>{

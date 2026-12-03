@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.8
+
+- Renamed the three table-aligned Quran range modes to **Side-by-side**, **Side-by-side with n.o (AR)**, and **Side-by-side with n.o (EN)**.
+- Added an off-by-default **Debug mode** setting under General. Fetched Quran, Hadith, and Tafsir output ends with a nested `> > [!Bug] Debug` callout that lists the provider, resource URL, exact request URLs, and the installed offline database ID and vault path when local data was used.
+
 ## 1.9.7
 
 - Removed the Sanad / Chain of Narration output toggle from Hadith Unlocked, since it did not meaningfully change the inserted result.

@@ -22,6 +22,7 @@ export interface Settings {
   replacementRules:ReplacementRule[];
   blessingNormalization:boolean;
   cacheEnabled:boolean;
+  debugMode:boolean;
   accessKeysEnabled:boolean;
   promptHadithBookDownload:boolean;
   smartDownloadDatabases:boolean;
@@ -98,7 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
-  blessingNormalization:true, cacheEnabled:true, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
+  blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
@@ -209,6 +210,7 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : (typeof source.tafsirId==='string'&&source.tafsirId.trim()?source.tafsirId:DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : (typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage),
     accessKeysEnabled:source.accessKeysEnabled !== false,
+    debugMode:source.debugMode === true,
     promptHadithBookDownload:source.promptHadithBookDownload !== false,
     smartDownloadDatabases:source.smartDownloadDatabases !== false,
     offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim()

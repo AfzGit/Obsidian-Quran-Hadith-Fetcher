@@ -255,7 +255,7 @@ export class AllInOneView extends ItemView {
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
-        'table-aligned':'Table-Aligned (Translation | Arabic)','table-aligned-numbered':'Table-Aligned (Translation | Arabic) with numbering','table-aligned-numbered-alt':'Table-Aligned (Translation | Arabic) with numbering (alt)',
+        'table-aligned':'Side-by-side','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];void this.saveQuranOptions();}));

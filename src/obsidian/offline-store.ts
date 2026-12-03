@@ -124,6 +124,11 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     return `${manifest.installedAt}:${manifest.sizeBytes}`;
   }
 
+  /** Vault-relative folder for an installed database, used by debug output. */
+  databasePath(databaseId: string): string {
+    return normalizePath(`${this.root}/${safeDatabaseName(databaseId)}`);
+  }
+
   private invalidate(databaseId?: string): void {
     this.memory.invalidate(databaseId);
     this.installedCache = null;

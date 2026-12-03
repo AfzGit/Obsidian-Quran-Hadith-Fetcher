@@ -6,6 +6,7 @@ import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
+import { appendDebugCallout as formatDebugCallout } from './core/debug';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
@@ -1113,7 +1114,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const rangeError=validateQuranReference(ref,local ? undefined : this.pluginSettings.quranFetchLimit);
       if(rangeError) throw new AppError(rangeError,'validation');
 
+      const quranDebugStart=this.debugRequestStart();
       const result = await provider.fetchQuran(ref, translation, {signal});
+      const quranRequestLines=this.debugRequestLines(quranDebugStart);
+      const providerResourceUrl=result.source.sourceUrl;
       if (!this.operations.isCurrent(id)) return;
 
       const { normalizeEnglish, normalizeArabic } = createNormalizers(this.pluginSettings);
@@ -1130,9 +1134,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }),
         source:{...result.source},
       };
+      let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;local:boolean;requestLines:string[]}|undefined;
       if(opts.tafsir){
         const tafsirRange=ref.endAyah-ref.startAyah+1;
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
+        const tafsirDebugStart=this.debugRequestStart();
         const tafsirs=await tafsirProvider.listTafsirs({signal});
         const storedTafsirLanguage=sanitizeLanguageCode(this.pluginSettings.tafsirLanguage);
         const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && sanitizeLanguageCode(item.language)===storedTafsirLanguage)
@@ -1146,6 +1152,14 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,{signal});
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
         transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
+        tafsirDebug={
+          name:chosen.name,
+          provider:tafsirProvider.metadata.name,
+          resource:tafsir.source.sourceUrl,
+          offlineLine:await this.debugOfflineLine([`${tafsirProvider.metadata.id}:${chosen.id}`]),
+          local:tafsirOffline,
+          requestLines:this.debugRequestLines(tafsirDebugStart),
+        };
       }
       // The generated Quran link is a stable website destination, not a
       // provider-specific translation route. Keep Quran Unlocked's canonical
@@ -1153,7 +1167,23 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, 'hilali-khan');
       transformed.source.providerId = provider.metadata.id;
       progress?.('formatting');
-      const markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
+      let markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
+      if(this.pluginSettings.debugMode){
+        const debugLines=[`Provider: ${provider.metadata.name} (${provider.metadata.id})`];
+        const offlineLine=await this.debugOfflineLine(this.quranOfflineCandidates(provider.metadata.id,translation.id));
+        if(offlineLine) debugLines.push('Source: offline',offlineLine);
+        else debugLines.push(local ? 'Source: cache' : 'Source: online');
+        debugLines.push(`Resource: ${providerResourceUrl}`);
+        debugLines.push(...quranRequestLines);
+        if(tafsirDebug){
+          debugLines.push(`Tafsir: ${tafsirDebug.name} (${tafsirDebug.provider})`);
+          if(tafsirDebug.offlineLine) debugLines.push('Tafsir source: offline',tafsirDebug.offlineLine);
+          else debugLines.push(tafsirDebug.local ? 'Tafsir source: cache' : 'Tafsir source: online');
+          debugLines.push(`Tafsir resource: ${tafsirDebug.resource}`);
+          debugLines.push(...tafsirDebug.requestLines);
+        }
+        markdown=this.appendDebugCallout(markdown,debugLines);
+      }
       const modal=preview ?? new PreviewModal(
         this.app,
         markdown,
@@ -1320,6 +1350,49 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     } catch {
       return new Set();
     }
+  }
+
+  private debugRequestStart():number {
+    return this.http.getDebugRequestCount();
+  }
+
+  private debugRequestLines(start:number):string[] {
+    const seen=new Set<string>();
+    const lines:string[]=[];
+    for(const request of this.http.getDebugRequestsSince(start)){
+      const line=`Fetched: ${request.method} ${request.url}`;
+      if(seen.has(line)) continue;
+      seen.add(line);
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  private async debugOfflineLine(candidateIds:readonly string[]):Promise<string|undefined> {
+    const installed=await this.installedOfflineIds();
+    const ids=candidateIds.filter(id=>installed.has(id));
+    if(!ids.length) return undefined;
+    return `Offline database${ids.length>1?'s':''}: ${ids.map(id=>`${id} (${this.offlineStore.databasePath(id)})`).join('; ')}`;
+  }
+
+  private quranOfflineCandidates(providerId:string,translationId:string):string[] {
+    if(providerId==='quran-project') return ['quran-project:complete'];
+    if(providerId==='quran-api') return ['quran-api:arabic',`quran-api:${translationId}`];
+    if(providerId==='quranenc') return [`quranenc:${translationId}`,'quranenc:arabic'];
+    if(providerId==='quranpedia') return [`quranpedia:translation-${translationId}`,'quranpedia:core','quranpedia:complete'];
+    return [];
+  }
+
+  private hadithOfflineCandidates(providerId:string,collectionId:string|undefined,translationId:string):string[] {
+    if(!collectionId) return [];
+    return providerId==='hadith-api'
+      ? [`${providerId}:${collectionId}:${translationId}`]
+      : [`${providerId}:${collectionId}`];
+  }
+
+  private appendDebugCallout(markdown:string,lines:readonly string[]):string {
+    if(!this.pluginSettings.debugMode || !lines.length) return markdown;
+    return formatDebugCallout(markdown,lines);
   }
 
   private getOfflineHadithCollectionIds(providerId:string, installed:InstalledOfflineDatabase[]):Set<string> {
@@ -1540,6 +1613,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         throw new AppError(`Hadith fetch limit is ${this.pluginSettings.hadithFetchLimit} hadiths.`,'validation');
       }
 
+      const debugStart=this.debugRequestStart();
+      const debugResourceUrls=new Set<string>();
       let firstError:unknown=undefined;
       let offlineError:OfflineDatabaseRequiredError|undefined=undefined;
       await mapWithConcurrency(items.map((reference,index)=>({reference,index})),4,async item=>{
@@ -1548,6 +1623,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           const outcome=await fetchHadithReferencesWithMisses(provider,[item.reference],translation,{signal},Number.POSITIVE_INFINITY);
           if(!isCurrent()) return;
           const resourceUrl=resourceUrlFor?.(item.reference);
+          if(resourceUrl) debugResourceUrls.add(resourceUrl);
           const block=this.formatHadithOutcome(outcome,collections,opts,provider,resourceUrl);
           sections.set(item.index,block || formatHadithFailureCallout({
             collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
@@ -1560,6 +1636,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           if(error instanceof OfflineDatabaseRequiredError) offlineError ??= error;
           else firstError ??= error;
           const resourceUrl=resourceUrlFor?.(item.reference);
+          if(resourceUrl) debugResourceUrls.add(resourceUrl);
           sections.set(item.index,formatHadithFailureCallout({
             collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
             referenceLabel:hadithReferenceLabel([item.reference]),
@@ -1575,7 +1652,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       progress?.('formatting');
       // Always apply the final composition: a fully cached item can finish without
       // its per-item render becoming the last visible state.
-      target.setMarkdown(compose());
+      let finalMarkdown=compose();
+      if(this.pluginSettings.debugMode){
+        const providerId=provider.metadata.id;
+        const debugLines=[`Provider: ${provider.metadata.name} (${providerId})`];
+        const collectionIds=[...new Set(clamped.map(reference=>reference.collectionId))];
+        const offlineLine=await this.debugOfflineLine(collectionIds.flatMap(collectionId=>this.hadithOfflineCandidates(providerId,collectionId,translation.id)));
+        if(offlineLine) debugLines.push('Source: offline',offlineLine);
+        else debugLines.push(local ? 'Source: cache' : 'Source: online');
+        for(const url of debugResourceUrls) debugLines.push(`Resource: ${url}`);
+        debugLines.push(...this.debugRequestLines(debugStart));
+        finalMarkdown=this.appendDebugCallout(finalMarkdown,debugLines);
+      }
+      target.setMarkdown(finalMarkdown);
 
       if(offlineError){
         void this.promptForOfflineCollection(offlineError,()=>{
