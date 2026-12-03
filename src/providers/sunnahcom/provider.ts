@@ -12,7 +12,59 @@ import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE } from './release'
 export const SUNNAHCOM_DATASET_DATE=SUNNAHCOM_FALLBACK_DATE;
 const RELEASE_BASE='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download';
 const RELEASE_TAG_BASE='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/tag';
-const TRANSLATION:TranslationDefinition={id:'en',language:'en',name:'English',providerId:'sunnahcom'};
+
+/**
+ * A translated language in the Sunnah.com export. The export names columns by
+ * language (`englishText`, `urduText`, …). The December snapshot only contains
+ * English, but the reader exposes every language column actually present in the
+ * installed data. Arabic stays on `arabicText` and is always returned as the
+ * separate `arabic` result field.
+ */
+interface SunnahLanguage {
+  id:string;
+  language:string;
+  name:string;
+  textField:string;
+  babField:string;
+  gradeField:string;
+}
+
+/** Friendly metadata for language prefixes used by current exports. */
+const LANGUAGE_NAMES:Readonly<Record<string,{id:string;language:string;name:string}>>={
+  english:{id:'en',language:'en',name:'English'},
+  urdu:{id:'ur',language:'ur',name:'Urdu'},
+  bengali:{id:'bn',language:'bn',name:'Bengali'},
+  indonesian:{id:'id',language:'id',name:'Indonesian'},
+  turkish:{id:'tr',language:'tr',name:'Turkish'},
+  french:{id:'fr',language:'fr',name:'French'},
+  spanish:{id:'es',language:'es',name:'Spanish'},
+  russian:{id:'ru',language:'ru',name:'Russian'},
+  hindi:{id:'hi',language:'hi',name:'Hindi'},
+  malayalam:{id:'ml',language:'ml',name:'Malayalam'},
+  tamil:{id:'ta',language:'ta',name:'Tamil'},
+  pashto:{id:'ps',language:'ps',name:'Pashto'},
+  persian:{id:'fa',language:'fa',name:'Persian'},
+  german:{id:'de',language:'de',name:'German'},
+  portuguese:{id:'pt',language:'pt',name:'Portuguese'},
+  swahili:{id:'sw',language:'sw',name:'Swahili'},
+  somali:{id:'so',language:'so',name:'Somali'},
+  hausa:{id:'ha',language:'ha',name:'Hausa'},
+};
+
+/** Build a language definition from the export's `<language>Text` column prefix. */
+function languageForPrefix(prefix:string):SunnahLanguage|undefined{
+  if(!prefix||prefix==='arabic')return undefined;
+  const known=LANGUAGE_NAMES[prefix];
+  return {
+    id:known?.id??prefix,
+    language:known?.language??prefix,
+    name:known?.name??`${prefix.charAt(0).toUpperCase()}${prefix.slice(1)}`,
+    textField:`${prefix}Text`,
+    babField:`${prefix}BabName`,
+    gradeField:`${prefix}grade1`,
+  };
+}
+const ENGLISH_LANGUAGE=languageForPrefix('english')!;
 
 interface SunnahBook extends CollectionDefinition {
   /** File name published as a release asset. */
@@ -50,6 +102,8 @@ interface SunnahRow {
   englishText?: unknown;
   arabicgrade1?: unknown;
   englishgrade1?: unknown;
+  /** Optional translation columns discovered in future snapshots. */
+  [key:string]:unknown;
 }
 
 function asRecord(value:unknown):Record<string,unknown>|undefined{return typeof value==='object'&&value!==null?value as Record<string,unknown>:undefined;}
@@ -192,10 +246,12 @@ function assetUrl(file:string,tag:string):string{
  */
 export class SunnahComProvider implements HadithProvider{
   readonly metadata:ProviderMetadata={id:'sunnahcom',name:'Sunnah.com (December dataset)',kind:'hadith',baseUrl:'https://sunnah.com',projectUrl:'https://sunnah.com'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
   private readonly books=new Map<string,{revision:string|null;data:unknown}>();
   private readonly indexes=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   private readonly loads=new Map<string,Promise<unknown>>();
+  /** Languages discovered in this session's installed data. English is always available. */
+  private languages:SunnahLanguage[]|null=null;
   // Whole books are large; two hot books keep navigation responsive without
   // letting a long session hold several complete datasets in RAM.
   private readonly maxMemoryBooks=2;
@@ -206,7 +262,10 @@ export class SunnahComProvider implements HadithProvider{
     return BOOKS.map(({id,name,providerId,author})=>normalizeHadithCollectionMetadata({id,name,providerId,...(author?{author}:{})}));
   }
 
-  async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
+  async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
+    const languages=await this.availableLanguages(ctx);
+    return languages.map(language=>({id:language.id,language:language.language,name:language.name,providerId:this.metadata.id}));
+  }
 
   async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
     const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
@@ -223,7 +282,6 @@ export class SunnahComProvider implements HadithProvider{
 
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const book=this.getBook(reference.collectionId);
-    this.validateTranslation(translation);
     const data=await this.loadBook(book,ctx);
     return this.parseFromBook(reference,book,translation,data);
   }
@@ -234,7 +292,6 @@ export class SunnahComProvider implements HadithProvider{
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number')throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     if(end<reference.hadithNumber)throw new AppError('Hadith range end must not be before its start.','validation');
     const book=this.getBook(reference.collectionId);
-    this.validateTranslation(translation);
     const data=await this.loadBook(book,ctx);
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){
@@ -264,8 +321,63 @@ export class SunnahComProvider implements HadithProvider{
     return book;
   }
 
-  private validateTranslation(translation:TranslationDefinition):void{
-    if(translation.providerId!==this.metadata.id||translation.id!=='en')throw new AppError('Translation is not supported by Sunnah.com.','validation');
+  /** Only languages whose columns actually exist in the loaded rows are exposed. */
+  private detectLanguages(data:unknown):SunnahLanguage[]{
+    const prefixes=new Set<string>();
+    for(const value of pickRows(data).slice(0,25)){
+      const record=asRecord(value);
+      if(!record)continue;
+      for(const key of Object.keys(record)){
+        const match=/^([a-z]+)(?:Text|BabName|grade\d*)$/u.exec(key);
+        if(match?.[1])prefixes.add(match[1]);
+      }
+    }
+    const detected=[...prefixes]
+      .sort()
+      .map(languageForPrefix)
+      .filter((language):language is SunnahLanguage=>Boolean(language));
+    if(!detected.some(language=>language.id===ENGLISH_LANGUAGE.id))detected.unshift(ENGLISH_LANGUAGE);
+    return detected;
+  }
+
+  private rememberLanguages(data:unknown):SunnahLanguage[]{
+    const merged=new Map<string,SunnahLanguage>();
+    for(const language of this.languages??[ENGLISH_LANGUAGE])merged.set(language.id,language);
+    for(const language of this.detectLanguages(data))merged.set(language.id,language);
+    const ordered=[ENGLISH_LANGUAGE,...[...merged.values()].filter(language=>language.id!==ENGLISH_LANGUAGE.id)];
+    this.languages=ordered;
+    return ordered;
+  }
+
+  /**
+   * Discover the translation columns in an installed book. The settings picker
+   * calls this before any fetch, so a book already on disk exposes its languages
+   * without requiring an online request.
+   */
+  private async availableLanguages(_ctx:FetchContext):Promise<SunnahLanguage[]>{
+    if(this.languages)return this.languages;
+    try{
+      const installed=await this.offline.listInstalled();
+      const first=installed.find(database=>database.providerId===this.metadata.id);
+      if(first){
+        const data=await this.offline.getJson<unknown>(first.id,'book');
+        if(data)return this.rememberLanguages(data);
+      }
+    }catch(error){
+      if(error instanceof AppError&&error.kind==='cancelled')throw error;
+      // Fall back to English; a broken cache read must not block the picker.
+    }
+    this.languages=[ENGLISH_LANGUAGE];
+    return this.languages;
+  }
+
+  private validateTranslation(translation:TranslationDefinition,data?:unknown):SunnahLanguage{
+    if(translation.providerId!==this.metadata.id)throw new AppError('Translation is not supported by Sunnah.com.','validation');
+    const languages=data?this.detectLanguages(data):(this.languages??[ENGLISH_LANGUAGE]);
+    const language=languages.find(item=>item.id===translation.id)
+      ?? (translation.id===ENGLISH_LANGUAGE.id?ENGLISH_LANGUAGE:undefined);
+    if(!language)throw new AppError('Translation is not supported by Sunnah.com.','validation');
+    return language;
   }
 
   private rememberBook(collectionId:string,revision:string|null,data:unknown):void{
@@ -350,6 +462,7 @@ export class SunnahComProvider implements HadithProvider{
       // Re-read the revision after a possible install so the hot-book cache is
       // invalidated correctly if the dataset is replaced later.
       this.rememberBook(book.id,await this.installedRevision(databaseId),data);
+      this.rememberLanguages(data);
       return data;
     })();
     this.loads.set(book.id,load);
@@ -362,16 +475,17 @@ export class SunnahComProvider implements HadithProvider{
     if(!item)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
     const record=asRecord(item) as SunnahRow|undefined;
     if(!record)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
+    const language=this.validateTranslation(translation,data);
     const rowNumber=numberKeys(record.hadithNumber)[0] ?? (key ? key : '');
     const sourceUrl=`https://sunnah.com/${book.urlId}:${encodeURIComponent(rowNumber)}`;
     return {
       kind:'hadith',
       reference,
       collectionName:book.name,
-      title:cleanText(record.englishBabName),
+      title:cleanText(record[language.babField]) ?? cleanText(record.englishBabName),
       arabic:cleanText(record.arabicText),
-      english:cleanText(record.englishText),
-      grades:parseGrades(record.englishgrade1),
+      english:cleanText(record[language.textField]) ?? cleanText(record.englishText),
+      grades:parseGrades(record[language.gradeField] ?? record.englishgrade1),
       source:{
         providerId:this.metadata.id,
         providerName:this.metadata.name,
@@ -379,8 +493,8 @@ export class SunnahComProvider implements HadithProvider{
         retrievedAt:new Date().toISOString(),
         collectionId:book.id,
         collectionName:book.name,
-        translationId:translation.id,
-        translationName:translation.name,
+        translationId:language.id,
+        translationName:language.name,
       },
     };
   }

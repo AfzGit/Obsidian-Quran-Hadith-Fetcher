@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- Hadith previews now stream one line per individual Hadith number. A range such as `1-2` shows two `🔃 Fetching …` placeholders that resolve independently, so a missing or slow number no longer replaces or delays the others. Navigation, range resizing, and Go-to still operate on the original requested references, and the online fetch limit still counts every expanded number.
+- Sunnah.com now discovers the translation columns actually present in the installed snapshot instead of assuming English only. Every discovered language is listed in the Hadith translation picker, the selected language supplies the text, chapter name, grades, and source metadata, and English remains the default and per-row fallback. Arabic continues to be returned separately, and the current December snapshot still exposes English because it contains no other language columns.
+- Added streaming-expansion and multilingual Sunnah.com tests.
+
 ## 1.6.0
 
 - Removed the explicit **Cancel** button from Output Options; the X button, Esc, and click-outside still dismiss it.

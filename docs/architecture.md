@@ -177,6 +177,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 - Hadith JSON, Hadith Datasets, Hadith Unlocked, and hadith-api use the generic offline store.
 - Sunnah.com (December dataset) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
 - Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
+- Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field.
 - Offline database IDs generally follow `<providerId>:<collectionId>`; hadith-api includes the translation suffix.
 
 ## Fetch pipelines
@@ -197,12 +198,12 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 ### Hadith
 
 1. User selects a collection and one or more references.
-2. The preview opens immediately with one `🔃 Fetching …` placeholder per requested reference.
-3. `parseHadithReferences` expands comma-separated values; numeric ranges are expanded during retrieval.
+2. `parseHadithReferences` expands comma-separated values; `expandHadithReferences` then turns numeric ranges into one single-number reference per preview line.
+3. The preview opens immediately with one `🔃 Fetching …` placeholder per individual Hadith number, while navigation keeps the original requested references.
 4. Sahih Muslim bare numbers probe lettered narrations (`204` → `204a`, `204b`, …) when the provider supports them.
-5. `fetchHadithReferencesWithMisses` fetches each reference independently. The configured limit applies to the total online request unless the selected collection is served offline.
-6. Each placeholder is replaced in input order as its reference settles. Results are normalized, default Sahih grades may be applied for Bukhari/Muslim, and destination links are resolved.
-7. `formatHadith` or `formatHadithRange` renders the found narrations; missing references become one `[!Error]` callout each without closing the preview.
+5. `fetchHadithReferencesWithMisses` fetches each expanded number independently with bounded concurrency. The configured limit applies to the total expanded online request unless the selected collection is served offline.
+6. Each placeholder is replaced in input order as its number settles. Results are normalized, default Sahih grades may be applied for Bukhari/Muslim, and destination links are resolved.
+7. `formatHadith` or `formatHadithRange` renders the found narrations for that line; missing or failed numbers become their own `[!Error]` callout without closing the preview or disturbing other lines.
 8. The preview supports navigation, range resizing, Go-to updates, copy, and insertion. A newer navigation or fetch supersedes older results through a render generation guard, and navigation starts a fresh operation if the current one was cancelled.
 
 ### All-in-one fetcher

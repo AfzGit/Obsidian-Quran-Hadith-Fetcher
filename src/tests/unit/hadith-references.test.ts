@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchHadithReferences, fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferenceNumbers } from '../../core/hadith-references.js';
+import { fetchHadithReferences, fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferenceNumbers, expandHadithReferences } from '../../core/hadith-references.js';
 import { AppError } from '../../core/errors.js';
 import type { FetchContext, HadithProvider } from '../../domain/provider.js';
 import type { HadithReference, HadithResult, TranslationDefinition } from '../../domain/models.js';
@@ -144,6 +144,29 @@ test('reference counts match the expanded ranges used by online limits',()=>{
     {kind:'hadith',collectionId:'bukhari',hadithNumber:10,endHadithNumber:12},
     {kind:'hadith',collectionId:'muslim',hadithNumber:'204a'},
   ]),5);
+});
+
+test('streaming expansion produces one single-number reference per line in input order',()=>{
+  assert.deepEqual(expandHadithReferences([
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:2},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:5},
+    {kind:'hadith',collectionId:'muslim',hadithNumber:'204a'},
+  ]),[
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:1},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:2},
+    {kind:'hadith',collectionId:'bukhari',hadithNumber:5},
+    {kind:'hadith',collectionId:'muslim',hadithNumber:'204a'},
+  ]);
+});
+
+test('streaming expansion preserves provider-local numbering without a range end',()=>{
+  assert.deepEqual(expandHadithReferences([
+    {kind:'hadith',collectionId:'muslim',hadithNumber:1,endHadithNumber:3,referenceSystem:'provider'},
+  ]),[
+    {kind:'hadith',collectionId:'muslim',hadithNumber:1,referenceSystem:'provider'},
+    {kind:'hadith',collectionId:'muslim',hadithNumber:2,referenceSystem:'provider'},
+    {kind:'hadith',collectionId:'muslim',hadithNumber:3,referenceSystem:'provider'},
+  ]);
 });
 
 test('missing references keep the descriptive not-found message',async()=>{

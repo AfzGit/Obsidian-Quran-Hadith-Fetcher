@@ -8,7 +8,7 @@ import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
-import { fetchHadithReferencesWithMisses, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
+import { fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
 import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
@@ -1468,8 +1468,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   /**
    * Fetch Hadith in the preview. The modal opens immediately with one placeholder
-   * per requested reference; each placeholder is replaced as that reference
+   * per individual Hadith number; each placeholder is replaced as that number
    * settles, so a slow install never leaves the user staring at a blank dialog.
+   * Navigation keeps the original references so ranges still move as a unit.
    */
   private async fetchAndInsertHadith(editor:Editor|null, refs:readonly HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewTarget, back?:()=>void, progress?:FetchProgressReporter) {
     this.activeFetchProgress=progress;
@@ -1479,17 +1480,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try {
       progress?.('fetching');
       const clamped=clampHadithReferences(refs);
+      const items=expandHadithReferences(clamped);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
 
       const domain=await this.hadithPlaceholderDomain(provider,clamped);
       const sections=new Map<number,string>();
-      clamped.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({
+      items.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({
         collectionName:this.hadithCollectionName(collections,reference.collectionId),
         referenceLabel:hadithReferenceLabel([reference]),
         domain,
       })));
-      const compose=()=>clamped.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
+      const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
 
       const target=preview ?? new PreviewModal(
         this.app,
@@ -1519,7 +1521,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
       let firstError:unknown=undefined;
       let offlineError:OfflineDatabaseRequiredError|undefined=undefined;
-      await mapWithConcurrency(clamped.map((reference,index)=>({reference,index})),4,async item=>{
+      await mapWithConcurrency(items.map((reference,index)=>({reference,index})),4,async item=>{
         if(!isCurrent() || offlineError) return;
         try{
           const outcome=await fetchHadithReferencesWithMisses(provider,[item.reference],translation,{signal},Number.POSITIVE_INFINITY);

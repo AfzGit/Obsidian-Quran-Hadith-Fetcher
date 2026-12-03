@@ -5,6 +5,7 @@ dist-test/
 release/
 .DS_Store
 check-test-build-copy*
+tmp/
 SunnahCom-*/
 release-sunnahcom/
 Databases/

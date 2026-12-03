@@ -102,6 +102,26 @@ export function expandHadithReferenceNumbers(reference:HadithReference):HadithRe
   return [reference.hadithNumber];
 }
 
+/**
+ * Expand requested references into the single-number references used by the
+ * streaming preview. Navigation keeps the original references so a range still
+ * shifts and resizes as one unit even though each number renders on its own line.
+ */
+export function expandHadithReferences(references:readonly HadithReference[]):HadithReference[]{
+  const expanded:HadithReference[]=[];
+  for(const reference of references){
+    for(const hadithNumber of expandHadithReferenceNumbers(reference)){
+      expanded.push({
+        kind:'hadith',
+        collectionId:reference.collectionId,
+        hadithNumber,
+        ...(reference.referenceSystem?{referenceSystem:reference.referenceSystem}:{}),
+      });
+    }
+  }
+  return expanded;
+}
+
 interface ReferenceJob {
   reference: HadithReference;
   run: () => Promise<HadithResult[]>;

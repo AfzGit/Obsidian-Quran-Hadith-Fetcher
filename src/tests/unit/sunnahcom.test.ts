@@ -14,7 +14,23 @@ class FakeOfflineStore implements OfflineDatabaseStore {
   reads=0;
   revisionValue:string|null='install-1';
   constructor(private readonly values=new Map<string,unknown>()){}
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
+  async listInstalled():Promise<InstalledOfflineDatabase[]>{
+    const ids=new Set<string>();
+    for(const key of this.values.keys()){
+      const separator=key.lastIndexOf(':');
+      if(separator>0)ids.add(key.slice(0,separator));
+    }
+    return [...ids].map(id=>({
+      id,
+      providerId:id.split(':')[0]!,
+      kind:'hadith',
+      label:id,
+      description:'',
+      installedAt:0,
+      sizeBytes:0,
+      parts:['book'],
+    }));
+  }
   async getJson<T>(databaseId:string,partId:string):Promise<T|null>{
     this.reads++;
     const value=this.values.get(`${databaseId}:${partId}`);
@@ -35,6 +51,17 @@ function row(number:string){
     arabicText:'[prematn]حَدَّثَنَا [narrator id="1" role="chain"]سُفْيَانُ[/narrator][/prematn][matn]إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ[/matn]',
     englishText:'Narrated Umar:<p>Actions are judged by intentions &amp; deeds.<p>',
     englishgrade1:'[{"graded_by":"Zubair `Aliza\'i","grade":"Sahih","priority":40},{"graded_by":"Test","grade":"Hasan","priority":10}]',
+  };
+}
+
+const urduTranslation={id:'ur',language:'ur',name:'Urdu',providerId:'sunnahcom'} as const;
+
+function multilingualRow(number:string){
+  return {
+    ...row(number),
+    urduBabName:'باب: ایمان',
+    urduText:'نقل کیا عمر نے: اعمال کا دارومدار نیتوں پر ہے۔',
+    urdugrade1:'Sahih (Zubair `Aliza\'i)',
   };
 }
 
@@ -66,6 +93,49 @@ test('Sunnah.com parses tagged Arabic, paragraph English, grades, and a canonica
   assert.equal(result.source.sourceUrl,'https://sunnah.com/muslim:8a');
 });
 
+test('Sunnah.com lists every translation column present in the installed data',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[multilingualRow('1')]]]));
+  const provider=new SunnahComProvider(offline);
+  const translations=await provider.listTranslations({signal:signal()});
+  assert.deepEqual(translations.map(item=>item.id),['en','ur']);
+  assert.deepEqual(translations.map(item=>item.language),['en','ur']);
+  assert.equal(translations[0]?.name,'English');
+  assert.equal(translations[1]?.name,'Urdu');
+});
+
+test('Sunnah.com returns the selected non-English text, chapter, grades, and metadata',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[multilingualRow('1')]]]));
+  const provider=new SunnahComProvider(offline);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:1},urduTranslation,{signal:signal()});
+  assert.equal(result.english,'نقل کیا عمر نے: اعمال کا دارومدار نیتوں پر ہے۔');
+  assert.equal(result.title,'باب: ایمان');
+  assert.deepEqual(result.grades,[{id:'sahih\u0000zubair `aliza\'i',text:'Sahih',author:"Zubair `Aliza'i"}]);
+  assert.equal(result.arabic,'حَدَّثَنَا سُفْيَانُ إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ');
+  assert.equal(result.source.translationId,'ur');
+  assert.equal(result.source.translationName,'Urdu');
+});
+
+test('Sunnah.com falls back to English when a row has no selected-language text',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[
+    multilingualRow('1'),
+    row('2'),
+  ]]]));
+  const provider=new SunnahComProvider(offline);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:2},urduTranslation,{signal:signal()});
+  assert.equal(result.english,'Narrated Umar: Actions are judged by intentions & deeds.');
+  assert.equal(result.title,'Chapter: Faith');
+  assert.equal(result.source.translationId,'ur');
+});
+
+test('Sunnah.com rejects a translation the installed data does not contain',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[row('1')]]]));
+  const provider=new SunnahComProvider(offline);
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:1},urduTranslation,{signal:signal()}),
+    error=>error instanceof Error && /translation is not supported/i.test(error.message),
+  );
+});
+
 test('Sunnah.com reports a missing collection as a download request',async()=>{
   const provider=new SunnahComProvider(new FakeOfflineStore());
   await assert.rejects(
@@ -78,6 +148,7 @@ test('Sunnah.com exposes the December dataset display name',()=>{
   const provider=new SunnahComProvider(new FakeOfflineStore());
   assert.equal(provider.metadata.name,'Sunnah.com (December dataset)');
   assert.equal(provider.capabilities.wholeBookDownload,true);
+  assert.equal(provider.capabilities.multipleTranslations,true);
 });
 
 test('Sunnah.com installs a missing book through Smart Download before prompting',async()=>{
