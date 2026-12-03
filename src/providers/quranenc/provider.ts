@@ -46,6 +46,32 @@ function parseFootnotes(value:unknown):QuranFootnote[] {
   return notes;
 }
 
+interface OfflineTranslationRow {
+  text?: string;
+  footnotes?: unknown;
+}
+
+function isRecord(value:unknown):value is Record<string,unknown> {
+  return typeof value==='object'&&value!==null&&!Array.isArray(value);
+}
+
+/** Installed bundles store JSON text even when the part was originally SQLite. */
+function isSqliteDatabase(bytes:Uint8Array):boolean {
+  const magic='SQLite format 3\0';
+  if(bytes.length<magic.length) return false;
+  for(let index=0;index<magic.length;index++){
+    if(bytes[index]!==magic.charCodeAt(index)) return false;
+  }
+  return true;
+}
+
+/** Read the rows array from a JSON mirror, accepting an optional format marker. */
+function mirrorRows(value:unknown,format:string):unknown[]|null {
+  if(!isRecord(value)) return null;
+  if(typeof value.format==='string'&&value.format!==format) return null;
+  return Array.isArray(value.rows)?value.rows:null;
+}
+
 export class QuranEncProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranenc',name:'QuranEnc',kind:'quran',baseUrl:BASE,projectUrl:'https://quranenc.com/en/home'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
@@ -160,36 +186,18 @@ export class QuranEncProvider implements QuranProvider {
   }
 
   private async fetchOffline(reference:QuranReference,translation:TranslationDefinition):Promise<QuranResult|null>{
-    const readBinary=this.offline?.getBinary?.bind(this.offline);
-    if(!readBinary) return null;
-    const database=await readBinary(`quranenc:${translation.id}`,'database').catch(()=>null);
-    if(!database) return null;
-    const arabicBytes=await readBinary('quranenc:arabic','Quran_text.csv').catch(()=>null);
-    const arabic=new Map<string,string>();
-    if(arabicBytes){
-      const rows=parseCsv(new TextDecoder().decode(arabicBytes));
-      const header=rows.shift()?.map(value=>value.trim().toLowerCase()) ?? [];
-      const suraIndex=header.indexOf('sura');
-      const ayaIndex=header.indexOf('aya');
-      const textIndex=header.indexOf('uthmani');
-      if(suraIndex>=0&&ayaIndex>=0&&textIndex>=0){
-        for(const row of rows){
-          const sura=Number(row[suraIndex]);
-          const aya=Number(row[ayaIndex]);
-          const text=row[textIndex];
-          if(Number.isInteger(sura)&&Number.isInteger(aya)&&text) arabic.set(`${sura}:${aya}`,text);
-        }
-      }
-    }
-    const result=await querySqlite(database,`select sura,aya,translation,footnotes from translations where sura = ${Math.floor(reference.surah)} order by aya`);
-    const values=result[0]?.values ?? [];
+    if(!this.offline) return null;
+    const [translationRows,arabic]=await Promise.all([
+      this.readOfflineTranslation(reference,translation.id),
+      this.readOfflineArabic(),
+    ]);
+    if(!translationRows&&!arabic) return null;
     const ayahs:Ayah[]=[];
-    for(const row of values){
-      const number=Number(row[1]);
-      if(!Number.isInteger(number)||number<reference.startAyah||number>reference.endAyah) continue;
-      const text=typeof row[2]==='string'?row[2]:undefined;
-      const footnotes=parseFootnotes(row[3]);
-      const arabicText=arabic.get(`${reference.surah}:${number}`);
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const row=translationRows?.get(number);
+      const text=row?.text;
+      const footnotes=parseFootnotes(row?.footnotes);
+      const arabicText=arabic?.get(`${reference.surah}:${number}`);
       if(!text&&!arabicText) continue;
       ayahs.push({
         reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
@@ -203,6 +211,89 @@ export class QuranEncProvider implements QuranProvider {
       kind:'quran',reference,surahName:`Surah ${reference.surah}`,ayahs,
       source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:'https://quranenc.com',retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
     };
+  }
+
+  /** SQLite is the primary translation source; installed JSON mirrors are the fallback. */
+  private async readOfflineTranslation(reference:QuranReference,translationId:string):Promise<Map<number,OfflineTranslationRow>|null>{
+    const databaseId=`quranenc:${translationId}`;
+    const database=await this.offline?.getBinary?.(databaseId,'database').catch(()=>null);
+    if(database&&isSqliteDatabase(database)){
+      try{
+        const result=await querySqlite(database,`select sura,aya,translation,footnotes from translations where sura = ${Math.floor(reference.surah)} order by aya`);
+        const rows=new Map<number,OfflineTranslationRow>();
+        for(const row of result[0]?.values??[]){
+          const number=Number(row[1]);
+          if(!Number.isInteger(number)) continue;
+          const text=typeof row[2]==='string'?row[2]:undefined;
+          rows.set(number,{...(text?{text}:{}),...(row[3]!==undefined?{footnotes:row[3]}:{})});
+        }
+        if(rows.size) return rows;
+      }catch{
+        // A damaged or mislabeled SQLite part falls through to the JSON mirror.
+      }
+    }
+    const raw=await this.offline?.getJson<unknown>(databaseId,'database').catch(()=>null);
+    return this.parseOfflineTranslationJson(raw,reference);
+  }
+
+  private parseOfflineTranslationJson(raw:unknown,reference:QuranReference):Map<number,OfflineTranslationRow>|null{
+    const rows=mirrorRows(raw,'quranenc-rows-v1');
+    if(!rows) return null;
+    const byAyah=new Map<number,OfflineTranslationRow>();
+    for(const value of rows){
+      if(!isRecord(value)||Number(value.sura)!==reference.surah) continue;
+      const number=Number(value.aya);
+      if(!Number.isInteger(number)||number<reference.startAyah||number>reference.endAyah) continue;
+      const text=str(value.translation);
+      const footnotes=value.footnotes;
+      if(!text&&footnotes===undefined) continue;
+      byAyah.set(number,{...(text?{text}:{}),...(footnotes!==undefined?{footnotes}:{})});
+    }
+    return byAyah.size?byAyah:null;
+  }
+
+  /** CSV is the primary Arabic source; the JSON mirror carries the same uthmani text. */
+  private async readOfflineArabic():Promise<Map<string,string>|null>{
+    const bytes=await this.offline?.getBinary?.('quranenc:arabic','Quran_text.csv').catch(()=>null);
+    const csv=bytes?this.parseOfflineArabicCsv(bytes):null;
+    if(csv?.size) return csv;
+    const raw=await this.offline?.getJson<unknown>('quranenc:arabic','Quran_text.csv').catch(()=>null);
+    return this.parseOfflineArabicJson(raw);
+  }
+
+  private parseOfflineArabicCsv(bytes:Uint8Array):Map<string,string>|null{
+    let text:string;
+    try{text=new TextDecoder().decode(bytes);}catch{return null;}
+    const trimmed=text.trimStart();
+    if(!trimmed||trimmed.startsWith('{')||trimmed.startsWith('[')) return null;
+    const rows=parseCsv(trimmed);
+    const header=rows.shift()?.map(value=>value.trim().toLowerCase()) ?? [];
+    const suraIndex=header.indexOf('sura');
+    const ayaIndex=header.indexOf('aya');
+    const textIndex=header.indexOf('uthmani');
+    if(suraIndex<0||ayaIndex<0||textIndex<0) return null;
+    const arabic=new Map<string,string>();
+    for(const row of rows){
+      const sura=Number(row[suraIndex]);
+      const aya=Number(row[ayaIndex]);
+      const value=row[textIndex];
+      if(Number.isInteger(sura)&&Number.isInteger(aya)&&value) arabic.set(`${sura}:${aya}`,value);
+    }
+    return arabic.size?arabic:null;
+  }
+
+  private parseOfflineArabicJson(raw:unknown):Map<string,string>|null{
+    const rows=mirrorRows(raw,'quranenc-csv-v1');
+    if(!rows) return null;
+    const arabic=new Map<string,string>();
+    for(const value of rows){
+      if(!isRecord(value)) continue;
+      const sura=Number(value.sura);
+      const aya=Number(value.aya);
+      const text=str(value.uthmani);
+      if(Number.isInteger(sura)&&Number.isInteger(aya)&&text) arabic.set(`${sura}:${aya}`,text);
+    }
+    return arabic.size?arabic:null;
   }
 
   private sliceResult(result:QuranResult,reference:QuranReference):QuranResult{

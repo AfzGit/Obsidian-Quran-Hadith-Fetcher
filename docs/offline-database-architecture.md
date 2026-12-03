@@ -131,7 +131,7 @@ Examples:
 
 - `src/providers/quran-api/provider.ts` reads `quran-api:arabic` and `quran-api:<edition>` before cache/network.
 - `src/providers/quran-project/provider.ts` reads the installed complete database first.
-- `src/providers/quranenc/provider.ts` reads the installed SQLite translation and Hafs CSV first.
+- `src/providers/quranenc/provider.ts` reads the installed SQLite translation and Hafs CSV first, then falls back to the generated JSON mirrors (`quranenc-rows-v1` and `quranenc-csv-v1`) when the binary parts are absent or are not SQLite/CSV. JSON bytes are detected before `querySqlite()` is called, so a mirror can never be passed to `sql.js`.
 - `src/providers/quranpedia/provider.ts` reads installed mushaf/translation JSON first.
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-json`, `hadith-datasets`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.

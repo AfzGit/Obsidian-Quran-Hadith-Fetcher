@@ -152,7 +152,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 
 - **Quran API:** a complete Arabic edition and separate downloadable translation editions.
 - **Quranpedia:** official `core-all.zip` and `complete-all.zip` dumps, plus individual manifest datasets, section archives, and translation-book datasets. Quranpedia archive entries are verified against the manifest SHA-256 values.
-- **QuranEnc:** the official Hafs Arabic ZIP (`Hafs_20.zip`) and every downloadable SQLite translation from the QuranEnc catalog. ZIPs are extracted and SQLite schemas are preserved.
+- **QuranEnc:** the official Hafs Arabic ZIP (`Hafs_20.zip`) and every downloadable SQLite translation from the QuranEnc catalog. ZIPs are extracted and SQLite schemas are preserved. Published JSON mirror bundles are also read when a dataset provides `quranenc-rows-v1` translation parts and a `quranenc-csv-v1` Arabic part instead of SQLite/CSV binaries.
 - **Quran Project API:** the complete Quran with Arabic plus English, Bengali, and Urdu translations, downloaded as 114 Surah files.
 - **Hadith Unlocked:** a complete JSON database for each supported collection.
 - **hadith-api:** paired Arabic and English editions for collections that provide both. These are complete edition JSON files, including book and chapter metadata, not individual Hadith records.

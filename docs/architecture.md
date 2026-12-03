@@ -236,7 +236,7 @@ Provider databases can still be delivered as JSON, gzipped JSON, ZIP archives, o
 - ZIP parts are downloaded as bytes and extracted. Optional `entryHashes` verify each compressed entry against the provider manifest before extraction.
 - `.json.gz` entries are verified, decompressed, and stored as JSON parts.
 - SQLite and font/CSV parts are stored as binary files without rebuilding their schemas.
-- Quranpedia and QuranEnc database definitions use the providers' official dump URLs. Quranpedia entries are checked against `manifest.json`; QuranEnc SQLite translations are read with `sql.js` after installation.
+- Quranpedia and QuranEnc database definitions use the providers' official dump URLs. Quranpedia entries are checked against `manifest.json`; QuranEnc SQLite translations are read with `sql.js` after installation, with a JSON mirror fallback for installations that carry `quranenc-rows-v1` / `quranenc-csv-v1` text parts instead of SQLite and CSV binaries.
 - Hadith API continues to install complete edition JSON files, not individual records.
 
 The entry generator and providers therefore never reconstruct a database by fetching individual verses or Hadith records.
