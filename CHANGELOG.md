@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+
+- Added offline database support for the published Quranpedia and QuranEnc JSON datasets. QuranEnc keeps SQLite and CSV as the primary sources and now falls back to `quranenc-rows-v1` translation mirrors and the `quranenc-csv-v1` Arabic mirror when those binaries are absent or are actually JSON.
+- Fixed Quranpedia offline translation resolution. The Arabic mushaf and the selected translation are now read independently: an installed translation is used even without the Arabic database, a missing translation is completed online while installed Arabic is preserved, and installed translations remain selectable when the online catalog is unavailable. The fix applies to both the preview and the All-in-One view.
+- Added regression tests for QuranEnc JSON fallback, Quranpedia offline translation selection, Arabic-only installs with and without a translation database, and translation-only installs.
+
 ## 1.7.2
 
 - Hadith preview placeholders now render as `> [!info] Fetching {book} {number} From {full URL}…`, showing the exact resource path and filename instead of only the provider host. Each number in a range keeps its own placeholder and URL, and whole-book providers prefer the published dataset asset when Smart Download applies.
