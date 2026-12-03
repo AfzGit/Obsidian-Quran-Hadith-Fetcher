@@ -134,6 +134,8 @@ Parsing and validation are separate so modals can validate input and providers r
 
 Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
 
+Quran Unlocked's `?json` route has the same failure mode: it can answer with the reader HTML page. `QuranUnlockedProvider` reads the response text first, rejects an HTML or otherwise non-JSON body with a clear provider message, and keeps the raw JSON parser error out of the user-facing notice.
+
 ### Tafsir
 
 - spa5k Tafsir

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1
+
+- Moved the four type filters directly below the catalog section in the offline database manager. The two separators now bracket the **Show only downloaded** toggle and language chooser, with search below them.
+- Quran Unlocked now detects an HTML or otherwise non-JSON `?json` response and reports a clear provider message instead of the raw malformed JSON error. Valid JSON responses continue to parse normally, including a UTF-8 BOM.
+- Removed unused type parameters from test HTTP mocks and updated the architecture and offline database documentation.
+
 ## 1.9.0
 
 - All command palette commands are now enabled by default, including provider, translation, Tafsir, offline manager, and text conversion commands. Existing profiles receive a one-time schema migration that reveals the formerly hidden set; users can hide any command again through the command visibility dialog.

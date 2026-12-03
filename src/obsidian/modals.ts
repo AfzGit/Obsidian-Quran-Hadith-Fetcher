@@ -1394,6 +1394,24 @@ export class OfflineDatabaseModal extends Modal {
     this.catalogProgressBar.value=0;
     this.catalogProgressDetail=this.catalogProgressEl.createDiv({cls:'qhf-offline-description'});
 
+    const filterRow=this.contentEl.createDiv({cls:'qhf-offline-filters'});
+    this.createFilterButton(filterRow,'Quran',()=>{
+      this.showQuran=!this.showQuran;
+      this.render();
+    },()=>this.showQuran,'book-open');
+    this.createFilterButton(filterRow,'Quran Translation',()=>{
+      this.showQuranTranslation=!this.showQuranTranslation;
+      this.render();
+    },()=>this.showQuranTranslation,'languages');
+    this.createFilterButton(filterRow,'Hadith',()=>{
+      this.showHadith=!this.showHadith;
+      this.render();
+    },()=>this.showHadith,'library');
+    this.createFilterButton(filterRow,'Tafsir',()=>{
+      this.showTafsir=!this.showTafsir;
+      this.render();
+    },()=>this.showTafsir,'book');
+
     this.contentEl.createEl('hr',{cls:'qhf-offline-block-separator'});
 
     new Setting(this.contentEl).setName('Show only downloaded').addToggle(toggle=>{
@@ -1420,24 +1438,6 @@ export class OfflineDatabaseModal extends Modal {
       t.setPlaceholder('Search provider, book, language, or author…');
       this.searchInput.oninput=()=>this.scheduleRender();
     });
-
-    const filterRow=this.contentEl.createDiv({cls:'qhf-offline-filters'});
-    this.createFilterButton(filterRow,'Quran',()=>{
-      this.showQuran=!this.showQuran;
-      this.render();
-    },()=>this.showQuran,'book-open');
-    this.createFilterButton(filterRow,'Quran Translation',()=>{
-      this.showQuranTranslation=!this.showQuranTranslation;
-      this.render();
-    },()=>this.showQuranTranslation,'languages');
-    this.createFilterButton(filterRow,'Hadith',()=>{
-      this.showHadith=!this.showHadith;
-      this.render();
-    },()=>this.showHadith,'library');
-    this.createFilterButton(filterRow,'Tafsir',()=>{
-      this.showTafsir=!this.showTafsir;
-      this.render();
-    },()=>this.showTafsir,'book');
 
     this.syncLanguageOptions();
     if(this.initialLanguageWasInvalid){

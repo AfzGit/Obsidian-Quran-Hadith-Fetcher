@@ -114,7 +114,7 @@ test('Hadith Datasets installs a real database even when a persistent book cache
   let networkCalls=0;
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{
+    getJson:async(url:string)=>{
       networkCalls++;
       throw new Error(`network should not be used: ${url}`);
     },

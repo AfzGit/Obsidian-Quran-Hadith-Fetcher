@@ -507,7 +507,7 @@ test('Hadith JSON installs the published book before downloading it',async()=>{
   let networkCalls=0;
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{
+    getJson:async(url:string)=>{
       // The optional Bukhari canonical crosswalk may still probe the network and
       // fall back; only a whole-book download means Smart Download failed.
       if(url.includes('/db/by_book/')) networkCalls++;
@@ -532,7 +532,7 @@ test('Hadith JSON reuses the installed book for the next navigation without rein
   let wholeBookCalls=0;
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{
+    getJson:async(url:string)=>{
       // The optional canonical crosswalk may still probe the network and fall back.
       if(url.includes('/db/by_book/')) wholeBookCalls++;
       throw new Error(`network should not be used: ${url}`);

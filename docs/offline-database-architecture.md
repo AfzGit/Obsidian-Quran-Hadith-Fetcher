@@ -28,6 +28,8 @@ Manifest keys use the existing database ID with `:` replaced by `__` (for exampl
 
 The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives catalog definitions, installed records, provider summaries, callbacks for refresh/install/remove, and the saved catalog's age. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
 
+The manager places the four type filters directly below the catalog section, then the two separators bracket the **Show only downloaded** toggle and language chooser, with search below. Rows keep only the label and provider/type line visible; description, version, size, and update state live in a hover/focus tooltip with an `(i)` affordance. Results sort Quran → Quran translation → Hadith → Tafsir, and long lists paginate with a **Load more** button.
+
 ## 2. Download
 
 - `OfflineDatabaseModal.install()` creates an `AbortController`, a progress notice, and calls `onInstall(definition, signal, onProgress)`.
@@ -117,7 +119,7 @@ Installed manifests can also carry `datasetVersion`, `datasetSha256`, and `datas
 
 On any failure, the temporary directory is removed best-effort and the backup is deliberately kept. `listInstalled()` ignores the leftover backup, so the old copy is not usable until recovery restores it.
 
-`recoverInterruptedInstalls()` runs at startup and before the first installed listing. It promotes a complete `.installing-*` copy when no primary exists, restores a complete `.backup-*` copy when the primary is missing or invalid, keeps a valid primary and removes stale backups, and removes `.removing-*` leftovers. If no valid copy exists, the unreadable primary is removed so the catalog cannot get stuck on a corrupt manifest.
+`recoverInterruptedInstalls()` runs once at startup and before the first installed listing. It promotes a complete `.installing-*` copy when no primary exists, restores a complete `.backup-*` copy when the primary is missing or invalid, keeps a valid primary and removes stale backups. If no valid copy exists, the unreadable primary is removed so the catalog cannot get stuck on a corrupt manifest. Stale `.removing-*` folders are cleaned in the background after the first listing, so a large folder on OneDrive/Windows never delays opening the manager.
 
 ## 6. Lookup resolution
 

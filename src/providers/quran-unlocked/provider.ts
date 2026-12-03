@@ -125,12 +125,40 @@ export class QuranUnlockedProvider implements QuranProvider {
     return `${this.metadata.baseUrl}/quran/${routeId}/quran:${reference.surah}:${reference.startAyah}${reference.endAyah>reference.startAyah?`-${reference.endAyah}`:''}`;
   }
 
+  /**
+   * The `?json` endpoint has occasionally answered with its HTML page instead of
+   * the JSON payload. Read the text first so that case becomes a clear provider
+   * error instead of the HTTP layer's raw "Malformed JSON response" message.
+   */
+  private async loadPayload(url:string,ctx:FetchContext):Promise<{status:number;json:unknown}>{
+    if(typeof this.http.getText==='function'){
+      const raw=await this.http.getText(url,ctx.signal);
+      const body=raw.text.replace(/^\uFEFF/u,'').trim();
+      if(!body) throw new AppError('Quran Unlocked returned an empty response. Please try again later.','parse',raw.status);
+      if(body.startsWith('<')) throw new AppError('Quran Unlocked returned a web page instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',raw.status);
+      try{
+        return {status:raw.status,json:JSON.parse(body) as unknown};
+      }catch(error){
+        throw new AppError('Quran Unlocked returned an unexpected response instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',raw.status,{cause:error});
+      }
+    }
+    try{
+      const raw=await this.http.getJson<unknown>(url,ctx.signal);
+      return {status:raw.status,json:raw.json};
+    }catch(error){
+      if(error instanceof AppError && error.kind==='parse'){
+        throw new AppError('Quran Unlocked returned an unexpected response instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',error.status,{cause:error});
+      }
+      throw error;
+    }
+  }
+
   private fetchRange(surah:number,startAyah:number,endAyah:number,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     const sourceReference:QuranReference={kind:'quran',surah,startAyah,endAyah};
     const sourceUrl=this.makeSourceUrl(sourceReference,translation.id);
     const key=`${sourceUrl}?json`;
     return this.rangeLoads.run(key, async()=>{
-      const raw=await this.http.getJson<unknown>(`${sourceUrl}?json`,ctx.signal);
+      const raw=await this.loadPayload(`${sourceUrl}?json`,ctx);
       const parsed=parseQuranUnlockedResponse(raw.json,sourceReference,translation);
       if(parsed.ayahs.length===0) throw new AppError('No Quran text was found for the selected reference.','parse',raw.status);
       return {...parsed,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};

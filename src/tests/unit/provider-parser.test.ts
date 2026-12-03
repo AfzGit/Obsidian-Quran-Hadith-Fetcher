@@ -7,6 +7,7 @@ import { HADITH_API_COLLECTIONS } from '../../providers/hadith-api/collections';
 import { HADITH_UNLOCKED_COLLECTIONS } from '../../providers/hadith-unlocked/collections';
 import { HadithPagesProvider } from '../../providers/hadith-pages/provider';
 import type { HttpClient } from '../../core/http';
+import { AppError } from '../../core/errors';
 
 const quranResponse = [
   {
@@ -391,6 +392,41 @@ test('Quran Unlocked provider uses the public en-hilali-khan route',async()=>{
   const translations=await provider.listTranslations({signal:new AbortController().signal});
   const result=await provider.fetchQuran({kind:'quran',surah:2,startAyah:1,endAyah:1},translations[0]!,{signal:new AbortController().signal});
   assert.match(result.source.sourceUrl,/\/quran\/en-hilali-khan\/quran:2:1$/);
+});
+
+test('Quran Unlocked reports an HTML page as a clear provider error',async()=>{
+  const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
+  const http={getText:async()=>({status:200,text:'<!DOCTYPE html><html><body>Loading page…</body></html>',headers:{}})} as any;
+  const provider=new QuranUnlockedProvider(http);
+  await assert.rejects(
+    () => provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal}),
+    (error: unknown) => error instanceof AppError
+      && error.kind==='parse'
+      && /web page instead of Quran data/i.test(error.userMessage)
+      && !/malformed json/i.test(error.userMessage),
+  );
+});
+
+test('Quran Unlocked reports malformed JSON as a clear provider error',async()=>{
+  const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
+  const http={getText:async()=>({status:200,text:'{"result":',headers:{}})} as any;
+  const provider=new QuranUnlockedProvider(http);
+  await assert.rejects(
+    () => provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal}),
+    (error: unknown) => error instanceof AppError
+      && error.kind==='parse'
+      && /unexpected response instead of Quran data/i.test(error.userMessage)
+      && !/unexpected token|json\.parse/i.test(error.userMessage),
+  );
+});
+
+test('Quran Unlocked reads valid JSON from the text response path',async()=>{
+  const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
+  const http={getText:async()=>({status:200,text:'\uFEFF[{"ref":"quran:1:1","num":"1:1","body":"AR","body_en":"EN","chapter":{"title_en":"Al-Fatihah"}}]',headers:{}})} as any;
+  const provider=new QuranUnlockedProvider(http);
+  const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal});
+  assert.equal(result.ayahs[0]?.translation?.text,'EN');
+  assert.equal(result.surahName,'Al-Fatihah');
 });
 
 test('Al Quran Cloud provider maps Arabic and selected translation by ayah',async()=>{
