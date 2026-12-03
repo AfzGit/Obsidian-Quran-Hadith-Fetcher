@@ -122,6 +122,11 @@ export class HadithUnlockedProvider implements HadithProvider {
     return parseHadithUnlockedMcpResponse(response.json, reference, collection, pageUrl);
   }
 
+  /** Canonical Hadith Unlocked page used as the resource identifier. */
+  hadithResourceUrl(reference: HadithReference): string {
+    return `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`;
+  }
+
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {
     const key = makeCacheKey({ provider: this.metadata.id, collection: reference.collectionId, hadith: reference.hadithNumber, translation: translation.id });
     return this.hadithLoads.run(key, async()=>{

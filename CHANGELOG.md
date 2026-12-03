@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.2
+
+- Hadith preview placeholders now render as `> [!info] Fetching {book} {number} From {full URL}…`, showing the exact resource path and filename instead of only the provider host. Each number in a range keeps its own placeholder and URL, and whole-book providers prefer the published dataset asset when Smart Download applies.
+- Missing and failed Hadith callouts now add `> Resource: {full URL}` below the existing error title while preserving multi-line detail handling. The same behavior applies to the preview modal and the All-in-One view.
+- Added provider resource-URL tests and updated the callout tests and documentation.
+
 ## 1.7.1
 
 - Cleared source-review warnings by normalizing non-`Error` throws, removing redundant `unknown | undefined` unions, and deleting unnecessary type assertions in the Hadith providers and parser.

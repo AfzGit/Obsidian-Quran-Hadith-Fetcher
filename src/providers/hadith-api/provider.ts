@@ -207,6 +207,13 @@ export class HadithApiProvider implements HadithProvider {
     throw lastError instanceof Error ? lastError : new AppError('Could not load Sahih Muslim reference metadata.','network');
   }
 
+  /** Full URL of the translation edition requested for one Hadith. */
+  hadithResourceUrl(reference: HadithReference, translationId = 'eng'): string | undefined {
+    if (reference.hadithNumber === undefined || reference.hadithNumber === null) return undefined;
+    const edition = `${translationId}-${reference.collectionId}`;
+    return `${BASE}/editions/${encodeURIComponent(edition)}/${encodeURIComponent(String(reference.hadithNumber))}.min.json`;
+  }
+
   async fetchHadithRange(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult[]> {
     const end = reference.endHadithNumber ?? reference.hadithNumber;
     if (end === reference.hadithNumber) return [await this.fetchHadith(reference, translation, ctx)];

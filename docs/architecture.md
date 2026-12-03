@@ -199,11 +199,11 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 
 1. User selects a collection and one or more references.
 2. `parseHadithReferences` expands comma-separated values; `expandHadithReferences` then turns numeric ranges into one single-number reference per preview line.
-3. The preview opens immediately with one `🔃 Fetching …` placeholder per individual Hadith number, while navigation keeps the original requested references.
+3. The preview opens immediately with one `> [!info] Fetching {book} {number} From {full URL}…` callout per individual Hadith number, while navigation keeps the original requested references. The URL is the provider's exact resource, preferring the published dataset asset when Smart Download applies.
 4. Sahih Muslim bare numbers probe lettered narrations (`204` → `204a`, `204b`, …) when the provider supports them.
 5. `fetchHadithReferencesWithMisses` fetches each expanded number independently with bounded concurrency. The configured limit applies to the total expanded online request unless the selected collection is served offline.
 6. Each placeholder is replaced in input order as its number settles. Results are normalized, default Sahih grades may be applied for Bukhari/Muslim, and destination links are resolved.
-7. `formatHadith` or `formatHadithRange` renders the found narrations for that line; missing or failed numbers become their own `[!Error]` callout without closing the preview or disturbing other lines.
+7. `formatHadith` or `formatHadithRange` renders the found narrations for that line; missing or failed numbers become their own `[!Error]` callout without closing the preview or disturbing other lines. Each error callout keeps its existing title and detail lines and adds `> Resource: {full URL}` immediately below the title.
 8. The preview supports navigation, range resizing, Go-to updates, copy, and insertion. A newer navigation or fetch supersedes older results through a render generation guard, and navigation starts a fresh operation if the current one was cancelled.
 
 ### All-in-one fetcher

@@ -54,6 +54,12 @@ export interface HadithProvider {
   fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult>;
   fetchHadithRange(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult[]>;
   /**
+   * Full URL of the primary resource requested for one Hadith, when the provider
+   * can identify it without performing the request. Used by preview placeholders
+   * and error callouts. Optional for lightweight/test providers.
+   */
+  hadithResourceUrl?(reference: HadithReference, translationId?: string): string | undefined;
+  /**
    * True when every requested reference can be served from a runtime, persistent,
    * or installed book cache with no network request. Used to exempt cached reads
    * from the user's online fetch limit. Optional for lightweight test providers.

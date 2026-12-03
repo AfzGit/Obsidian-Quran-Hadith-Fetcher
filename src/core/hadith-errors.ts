@@ -4,6 +4,7 @@ export interface MissingHadithCallout {
   collectionName: string;
   reference: HadithReference;
   details: string;
+  resourceUrl?: string;
 }
 
 /**
@@ -15,12 +16,15 @@ export function formatMissingHadithCallout({
   collectionName,
   reference,
   details,
+  resourceUrl,
 }: MissingHadithCallout): string {
+  const resourceLines = resourceUrl ? [`> Resource: ${resourceUrl}`] : [];
   const detailLines = (details || 'The selected provider does not have this Hadith.')
     .split(/\r?\n/u)
     .map(line => `> ${line}`);
   return [
     `> [!Error] ERROR: ${collectionName} ${reference.hadithNumber} Not Found!`,
+    ...resourceLines,
     ...detailLines,
   ].join('\n');
 }
@@ -31,19 +35,19 @@ export function formatMissingHadithCallouts(callouts: readonly MissingHadithCall
 
 /**
  * Placeholder shown in the preview while one requested reference is fetched.
- * The book, reference label, and source host come from the active provider so
- * the line stays accurate for online and Smart Download installs.
+ * The book, reference label, and full resource URL come from the active
+ * provider so the line stays accurate for online and Smart Download installs.
  */
 export function formatHadithFetchPlaceholder({
   collectionName,
   referenceLabel,
-  domain,
+  url,
 }: {
   collectionName: string;
   referenceLabel: string;
-  domain: string;
+  url: string;
 }): string {
-  return `🔃 Fetching ${collectionName} ${referenceLabel} From ${domain}…`;
+  return `> [!info] Fetching ${collectionName} ${referenceLabel} From ${url}…`;
 }
 
 /**
@@ -55,17 +59,21 @@ export function formatHadithFailureCallout({
   collectionName,
   referenceLabel,
   details,
+  resourceUrl,
 }: {
   collectionName: string;
   referenceLabel: string;
   details: string;
+  resourceUrl?: string;
 }): string {
   const title = [collectionName, referenceLabel].filter(Boolean).join(' ');
+  const resourceLines = resourceUrl ? [`> Resource: ${resourceUrl}`] : [];
   const detailLines = (details || 'The selected provider could not be reached.')
     .split(/\r?\n/u)
     .map(line => `> ${line}`);
   return [
     `> [!Error] ERROR: ${title ? `${title} ` : ''}Fetch Failed!`,
+    ...resourceLines,
     ...detailLines,
   ].join('\n');
 }

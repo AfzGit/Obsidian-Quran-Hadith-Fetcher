@@ -1360,11 +1360,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /**
-   * Resolve the host shown in a Hadith placeholder before any request starts.
-   * Whole-book providers prefer the published dataset host when Smart Download
-   * can install it; every other provider uses its own base URL.
+   * Resolve the full resource URL shown for each Hadith before any request
+   * starts. Whole-book providers prefer the published dataset asset when Smart
+   * Download can install it; every other provider supplies its own per-Hadith
+   * URL so the placeholder names the exact resource.
    */
-  private async hadithPlaceholderDomain(provider:import('./domain/provider').HadithProvider,refs:readonly HadithReference[]):Promise<string> {
+  private async hadithResourceUrlResolver(provider:import('./domain/provider').HadithProvider,refs:readonly HadithReference[],translationId:string):Promise<(reference:HadithReference)=>string> {
+    let datasetUrl:string|undefined;
     if(provider.capabilities.wholeBookDownload && this.pluginSettings.smartDownloadDatabases!==false){
       const collectionId=refs[0]?.collectionId;
       if(collectionId){
@@ -1372,13 +1374,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           const cached=await this.offlineCatalogStore.read();
           if(cached){
             const definition=findSmartDownloadDefinition(catalogDefinitionsFromManifest(cached.manifest),`${provider.metadata.id}:${collectionId}`);
-            const url=definition?.parts[0]?.url;
-            if(url) return downloadDomain(url);
+            datasetUrl=definition?.parts[0]?.url;
           }
-        }catch{ /* fall back to the provider host */ }
+        }catch{ /* fall back to the provider URL */ }
       }
     }
-    return downloadDomain(provider.metadata.baseUrl);
+    return reference => {
+      if(datasetUrl) return datasetUrl;
+      try{
+        return provider.hadithResourceUrl?.(reference,translationId) ?? provider.metadata.baseUrl;
+      }catch{
+        return provider.metadata.baseUrl;
+      }
+    };
   }
 
   private hadithCollectionName(collections:CollectionDefinition[]|undefined,collectionId:string):string {
@@ -1432,7 +1440,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /** Normalize and format the found and missing parts of one requested reference. */
-  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider):string {
+  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider,resourceUrl?:string):string {
     const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
     const transformed:HadithResult[]=outcome.results.map(result=>{
       const gradedResult=applyDefaultHadithGrading(result);
@@ -1462,6 +1470,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       collectionName:this.hadithCollectionName(collections,miss.reference.collectionId),
       reference:miss.reference,
       details:errorToNotice(miss.error),
+      ...(resourceUrl ? {resourceUrl} : {}),
     })));
     return [hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n');
   }
@@ -1477,6 +1486,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const generation=++this.hadithFetchGeneration;
     const isCurrent=()=>generation===this.hadithFetchGeneration && this.operations.isCurrent(id);
     let modal:PreviewTarget|undefined=preview;
+    let resourceUrlFor:((reference:HadithReference)=>string)|undefined;
     try {
       progress?.('fetching');
       const clamped=clampHadithReferences(refs);
@@ -1484,12 +1494,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
 
-      const domain=await this.hadithPlaceholderDomain(provider,clamped);
+      const resolveResourceUrl=await this.hadithResourceUrlResolver(provider,clamped,this.pluginSettings.hadithTranslation);
+      resourceUrlFor=resolveResourceUrl;
       const sections=new Map<number,string>();
       items.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({
         collectionName:this.hadithCollectionName(collections,reference.collectionId),
         referenceLabel:hadithReferenceLabel([reference]),
-        domain,
+        url:resolveResourceUrl(reference),
       })));
       const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
 
@@ -1526,20 +1537,24 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         try{
           const outcome=await fetchHadithReferencesWithMisses(provider,[item.reference],translation,{signal},Number.POSITIVE_INFINITY);
           if(!isCurrent()) return;
-          const block=this.formatHadithOutcome(outcome,collections,opts,provider);
+          const resourceUrl=resourceUrlFor?.(item.reference);
+          const block=this.formatHadithOutcome(outcome,collections,opts,provider,resourceUrl);
           sections.set(item.index,block || formatHadithFailureCallout({
             collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
             referenceLabel:hadithReferenceLabel([item.reference]),
             details:'The selected provider returned no Hadith for this reference.',
+            ...(resourceUrl ? {resourceUrl} : {}),
           }));
         }catch(error){
           if(!isCurrent()) return;
           if(error instanceof OfflineDatabaseRequiredError) offlineError ??= error;
           else firstError ??= error;
+          const resourceUrl=resourceUrlFor?.(item.reference);
           sections.set(item.index,formatHadithFailureCallout({
             collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
             referenceLabel:hadithReferenceLabel([item.reference]),
             details:errorToNotice(error),
+            ...(resourceUrl ? {resourceUrl} : {}),
           }));
         }finally{
           if(isCurrent()) target.setMarkdown(compose());
@@ -1585,10 +1600,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       }
       const detail=errorToNotice(error);
       if(modal){
+        const resourceUrl=fallbackRefs[0] && resourceUrlFor ? resourceUrlFor(fallbackRefs[0]) : undefined;
         modal.setMarkdown(formatHadithFailureCallout({
           collectionName:this.hadithCollectionName(collections,fallbackRefs[0]?.collectionId ?? ''),
           referenceLabel:hadithReferenceLabel(fallbackRefs),
           details:detail,
+          ...(resourceUrl ? {resourceUrl} : {}),
         }));
       }
       const collectionId=fallbackRefs[0]?.collectionId;

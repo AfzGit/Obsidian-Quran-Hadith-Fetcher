@@ -98,6 +98,12 @@ export class HadithJsonProvider implements HadithProvider{
     return true;
   }
 
+  /** Whole-book JSON resource requested for this collection. */
+  hadithResourceUrl(reference:HadithReference,_translationId?:string):string|undefined{
+    const path=BOOK_PATHS[reference.collectionId];
+    return path ? `${BASE}/db/by_book/${path}.json` : undefined;
+  }
+
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const collection=this.getCollection(reference.collectionId);
     this.validateTranslation(translation);

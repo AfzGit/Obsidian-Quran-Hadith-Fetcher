@@ -6,7 +6,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import type { SmartDownloadHandler } from '../../core/smart-download';
-import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE } from './release';
+import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE, SUNNAHCOM_FALLBACK_TAG } from './release';
 
 /** Fallback snapshot date; downloads resolve the newest published `sunnahcom-*` release. */
 export const SUNNAHCOM_DATASET_DATE=SUNNAHCOM_FALLBACK_DATE;
@@ -265,6 +265,12 @@ export class SunnahComProvider implements HadithProvider{
       languages:['ar','en'],
       parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
     }));
+  }
+
+  /** Published snapshot asset requested for this collection. */
+  hadithResourceUrl(reference:HadithReference,_translationId?:string):string|undefined{
+    const book=BOOKS.find(item=>item.id===reference.collectionId);
+    return book ? assetUrl(book.file,SUNNAHCOM_FALLBACK_TAG) : undefined;
   }
 
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{

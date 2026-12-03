@@ -65,6 +65,14 @@ export class HadithPagesProvider implements HadithProvider {
     return true;
   }
 
+  /** Per-Hadith page resource, including the An-Nasa'i fallback edition. */
+  hadithResourceUrl(reference:HadithReference):string|undefined{
+    if(reference.hadithNumber===undefined||reference.hadithNumber===null)return undefined;
+    const number=encodeURIComponent(String(reference.hadithNumber));
+    if(reference.collectionId==='nasai')return `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/eng-nasai/${number}.min.json`;
+    return `${BASE}/${encodeURIComponent(reference.collectionId)}/${number}`;
+  }
+
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     this.validate(reference,translation);
     const key=makeCacheKey({provider:this.metadata.id,collection:reference.collectionId,hadith:reference.hadithNumber});

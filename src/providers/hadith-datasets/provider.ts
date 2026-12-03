@@ -114,6 +114,12 @@ export class HadithDatasetsProvider implements HadithProvider {
     return true;
   }
 
+  /** Whole-book dataset resource requested for this collection. */
+  hadithResourceUrl(reference:HadithReference,_translationId?:string):string|undefined{
+    const collection=COLLECTIONS.find(item=>item.id===reference.collectionId);
+    return collection ? `${BASE}/${REVISION}/${encodeURIComponent(collection.file)}` : undefined;
+  }
+
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const collection=this.getCollection(reference.collectionId);
     this.validateTranslation(translation);
