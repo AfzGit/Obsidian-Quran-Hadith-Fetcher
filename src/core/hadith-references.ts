@@ -207,7 +207,11 @@ export async function fetchHadithReferencesWithMisses(
     try {
       return {...await runReferenceJob(job, provider, translation, ctx), error: undefined};
     } catch (error) {
-      return {results: [] as HadithResult[], missing: [] as HadithFetchMiss[], error};
+      return {
+        results: [] as HadithResult[],
+        missing: [] as HadithFetchMiss[],
+        error: error instanceof Error ? error : new AppError(String(error), 'unknown', undefined, {cause:error}),
+      };
     }
   });
   const results: HadithResult[] = [];

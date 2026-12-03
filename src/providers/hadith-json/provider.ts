@@ -248,7 +248,7 @@ export class HadithJsonProvider implements HadithProvider{
    * is enabled and the published dataset is in the saved catalog, install it first
    * and serve the request locally. `undefined` means "continue with the online path".
    */
-  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown|undefined>{
+  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown>{
     if(!this.smartDownload)return undefined;
     const databaseId=`hadith-json:${collectionId}`;
     const installed=await this.smartDownload(databaseId,ctx.signal).catch(()=>false);

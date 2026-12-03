@@ -212,7 +212,7 @@ function mcpPayload(raw: unknown): McpPayload {
   const structured = isRecord(result.structuredContent) ? result.structuredContent : result;
   const records = Array.isArray(structured.records) ? structured.records : [];
   const record = records.find(isRecord);
-  return record ? { record: record as McpHadithRecord } : {};
+  return record ? { record } : {};
 }
 
 export function hadithUnlockedMcpErrorMessage(raw: unknown): string | undefined {

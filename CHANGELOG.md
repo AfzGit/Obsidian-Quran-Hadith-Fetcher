@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- Cleared source-review warnings by normalizing non-`Error` throws, removing redundant `unknown | undefined` unions, and deleting unnecessary type assertions in the Hadith providers and parser.
+
 ## 1.7.0
 
 - Hadith previews now stream one line per individual Hadith number. A range such as `1-2` shows two `🔃 Fetching …` placeholders that resolve independently, so a missing or slow number no longer replaces or delays the others. Navigation, range resizing, and Go-to still operate on the original requested references, and the online fetch limit still counts every expanded number.

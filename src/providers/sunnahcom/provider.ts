@@ -93,19 +93,6 @@ const BOOKS:readonly SunnahBook[]=[
   {id:'virtues',name:"Special Virtues of the Qur'an's Chapters and Verses",providerId:'sunnahcom',author:'Shaykh Suleiman Hani',file:'virtues.json',urlId:'virtues'},
 ];
 
-interface SunnahRow {
-  bookNumber?: unknown;
-  englishBabName?: unknown;
-  arabicBabName?: unknown;
-  hadithNumber?: unknown;
-  arabicText?: unknown;
-  englishText?: unknown;
-  arabicgrade1?: unknown;
-  englishgrade1?: unknown;
-  /** Optional translation columns discovered in future snapshots. */
-  [key:string]:unknown;
-}
-
 function asRecord(value:unknown):Record<string,unknown>|undefined{return typeof value==='object'&&value!==null?value as Record<string,unknown>:undefined;}
 function str(value:unknown):string|undefined{return typeof value==='string'&&value.trim()?value.trim():undefined;}
 function decodeHtmlEntities(value:string):string{
@@ -400,7 +387,7 @@ export class SunnahComProvider implements HadithProvider{
     }
     const index=new Map<string,unknown>();
     for(const value of pickRows(data)){
-      const record=asRecord(value) as SunnahRow|undefined;
+      const record=asRecord(value);
       // A few books contain combined numbers such as "272, 273". Index each
       // alternative so either Sunnah.com reference resolves to the narration.
       for(const key of numberKeys(record?.hadithNumber)){
@@ -423,7 +410,7 @@ export class SunnahComProvider implements HadithProvider{
    * through the same Smart Download path as the whole-book JSON providers.
    * `undefined` means "fall back to the existing download prompt".
    */
-  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown|undefined>{
+  private async trySmartDownload(collectionId:string,ctx:FetchContext):Promise<unknown>{
     if(!this.smartDownload)return undefined;
     const databaseId=this.databaseId(collectionId);
     const installed=await this.smartDownload(databaseId,ctx.signal).catch(()=>false);
@@ -473,7 +460,7 @@ export class SunnahComProvider implements HadithProvider{
     const key=normalizeNumber(reference.hadithNumber);
     const item=key?this.indexBook(book.id,data).get(key):undefined;
     if(!item)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
-    const record=asRecord(item) as SunnahRow|undefined;
+    const record=asRecord(item);
     if(!record)throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${book.name}.`,'parse');
     const language=this.validateTranslation(translation,data);
     const rowNumber=numberKeys(record.hadithNumber)[0] ?? (key ? key : '');
