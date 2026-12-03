@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+
+- Restored Quran Unlocked online fetching. The legacy `?json` route now returns the reader HTML page, so the provider uses the supported MCP `lookup_quran_ayah` and `lookup_quran_translation` tools instead. Arabic text, the default Saheeh International translation, selected translations, and footnote blocks are mapped onto the existing result shape.
+- Removed the `en-haleem` translation, which the current Quran Unlocked catalog no longer exposes.
+- Added MCP regression tests for default and selected translations, tool errors, and non-JSON responses.
+
 ## 1.9.1
 
 - Moved the four type filters directly below the catalog section in the offline database manager. The two separators now bracket the **Show only downloaded** toggle and language chooser, with search below them.

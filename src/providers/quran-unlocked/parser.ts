@@ -44,6 +44,8 @@ function cleanEnglishTranslation(value: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+    // Normalize markdown footnote markers to the numeric form the formatter understands.
+    .replace(/\[\^(\d+)\]/g, '[$1]')
     .replace(/\s*\n\s*/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .replace(/^\d+:\d+\s+/, '')
@@ -74,8 +76,41 @@ function cleanFootnoteText(value: string): string {
   return value
     .replace(/^\(V\.\s*\d+\s*:\s*\d+\s*\)\.?\s*/i, '')
     .replace(/^\[?\d+\]?\s*[:.)-]\s*/u, '')
+    .replace(/^[-–—]\s*/u, '')
     .replace(/^[:：]\s*/u, '')
     .trim();
+}
+
+/** Parse markdown footnote definitions such as `[^98]: Explanation`. */
+function parseMarkdownFootnotes(value: unknown): QuranFootnote[] {
+  if (typeof value !== 'string') return [];
+  const normalized = value.replace(/\\n/g, '\n').replace(/\\/g, '');
+  const notes: QuranFootnote[] = [];
+  for (const match of normalized.matchAll(/\[\^(\d+)\]:\s*([\s\S]*?)(?=\n\s*\[\^\d+\]:|$)/gu)) {
+    const number = Number(match[1]);
+    const text = (match[2] ?? '').replace(/\s*\n\s*/gu, ' ').trim();
+    if (Number.isInteger(number) && text) notes.push({ number, text: cleanFootnoteText(text) });
+  }
+  return notes;
+}
+
+/**
+ * Separate a markdown bullet footnote block from the translation body. The MCP
+ * translation text uses `\n\n- … ↩︎` bullets for several editions (Hilali-Khan,
+ * Khattab, …), which the older `?json` parser never had to handle.
+ */
+function splitMarkdownFootnoteBlock(value: string): { main: string; notes: QuranFootnote[] } {
+  const normalized = value.replace(/\\n/g, '\n').replace(/\\/g, '');
+  const block = /\n\s*\n\s*-\s+[\s\S]*?↩︎/u.exec(normalized);
+  if (!block) return { main: value, notes: [] };
+  const main = normalized.slice(0, block.index);
+  const notes = normalized.slice(block.index)
+    .split(/↩︎/u)
+    .map(chunk => chunk.replace(/^\s*-\s*/u, '').replace(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .map((text, index) => ({ number: index + 1, text: cleanFootnoteText(text) }))
+    .filter(note => note.text.length > 0);
+  return { main, notes };
 }
 
 function parseFootnoteField(value: unknown): QuranFootnote[] {
@@ -187,8 +222,13 @@ interface ParsedTranslation {
 }
 
 function parseTranslation(value: string, surah?: number, ayah?: number, auxiliary?: unknown): ParsedTranslation {
-  const cleaned = cleanEnglishTranslation(value);
-  return extractFootnotes(cleaned, surah, ayah, auxiliary);
+  const markdown = splitMarkdownFootnoteBlock(value);
+  const cleaned = cleanEnglishTranslation(markdown.main);
+  const parsed = extractFootnotes(cleaned, surah, ayah, auxiliary);
+  if (markdown.notes.length) {
+    return { text: parsed.text, footnotes: [...markdown.notes, ...parsed.footnotes] };
+  }
+  return parsed;
 }
 
 /**
@@ -316,4 +356,64 @@ export function parseQuranUnlockedResponse(
   }
 
   return { kind: 'quran', reference, surahName, ayahs };
+}
+
+export interface QuranUnlockedMcpAyah {
+  arabic?: string;
+  english?: string;
+  footnotes: QuranFootnote[];
+  surahName?: string;
+}
+
+interface McpQuranPayload {
+  structured?: Record<string, unknown>;
+  error?: string;
+}
+
+/**
+ * Unwrap a Quran Unlocked MCP JSON-RPC response. The legacy `?json` route now
+ * serves the HTML reader, so the MCP tools are the supported machine interface.
+ */
+function mcpQuranPayload(raw: unknown): McpQuranPayload {
+  if (!isRecord(raw)) return {};
+  if (isRecord(raw.error)) {
+    return { error: asNonEmptyString(raw.error.message) ?? 'Quran Unlocked reported an error.' };
+  }
+  const result = isRecord(raw.result) ? raw.result : raw;
+  if (result.isError === true) {
+    const structured = isRecord(result.structuredContent) ? result.structuredContent : undefined;
+    return { error: asNonEmptyString(structured?.error) ?? asNonEmptyString(result.error) ?? 'Quran Unlocked reported an error.' };
+  }
+  const structured = isRecord(result.structuredContent) ? result.structuredContent : result;
+  return { structured };
+}
+
+export function quranUnlockedMcpErrorMessage(raw: unknown): string | undefined {
+  return mcpQuranPayload(raw).error;
+}
+
+/** Parse the `lookup_quran_ayah` MCP record (Arabic plus the default English). */
+export function parseQuranUnlockedMcpAyah(raw: unknown, surah: number): QuranUnlockedMcpAyah | undefined {
+  const structured = mcpQuranPayload(raw).structured;
+  const record = structured && isRecord(structured.ayah) ? structured.ayah : undefined;
+  if (!record) return undefined;
+  const arabic = asNonEmptyString(isRecord(record.arabic) ? record.arabic.body : undefined);
+  const english = asNonEmptyString(isRecord(record.english) ? record.english.body : undefined);
+  const footnotes = parseMarkdownFootnotes(isRecord(record.english) ? record.english.footnote : undefined);
+  const headings = Array.isArray(record.headings) ? record.headings : [];
+  const heading = headings.find(value => isRecord(value) && Number(value.number) === surah);
+  const surahName = heading ? asNonEmptyString(heading.english) : undefined;
+  return {
+    ...(arabic ? { arabic } : {}),
+    ...(english ? { english: cleanEnglishTranslation(english) } : {}),
+    footnotes,
+    ...(surahName ? { surahName } : {}),
+  };
+}
+
+/** Parse the `lookup_quran_translation` MCP record for the selected translation. */
+export function parseQuranUnlockedMcpTranslation(raw: unknown, surah: number, ayah: number): ParsedTranslation | undefined {
+  const structured = mcpQuranPayload(raw).structured;
+  const text = structured ? asNonEmptyString(structured.text_english) : undefined;
+  return text ? parseTranslation(text, surah, ayah) : undefined;
 }

@@ -136,7 +136,6 @@ test('Quran Unlocked lists its available translations',async()=>{
   assert.equal(translations.every(t=>t.language==='en'),true);
   assert.ok(translations.some(t=>t.id==='en-khattab'));
   assert.ok(translations.some(t=>t.id==='en-ahmedraza'));
-  assert.ok(translations.some(t=>t.id==='en-haleem'));
   assert.ok(translations.some(t=>t.id==='en-taqi-usmani'));
   assert.ok(translations.some(t=>t.id==='en-tahir-ul-qadri'));
   assert.ok(translations.some(t=>t.id==='yusuf-ali'));
@@ -385,48 +384,83 @@ test('Quran API parser handles the chapter response shape',async()=>{
   assert.equal(result.verses.get(2),'AR2');
 });
 
-test('Quran Unlocked provider uses the public en-hilali-khan route',async()=>{
+test('Quran Unlocked reads ayah text through its MCP endpoint',async()=>{
   const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
-  const http={getJson:async ()=>({status:200,json:[{ref:'quran:2:1',num:'2:1',body:'AR',translations:[{id:'en-hilali-khan',name:'Hilali-Khan',text:'EN'}],chapter:{title_en:'Al-Baqarah'}}],headers:{}})} as any;
+  const calls:string[]=[];
+  const http={postJson:async (_url:string,body:any)=>{
+    calls.push(body.params.name);
+    return {status:200,headers:{},json:{
+      jsonrpc:'2.0',id:1,
+      result:{structuredContent:{ayah:{
+        arabic:{body:'AR'},
+        english:{body:'Allah \\- there is no deity except Him.\\[^1\\]',footnote:'\\[^1\\]: Ever-Living\\.'},
+        headings:[{number:1,english:'al-Fatihah',arabic:'الفاتحة'}],
+      }}},
+    }};
+  }} as any;
   const provider=new QuranUnlockedProvider(http);
-  const translations=await provider.listTranslations({signal:new AbortController().signal});
-  const result=await provider.fetchQuran({kind:'quran',surah:2,startAyah:1,endAyah:1},translations[0]!,{signal:new AbortController().signal});
-  assert.match(result.source.sourceUrl,/\/quran\/en-hilali-khan\/quran:2:1$/);
+  const result=await provider.fetchQuran(
+    {kind:'quran',surah:1,startAyah:1,endAyah:1},
+    {id:'en-saheeh-intl',language:'en',name:'Saheeh International',providerId:'quran-unlocked'},
+    {signal:new AbortController().signal},
+  );
+  assert.equal(result.ayahs[0]?.arabic,'AR');
+  assert.equal(result.ayahs[0]?.translation?.text,'Allah - there is no deity except Him.[1]');
+  assert.deepEqual(result.ayahs[0]?.footnotes,[{number:1,text:'Ever-Living.'}]);
+  assert.equal(result.surahName,'al-Fatihah');
+  assert.deepEqual(calls,['lookup_quran_ayah']);
 });
 
-test('Quran Unlocked reports an HTML page as a clear provider error',async()=>{
+test('Quran Unlocked uses lookup_quran_translation for the selected translation',async()=>{
   const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
-  const http={getText:async()=>({status:200,text:'<!DOCTYPE html><html><body>Loading page…</body></html>',headers:{}})} as any;
+  const calls:Array<{name:string;args:Record<string,unknown>}>= [];
+  const http={postJson:async (_url:string,body:any)=>{
+    calls.push({name:body.params.name,args:body.params.arguments});
+    if(body.params.name==='lookup_quran_ayah'){
+      return {status:200,headers:{},json:{result:{structuredContent:{ayah:{
+        arabic:{body:'AR'},
+        english:{body:'DEFAULT'},
+        headings:[{number:1,english:'al-Fatihah'}],
+      }}}}};
+    }
+    return {status:200,headers:{},json:{result:{structuredContent:{text_english:'SELECTED [1] (V.1:1) Note. ↩︎'}}}};
+  }} as any;
+  const provider=new QuranUnlockedProvider(http);
+  const result=await provider.fetchQuran(
+    {kind:'quran',surah:1,startAyah:1,endAyah:1},
+    {id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},
+    {signal:new AbortController().signal},
+  );
+  assert.equal(result.ayahs[0]?.arabic,'AR');
+  assert.equal(result.ayahs[0]?.translation?.text,'SELECTED [1]');
+  assert.deepEqual(result.ayahs[0]?.footnotes,[{number:1,text:'Note.'}]);
+  assert.deepEqual(calls.map(call=>call.name),['lookup_quran_ayah','lookup_quran_translation']);
+  assert.equal(calls[1]?.args.translation,'en-hilali-khan');
+});
+
+test('Quran Unlocked surfaces an MCP tool error without a raw JSON failure',async()=>{
+  const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
+  const http={postJson:async ()=>({status:200,headers:{},json:{jsonrpc:'2.0',id:1,error:{code:-32602,message:'Tool arguments must be a JSON object.'}}})} as any;
   const provider=new QuranUnlockedProvider(http);
   await assert.rejects(
     () => provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal}),
     (error: unknown) => error instanceof AppError
       && error.kind==='parse'
-      && /web page instead of Quran data/i.test(error.userMessage)
-      && !/malformed json/i.test(error.userMessage),
+      && error.userMessage==='Tool arguments must be a JSON object.',
   );
 });
 
-test('Quran Unlocked reports malformed JSON as a clear provider error',async()=>{
+test('Quran Unlocked converts a non-JSON MCP response into a clear provider error',async()=>{
   const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
-  const http={getText:async()=>({status:200,text:'{"result":',headers:{}})} as any;
+  const http={postJson:async ()=>{throw new AppError('Malformed JSON response from quran.islamunlocked.com.','parse',200);}} as any;
   const provider=new QuranUnlockedProvider(http);
   await assert.rejects(
     () => provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal}),
     (error: unknown) => error instanceof AppError
       && error.kind==='parse'
       && /unexpected response instead of Quran data/i.test(error.userMessage)
-      && !/unexpected token|json\.parse/i.test(error.userMessage),
+      && !/malformed json/i.test(error.userMessage),
   );
-});
-
-test('Quran Unlocked reads valid JSON from the text response path',async()=>{
-  const { QuranUnlockedProvider } = await import('../../providers/quran-unlocked/provider.js');
-  const http={getText:async()=>({status:200,text:'\uFEFF[{"ref":"quran:1:1","num":"1:1","body":"AR","body_en":"EN","chapter":{"title_en":"Al-Fatihah"}}]',headers:{}})} as any;
-  const provider=new QuranUnlockedProvider(http);
-  const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'hilali-khan',language:'en',name:'Hilali-Khan',providerId:'quran-unlocked'},{signal:new AbortController().signal});
-  assert.equal(result.ayahs[0]?.translation?.text,'EN');
-  assert.equal(result.surahName,'Al-Fatihah');
 });
 
 test('Al Quran Cloud provider maps Arabic and selected translation by ayah',async()=>{

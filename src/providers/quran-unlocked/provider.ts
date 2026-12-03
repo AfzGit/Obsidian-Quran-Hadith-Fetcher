@@ -1,17 +1,16 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
+import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import type { HttpClient } from '../../core/http';
-import { parseQuranUnlockedResponse } from './parser';
+import { parseQuranUnlockedMcpAyah, parseQuranUnlockedMcpTranslation, quranUnlockedMcpErrorMessage } from './parser';
 import { contiguousRanges, mapWithConcurrency } from '../../core/fetch';
 import { QURAN_SURAH_AYAH_COUNTS } from '../../core/quran';
 
 const TRANSLATIONS: TranslationDefinition[] = [
   { id: 'hilali-khan', language: 'en', name: "Interpretation of the Meanings of the Noble Quran", author: 'Muhammad Taqi-ud-Din Al-Hilali and Muhammad Muhsin Khan', providerId: 'quran-unlocked' },
-  { id: 'en-haleem', language: 'en', name: "The Quran: A New Translation", author: 'M. A. S. Abdel Haleem', providerId: 'quran-unlocked' },
   { id: 'en-khattab', language: 'en', name: 'The Clear Quran', author: 'Mustafa Khattab', providerId: 'quran-unlocked' },
   { id: 'en-saheeh-intl', language: 'en', name: "The Holy Quran (Saheeh International)", author: 'Saheeh International', providerId: 'quran-unlocked' },
   { id: 'en-bridges', language: 'en', name: "Bridges' Translation of the Ten Qira'at of the Noble Quran", author: 'Bridges Translation Center', providerId: 'quran-unlocked' },
@@ -36,6 +35,10 @@ const TRANSLATIONS: TranslationDefinition[] = [
 ];
 
 interface CachedAyah { surahName:string; ayah:Ayah; }
+
+const MCP_ENDPOINT='https://hadithunlocked.com/mcp';
+const DEFAULT_TRANSLATION_ID='en-saheeh-intl';
+const MCP_HEADERS={Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25'};
 
 /**
  * Quran Unlocked adapter. URL construction, request details, and response quirks are
@@ -125,50 +128,76 @@ export class QuranUnlockedProvider implements QuranProvider {
     return `${this.metadata.baseUrl}/quran/${routeId}/quran:${reference.surah}:${reference.startAyah}${reference.endAyah>reference.startAyah?`-${reference.endAyah}`:''}`;
   }
 
+  private translationAlias(id:string):string{return id==='hilali-khan' ? 'en-hilali-khan' : id;}
+
   /**
-   * The `?json` endpoint has occasionally answered with its HTML page instead of
-   * the JSON payload. Read the text first so that case becomes a clear provider
-   * error instead of the HTTP layer's raw "Malformed JSON response" message.
+   * Call one Quran Unlocked MCP tool. The site's legacy `?json` route now serves
+   * its HTML reader, so the documented MCP endpoint is the supported machine
+   * interface (the same interface Hadith Unlocked already uses).
    */
-  private async loadPayload(url:string,ctx:FetchContext):Promise<{status:number;json:unknown}>{
-    if(typeof this.http.getText==='function'){
-      const raw=await this.http.getText(url,ctx.signal);
-      const body=raw.text.replace(/^\uFEFF/u,'').trim();
-      if(!body) throw new AppError('Quran Unlocked returned an empty response. Please try again later.','parse',raw.status);
-      if(body.startsWith('<')) throw new AppError('Quran Unlocked returned a web page instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',raw.status);
-      try{
-        return {status:raw.status,json:JSON.parse(body) as unknown};
-      }catch(error){
-        throw new AppError('Quran Unlocked returned an unexpected response instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',raw.status,{cause:error});
-      }
-    }
+  private async callMcp(name:string,args:Record<string,unknown>,ctx:FetchContext):Promise<unknown>{
+    if(!this.http.postJson) throw new AppError('Quran Unlocked now requires a JSON-RPC request, which this client cannot send.','network');
+    let response;
     try{
-      const raw=await this.http.getJson<unknown>(url,ctx.signal);
-      return {status:raw.status,json:raw.json};
+      response=await this.http.postJson<unknown>(MCP_ENDPOINT,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},ctx.signal,{headers:MCP_HEADERS});
     }catch(error){
       if(error instanceof AppError && error.kind==='parse'){
         throw new AppError('Quran Unlocked returned an unexpected response instead of Quran data. The provider may be temporarily unavailable; try another Quran provider.','parse',error.status,{cause:error});
       }
       throw error;
     }
+    const message=quranUnlockedMcpErrorMessage(response.json);
+    if(message) throw new AppError(message,'parse',response.status);
+    return response.json;
+  }
+
+  private async requestAyah(surah:number,ayah:number,translation:TranslationDefinition,ctx:FetchContext):Promise<{arabic?:string;text?:string;footnotes:QuranFootnote[];surahName?:string}>{
+    const payload=await this.callMcp('lookup_quran_ayah',{surah,ayah},ctx);
+    const record=parseQuranUnlockedMcpAyah(payload,surah);
+    if(!record||(!record.arabic&&!record.english)) throw new AppError(`Quran ${surah}:${ayah} was not found in Quran Unlocked.`,'parse');
+    const base={...(record.arabic?{arabic:record.arabic}:{}),...(record.surahName?{surahName:record.surahName}:{})};
+    if(this.translationAlias(translation.id)===DEFAULT_TRANSLATION_ID){
+      return {...base,...(record.english?{text:record.english}:{}),footnotes:record.footnotes};
+    }
+    const translationPayload=await this.callMcp('lookup_quran_translation',{translation:this.translationAlias(translation.id),surah,ayah},ctx);
+    const parsed=parseQuranUnlockedMcpTranslation(translationPayload,surah,ayah);
+    if(!parsed?.text) throw new AppError(`The selected translation was not found for Quran ${surah}:${ayah}.`,'parse');
+    return {...base,text:parsed.text,footnotes:parsed.footnotes};
   }
 
   private fetchRange(surah:number,startAyah:number,endAyah:number,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     const sourceReference:QuranReference={kind:'quran',surah,startAyah,endAyah};
     const sourceUrl=this.makeSourceUrl(sourceReference,translation.id);
-    const key=`${sourceUrl}?json`;
+    const key=`${sourceUrl}#mcp`;
     return this.rangeLoads.run(key, async()=>{
-      const raw=await this.loadPayload(`${sourceUrl}?json`,ctx);
-      const parsed=parseQuranUnlockedResponse(raw.json,sourceReference,translation);
-      if(parsed.ayahs.length===0) throw new AppError('No Quran text was found for the selected reference.','parse',raw.status);
-      return {...parsed,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
+      const numbers=Array.from({length:endAyah-startAyah+1},(_,index)=>startAyah+index);
+      const records=await mapWithConcurrency(numbers,4,number=>this.requestAyah(surah,number,translation,ctx));
+      const ayahs:Ayah[]=[];
+      let surahName=`Surah ${surah}`;
+      for(let index=0;index<numbers.length;index++){
+        const number=numbers[index]!;
+        const record=records[index]!;
+        if(record.surahName) surahName=record.surahName;
+        const ayah:Ayah={reference:{kind:'quran',surah,startAyah:number,endAyah:number}};
+        if(record.arabic) ayah.arabic=record.arabic;
+        if(record.text) ayah.translation={id:translation.id,language:translation.language,name:translation.name,text:record.text,providerId:translation.providerId};
+        if(record.footnotes.length) ayah.footnotes=record.footnotes;
+        if(ayah.arabic||ayah.translation) ayahs.push(ayah);
+      }
+      if(!ayahs.length) throw new AppError('No Quran text was found for the selected reference.','parse');
+      return {kind:'quran',reference:sourceReference,surahName,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
     });
   }
 
   async healthCheck(ctx: FetchContext): Promise<ProviderHealth> {
     const started = performance.now();
-    // Probe one translated ayah instead of the root Quran JSON so diagnostics stay small.
-    try { const r = await this.http.getJson<unknown>(`${this.metadata.baseUrl}/quran/en-hilali-khan/quran:1:1?json`, ctx.signal); return { providerId: this.metadata.id, ok: true, status: r.status, latencyMs: Math.round(performance.now() - started) }; }
+    // Probe one compact MCP ayah response: the old ?json route now returns HTML.
+    try {
+      const payload=await this.callMcp('lookup_quran_ayah',{surah:1,ayah:1},ctx);
+      const record=parseQuranUnlockedMcpAyah(payload,1);
+      if(!record?.arabic&&!record?.english) throw new AppError('Quran Unlocked health probe returned no text.','parse');
+      return { providerId: this.metadata.id, ok: true, status: 200, latencyMs: Math.round(performance.now() - started) };
+    }
     catch (e) { const err = e as AppError; return { providerId: this.metadata.id, ok: false, status: err.status, latencyMs: Math.round(performance.now() - started), errorKind: ['network','http','timeout','parse','unknown'].includes(err.kind) ? err.kind as 'network'|'http'|'timeout'|'parse'|'unknown' : 'unknown', message: err.userMessage }; }
   }
 }
