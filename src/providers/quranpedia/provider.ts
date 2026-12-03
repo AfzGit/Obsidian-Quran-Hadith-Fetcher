@@ -62,12 +62,27 @@ function parseFootnotes(value:string):QuranFootnote[] {
   }
   return notes;
 }
-function parseTranslation(value:string):{text:string;footnotes:QuranFootnote[]} {
+
+/**
+ * Quranpedia prefixes translation text with the Ayah number in several forms,
+ * e.g. `255. Text`, `(255) Text`, or `[255] Text`. Strip only the marker that
+ * matches the requested Ayah so real content that begins with a number is kept.
+ */
+function stripAyahNumberPrefix(value:string,ayahNumber?:number):string {
+  const match=/^\s*(?:\(\s*([\d٠-٩]+)\s*\)|\[\s*([\d٠-٩]+)\s*\]|\{\s*([\d٠-٩]+)\s*\}|([\d٠-٩]+)\s*[.:)\-])\s*/u.exec(value);
+  if(!match) return value;
+  const digits=match[1]??match[2]??match[3]??match[4]??'';
+  const normalized=digits.replace(/[٠-٩]/gu,digit=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  if(ayahNumber!==undefined&&Number(normalized)!==ayahNumber) return value;
+  return value.slice(match[0].length);
+}
+
+function parseTranslation(value:string,ayahNumber?:number):{text:string;footnotes:QuranFootnote[]} {
   const noteBlock=/<div[^>]*class="foot-notes"[^>]*>([\s\S]*?)<\/div>/iu.exec(value);
-  if(noteBlock) return {text:cleanTranslation(value.slice(0,noteBlock.index)),footnotes:parseFootnotes(noteBlock[1] ?? '')};
+  if(noteBlock) return {text:cleanTranslation(stripAyahNumberPrefix(value.slice(0,noteBlock.index),ayahNumber)),footnotes:parseFootnotes(noteBlock[1] ?? '')};
   const separator=/_{5,}/u.exec(value);
-  if(separator) return {text:cleanTranslation(value.slice(0,separator.index)),footnotes:parseFootnotes(value.slice(separator.index))};
-  return {text:cleanTranslation(value),footnotes:[]};
+  if(separator) return {text:cleanTranslation(stripAyahNumberPrefix(value.slice(0,separator.index),ayahNumber)),footnotes:parseFootnotes(value.slice(separator.index))};
+  return {text:cleanTranslation(stripAyahNumberPrefix(value,ayahNumber)),footnotes:[]};
 }
 
 export class QuranpediaProvider implements QuranProvider {
@@ -188,7 +203,7 @@ export class QuranpediaProvider implements QuranProvider {
       for(const item of translated){
         const number=typeof item.ayah_number==='number'?item.ayah_number:Number(item.ayah_number);
         const raw=str(item.translation_text);
-        if(Number.isInteger(number)&&raw) translationByAyah.set(number,parseTranslation(raw));
+        if(Number.isInteger(number)&&raw) translationByAyah.set(number,parseTranslation(raw,number));
       }
       const ayahs:Ayah[]=[];
       for(const item of arabic){
@@ -262,7 +277,7 @@ export class QuranpediaProvider implements QuranProvider {
     for(let number=reference.startAyah;number<=reference.endAyah;number++){
       const arabicText=arabic.get(number);
       const rawText=translations.get(number);
-      const parsed=rawText?parseTranslation(rawText):undefined;
+      const parsed=rawText?parseTranslation(rawText,number):undefined;
       if(!arabicText&&!parsed?.text) continue;
       ayahs.push({
         reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
@@ -287,7 +302,7 @@ export class QuranpediaProvider implements QuranProvider {
       const arabicText=offline.arabic.get(number);
       const rawText=offline.translations.get(number);
       if(!arabicText&&rawText===undefined) continue;
-      const parsed=rawText?parseTranslation(rawText):undefined;
+      const parsed=rawText?parseTranslation(rawText,number):undefined;
       const next:Ayah=ayahs.get(number) ?? {reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number}};
       if(arabicText) next.arabic=arabicText;
       if(parsed?.text){

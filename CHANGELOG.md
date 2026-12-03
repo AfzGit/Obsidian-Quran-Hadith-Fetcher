@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.5
+
+- Fixed Quranpedia translation text keeping its leading ayah number (`255. …`, `(255) …`, or `[٢٥٥] …`). The prefix is stripped only when it matches the requested ayah, for both online and offline Quranpedia data.
+- Reverted the table-mode cell bracket wrapping introduced in 1.9.4. Table translation and Arabic cells now render as plain text again.
+
 ## 1.9.4
 
 - Updated the table-aligned Quran modes with descriptive headers: `Translation | Arabic`, `Translation | Arabic | #`, and `# | Translation | Arabic`.

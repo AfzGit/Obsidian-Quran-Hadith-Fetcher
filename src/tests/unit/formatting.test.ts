@@ -132,25 +132,26 @@ test('Quran ranged output supports line-by-line Arabic then English blocks',()=>
 test('Quran table-aligned modes render one row per ayah',()=>{
   const plain=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
   assert.match(plain,/> \[!Quote\]/);
-  assert.match(plain,/>\n> \| Translation \| Arabic \|\n> \| :--- \| ---: \|\n> \| \{EN1\} \| \{AR1\} \|\n> \| \{EN2\} \| \{AR2\} \|\n> \| \{EN3\} \| \{AR3\} \|/);
+  assert.match(plain,/>\n> \| Translation \| Arabic \|\n> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|\n> \| EN2 \| AR2 \|\n> \| EN3 \| AR3 \|/);
 
   const numbered=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered'});
-  assert.match(numbered,/> \| Translation \| Arabic \| # \|\n> \| :--- \| ---: \| ---: \|\n> \| \{EN1\} \| \{AR1\} \| ٢٥٥ \|\n> \| \{EN2\} \| \{AR2\} \| ٢٥٦ \|\n> \| \{EN3\} \| \{AR3\} \| ٢٥٧ \|/);
+  assert.match(numbered,/> \| Translation \| Arabic \| # \|\n> \| :--- \| ---: \| ---: \|\n> \| EN1 \| AR1 \| ٢٥٥ \|\n> \| EN2 \| AR2 \| ٢٥٦ \|\n> \| EN3 \| AR3 \| ٢٥٧ \|/);
 
   const alt=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
-  assert.match(alt,/> \| # \| Translation \| Arabic \|\n> \| :--- \| :--- \| ---: \|\n> \| 255 \| \{EN1\} \| \{AR1\} \|\n> \| 256 \| \{EN2\} \| \{AR2\} \|\n> \| 257 \| \{EN3\} \| \{AR3\} \|/);
+  assert.match(alt,/> \| # \| Translation \| Arabic \|\n> \| :--- \| :--- \| ---: \|\n> \| 255 \| EN1 \| AR1 \|\n> \| 256 \| EN2 \| AR2 \|\n> \| 257 \| EN3 \| AR3 \|/);
 });
 
-test('Quran table-aligned modes use the configured Quran closures',()=>{
+test('Quran table-aligned modes leave cells unwrapped',()=>{
   const cfg={...DEFAULT_FORMATTING,quranAyahOpen:'«',quranAyahClose:'»'};
   const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
-  assert.match(out,/> \| «EN1» \| «AR1» \|/);
+  assert.match(out,/> \| EN1 \| AR1 \|/);
+  assert.doesNotMatch(out,/«EN1»/);
 });
 
 test('Quran table-aligned modes support a single ayah',()=>{
   const single:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[q.ayahs[0]!]};
   const plain=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
-  assert.match(plain,/> \| :--- \| ---: \|\n> \| \{EN1\} \| \{AR1\} \|/);
+  assert.match(plain,/> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|/);
   assert.match(plain,/2:255/);
   assert.doesNotMatch(plain,/2:255-257/);
 });
@@ -162,7 +163,7 @@ test('Quran table cells escape pipes and replace line breaks',()=>{
     translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Line one | pipe\nline two',providerId:'quran-unlocked'},
   }]};
   const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
-  assert.ok(out.includes('| {Line one \\| pipe<br>line two} | {AR\\|X} |'));
+  assert.ok(out.includes('| Line one \\| pipe<br>line two | AR\\|X |'));
 });
 
 test('Quran table rows handle translation-only and Arabic-only ayahs',()=>{
@@ -171,8 +172,8 @@ test('Quran table rows handle translation-only and Arabic-only ayahs',()=>{
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'Only Arabic'},
   ]};
   const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
-  assert.ok(out.includes('| {Only translation} |  |'));
-  assert.ok(out.includes('|  | {Only Arabic} |'));
+  assert.ok(out.includes('| Only translation |  |'));
+  assert.ok(out.includes('|  | Only Arabic |'));
 });
 
 test('Quran table-aligned modes respect callout settings and keep footnotes',()=>{
@@ -182,7 +183,7 @@ test('Quran table-aligned modes respect callout settings and keep footnotes',()=
 
   const tip=formatQuran(q,{...DEFAULT_FORMATTING,callout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
   assert.match(tip,/^> \[!Tip\]/);
-  assert.match(tip,/> \| \{EN1\} \| \{AR1\} \|/);
+  assert.match(tip,/> \| EN1 \| AR1 \|/);
 
   const withNotes:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{
     reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
@@ -191,7 +192,7 @@ test('Quran table-aligned modes respect callout settings and keep footnotes',()=
     footnotes:[{number:1,text:'Note.'}],
   }]};
   const notes=formatQuran(withNotes,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned',quranFootnotes:true});
-  assert.match(notes,/> \| \{Text\[1\]\} \| \{AR\} \|\n>\n>> \[!Note\] Footnotes/);
+  assert.match(notes,/> \| Text\[1\] \| AR \|\n>\n>> \[!Note\] Footnotes/);
 });
 
 test('Hadith isnad can be separated independently for Arabic and English',()=>{

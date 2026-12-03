@@ -551,7 +551,7 @@ test('Quranpedia provider parses HTML footnotes',async()=>{
     getText:async()=>({status:200,text:'',headers:{}}),
     getJson:async<T>(url:string)=>{
       const json=url.includes('/translation/')
-        ? [{ayah_number:1,translation_text:'Text [1]<br />\n<div class="foot-notes">\n[1] (V.1:1): First note.</div>'}]
+        ? [{ayah_number:1,translation_text:' 1. Text [1]<br />\n<div class="foot-notes">\n[1] (V.1:1): First note.</div>'}]
         : [{number:1,text:'AR1'}];
       return {status:200,json:json as unknown as T,headers:{}};
     },
@@ -561,4 +561,28 @@ test('Quranpedia provider parses HTML footnotes',async()=>{
   assert.equal(result.ayahs[0]?.translation?.text,'Text [1]');
   assert.deepEqual(result.ayahs[0]?.footnotes?.map(note=>note.text),['First note.']);
   assert.equal(provider.capabilities.quranFootnotes,true);
+});
+
+test('Quranpedia strips leading ayah numbers from translation text',async()=>{
+  const { QuranpediaProvider } = await import('../../providers/quranpedia/provider.js');
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      const json=url.includes('/translation/')
+        ? [
+            {ayah_number:255,translation_text:' 255. Numbered text.'},
+            {ayah_number:256,translation_text:'(256) Parenthesized text.'},
+            {ayah_number:257,translation_text:'[٢٥٧] Arabic numeral text.'},
+          ]
+        : [{number:255,text:'AR255'},{number:256,text:'AR256'},{number:257,text:'AR257'}];
+      return {status:200,json:json as unknown as T,headers:{}};
+    },
+  };
+  const provider=new QuranpediaProvider(http,()=>false);
+  const result=await provider.fetchQuran({kind:'quran',surah:2,startAyah:255,endAyah:257},{id:'1948',language:'en',name:'Hilali-Khan',providerId:'quranpedia'},{signal:new AbortController().signal});
+  assert.deepEqual(result.ayahs.map(ayah=>ayah.translation?.text),[
+    'Numbered text.',
+    'Parenthesized text.',
+    'Arabic numeral text.',
+  ]);
 });

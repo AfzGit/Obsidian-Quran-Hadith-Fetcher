@@ -197,8 +197,8 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       // still a valid translation-only or Arabic-only row.
       if (!translation && !arabicText) continue;
       const number = ayah.reference.startAyah;
-      const translationCell = translation ? tableCellText(`${cfg.quranAyahOpen}${translation}${cfg.quranAyahClose}`) : '';
-      const arabicCell = arabicText ? tableCellText(`${cfg.quranAyahOpen}${arabicText}${cfg.quranAyahClose}`) : '';
+      const translationCell = tableCellText(translation);
+      const arabicCell = tableCellText(arabicText);
       if (mode === 'table-aligned') rows.push([translationCell, arabicCell]);
       else if (mode === 'table-aligned-numbered') rows.push([translationCell, arabicCell, formatAyahDigits(number, true)]);
       else rows.push([String(number), translationCell, arabicCell]);
