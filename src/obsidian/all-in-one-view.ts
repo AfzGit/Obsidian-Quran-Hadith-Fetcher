@@ -4,7 +4,7 @@ import { formatHadithCollectionLabel, hadithCollectionOrder } from '../core/cata
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
 import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference, TafsirDefinition } from '../domain/models';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
-import { languageName } from '../core/languages';
+import { languageName, languageTextLabel } from '../core/languages';
 import type { PreviewNavigation, PreviewTarget } from './modals';
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { installViewAccessKeys } from './access-keys';
@@ -40,6 +40,8 @@ export interface AllInOneViewHost {
   tafsirProviders():ReadonlyArray<{id:string;name:string}>;
   quranProviderId():string;
   hadithProviderId():string;
+  quranLanguage():string;
+  hadithLanguage():string;
   tafsirProviderId():string;
   tafsirId():string;
   tafsirLanguage():string;
@@ -236,7 +238,7 @@ export class AllInOneView extends ItemView {
       this.ayahInput.inputMode='text';
     });
     this.toggle(this.quranPane,'Arabic text',()=>this.quranOptions.arabic,value=>{this.quranOptions.arabic=value;},()=>this.saveQuranOptions());
-    this.toggle(this.quranPane,'English text',()=>this.quranOptions.english,value=>{this.quranOptions.english=value;},()=>this.saveQuranOptions());
+    this.toggle(this.quranPane,languageTextLabel(this.host.quranLanguage()),()=>this.quranOptions.english,value=>{this.quranOptions.english=value;},()=>this.saveQuranOptions());
     this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;},()=>this.saveQuranOptions());
     if(this.host.quranFootnotesSupported()) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;},()=>this.saveQuranOptions());
     else this.quranOptions.quranFootnotes=false;
@@ -247,6 +249,7 @@ export class AllInOneView extends ItemView {
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
+        'table-aligned':'Table-Aligned (Translation | Arabic)','table-aligned-numbered':'Table-Aligned (Translation | Arabic) with numbering','table-aligned-numbered-alt':'Table-Aligned (Translation | Arabic) with numbering (alt)',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];void this.saveQuranOptions();}));
@@ -301,7 +304,7 @@ export class AllInOneView extends ItemView {
     }
     if(capabilities.arabic) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;},()=>this.saveHadithOptions());
     else this.hadithOptions.arabic=false;
-    this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
+    this.toggle(this.hadithPane,languageTextLabel(this.host.hadithLanguage()),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
     if(capabilities.grading) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;},()=>this.saveHadithOptions());
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;},()=>this.saveHadithOptions());
     if(capabilities.sanad) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;},()=>this.saveHadithOptions());

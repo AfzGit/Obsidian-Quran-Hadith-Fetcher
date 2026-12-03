@@ -95,6 +95,30 @@ function formatAyahDigits(number: number, arabic: boolean): string {
 function formatAyahNumber(number: number, cfg: FormattingConfig, arabic: boolean): string {
   return `${cfg.ayahNumberOpen}${formatAyahDigits(number, arabic)}${cfg.ayahNumberClose}`;
 }
+
+type TableAlignment = 'left' | 'right';
+
+/**
+ * Sanitize one Markdown table cell. Pipes are escaped so they never split a
+ * cell, and internal line breaks become `<br>` so one Ayah always stays on one
+ * table row.
+ */
+function tableCellText(value: string | undefined): string {
+  if (!value) return '';
+  return value
+    .replace(/\r\n?/gu, '\n')
+    .replace(/\n+/gu, '<br>')
+    .replace(/(?<!\\)\|/gu, '\\|')
+    .trim();
+}
+
+function tableRow(cells: readonly string[]): string {
+  return `| ${cells.join(' | ')} |`;
+}
+
+function tableSeparator(alignments: readonly TableAlignment[]): string {
+  return tableRow(alignments.map(alignment => alignment === 'left' ? ':---' : '---:'));
+}
 function decodeHtmlEntities(value: string): string {
   return value
     .replace(/&#39;|&#x27;|&apos;/gi, "'")
@@ -160,8 +184,36 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
   const lines: string[] = [];
   const linePrefix = contentLinePrefix(cfg);
   const separator = separatorLine(cfg);
+  const tableMode = mode === 'table-aligned' || mode === 'table-aligned-numbered' || mode === 'table-aligned-numbered-alt';
 
-  if (result.reference.startAyah !== result.reference.endAyah && (mode === 'merged' || mode === 'merged-mushaf')) {
+  if (tableMode) {
+    const rows: string[][] = [];
+    for (const ayah of ayahs) {
+      const translation = options.english && ayah.translation
+        ? quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))
+        : '';
+      const arabicText = options.arabic && ayah.arabic ? ayah.arabic : '';
+      // A row with neither side has nothing to show; an empty side by itself is
+      // still a valid translation-only or Arabic-only row.
+      if (!translation && !arabicText) continue;
+      const number = ayah.reference.startAyah;
+      if (mode === 'table-aligned') rows.push([tableCellText(translation), tableCellText(arabicText)]);
+      else if (mode === 'table-aligned-numbered') rows.push([tableCellText(translation), tableCellText(arabicText), `${formatAyahDigits(number, true)}:`]);
+      else rows.push([`${number}:`, tableCellText(translation), tableCellText(arabicText)]);
+    }
+    if (rows.length) {
+      const alignments: TableAlignment[] = mode === 'table-aligned'
+        ? ['left', 'right']
+        : mode === 'table-aligned-numbered'
+          ? ['left', 'right', 'right']
+          : ['left', 'left', 'right'];
+      // Tables read best after a blank quoted line, matching the documented layout.
+      lines.push(prefixCallout(cfg) ? separator : '');
+      lines.push(wrapLine(tableRow(alignments.map(() => '')), linePrefix, cfg.lineSuffix));
+      lines.push(wrapLine(tableSeparator(alignments), linePrefix, cfg.lineSuffix));
+      for (const row of rows) lines.push(wrapLine(tableRow(row), linePrefix, cfg.lineSuffix));
+    }
+  } else if (result.reference.startAyah !== result.reference.endAyah && (mode === 'merged' || mode === 'merged-mushaf')) {
     const mushafOrder = mode === 'merged-mushaf';
     const mergeAyah = (text: string, number: string): string => mushafOrder ? `${text} ${number}` : `${number} ${text}`;
     if (arabic.length) {

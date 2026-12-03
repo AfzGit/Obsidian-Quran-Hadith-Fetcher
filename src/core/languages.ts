@@ -108,3 +108,12 @@ export function languageName(value: string): string {
   }
   return FALLBACK_LANGUAGE_NAMES[key] || (value.trim() || code);
 }
+
+/**
+ * Label for the translation toggle in fetch dialogs. The configured
+ * translation language decides the label, so a French translation reads
+ * `French Text` rather than the hard-coded `English text`.
+ */
+export function languageTextLabel(value: string): string {
+  return `${languageName(value)} Text`;
+}

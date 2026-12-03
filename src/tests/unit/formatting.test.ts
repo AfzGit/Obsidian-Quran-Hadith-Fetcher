@@ -129,6 +129,65 @@ test('Quran ranged output supports line-by-line Arabic then English blocks',()=>
   assert.match(out,/> \{AR1\}\n> \{AR2\}\n> \{AR3\}\n>\n> \{EN1\}\n> \{EN2\}\n> \{EN3\}/);
 });
 
+test('Quran table-aligned modes render one row per ayah',()=>{
+  const plain=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.match(plain,/> \[!Quote\]/);
+  assert.match(plain,/>\n> \|  \|  \|\n> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|\n> \| EN2 \| AR2 \|\n> \| EN3 \| AR3 \|/);
+
+  const numbered=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered'});
+  assert.match(numbered,/> \|  \|  \|  \|\n> \| :--- \| ---: \| ---: \|\n> \| EN1 \| AR1 \| ٢٥٥: \|\n> \| EN2 \| AR2 \| ٢٥٦: \|\n> \| EN3 \| AR3 \| ٢٥٧: \|/);
+
+  const alt=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  assert.match(alt,/> \|  \|  \|  \|\n> \| :--- \| :--- \| ---: \|\n> \| 255: \| EN1 \| AR1 \|\n> \| 256: \| EN2 \| AR2 \|\n> \| 257: \| EN3 \| AR3 \|/);
+});
+
+test('Quran table-aligned modes support a single ayah',()=>{
+  const single:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[q.ayahs[0]!]};
+  const plain=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.match(plain,/> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|/);
+  assert.match(plain,/2:255/);
+  assert.doesNotMatch(plain,/2:255-257/);
+});
+
+test('Quran table cells escape pipes and replace line breaks',()=>{
+  const result:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[{
+    reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+    arabic:'AR|X',
+    translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Line one | pipe\nline two',providerId:'quran-unlocked'},
+  }]};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.ok(out.includes('| Line one \\| pipe<br>line two | AR\\|X |'));
+});
+
+test('Quran table rows handle translation-only and Arabic-only ayahs',()=>{
+  const result:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:256},ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Only translation',providerId:'quran-unlocked'}},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'Only Arabic'},
+  ]};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.ok(out.includes('| Only translation |  |'));
+  assert.ok(out.includes('|  | Only Arabic |'));
+});
+
+test('Quran table-aligned modes respect callout settings and keep footnotes',()=>{
+  const none=formatQuran(q,{...DEFAULT_FORMATTING,callout:'none'},{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.doesNotMatch(none,/^>/m);
+  assert.ok(none.includes('\n\n|  |  |'));
+
+  const tip=formatQuran(q,{...DEFAULT_FORMATTING,callout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.match(tip,/^> \[!Tip\]/);
+  assert.match(tip,/> \| EN1 \| AR1 \|/);
+
+  const withNotes:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{
+    reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+    arabic:'AR',
+    translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},
+    footnotes:[{number:1,text:'Note.'}],
+  }]};
+  const notes=formatQuran(withNotes,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned',quranFootnotes:true});
+  assert.match(notes,/> \| Text\[1\] \| AR \|\n>\n>> \[!Note\] Footnotes/);
+});
+
 test('Hadith isnad can be separated independently for Arabic and English',()=>{
   const r:HadithResult={kind:'hadith',reference:{kind:'hadith',collectionId:'tirmidhi',hadithNumber:123},collectionName:"Jami' at-Tirmidhi",arabicIsnad:'AR ISNAD',arabic:'AR MATN',englishIsnad:'EN ISNAD',english:'EN MATN',grades:[],source:{providerId:'hadith-unlocked',providerName:'Hadith Unlocked',sourceUrl:'https://example/tirmidhi:123',retrievedAt:'now'}};
   const separate=formatHadith(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,hadithSeparateIsnad:true});

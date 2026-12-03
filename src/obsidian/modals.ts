@@ -8,7 +8,7 @@ import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
-import { languageName, sanitizeLanguageCode } from '../core/languages';
+import { languageName, languageTextLabel, sanitizeLanguageCode } from '../core/languages';
 import { formatCatalogAge, mergeOfflineCatalog } from '../core/offline-catalog-cache';
 import { filterOfflineDefinitions, OFFLINE_PAGE_SIZE, offlineInstallAction, offlineLanguageCodes, paginateOfflineDefinitions, sortOfflineDefinitionsByType, type OfflineTypeFilters } from '../core/offline-filter';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
@@ -273,7 +273,7 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string},
     private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
     private readonly onBack?:()=>void,
   ){super(app);}
@@ -292,7 +292,7 @@ export class OptionsModal extends Modal {
 
     if(this.capabilities.arabic) make('arabic','Arabic text',true);
     else opts.arabic=false;
-    make('english','English text',this.capabilities.english);
+    make('english',languageTextLabel(this.capabilities.translationLanguage ?? 'en'),this.capabilities.english);
     if(this.capabilities.grading && !this.capabilities.quran) make('grading','Grading',true);
     make('link','Insert link',true);
 
@@ -311,6 +311,9 @@ export class OptionsModal extends Modal {
             'alternate':'Alternate Arabic / English',
             'alternate-numbered':'Alternate Arabic / English with Numbering',
             'numbered':'Line by line with numbering',
+            'table-aligned':'Table-Aligned (Translation | Arabic)',
+            'table-aligned-numbered':'Table-Aligned (Translation | Arabic) with numbering',
+            'table-aligned-numbered-alt':'Table-Aligned (Translation | Arabic) with numbering (alt)',
           })
           .setValue(opts.quranRangeMode)
           .onChange(v=>{opts.quranRangeMode=v as OutputOptions['quranRangeMode'];}));
@@ -405,6 +408,8 @@ export interface AllInOneOptions {
   tafsirProviders:AllInOneProviderOption[];
   quranProvider:string;
   hadithProvider:string;
+  quranLanguage?:string;
+  hadithLanguage?:string;
   tafsirProvider:string;
   tafsirId:string;
   tafsirLanguage:string;
@@ -557,7 +562,7 @@ export class AllInOneModal extends Modal {
       this.ayahInput.inputMode='text';
     });
     this.toggle(this.quranPane,'Arabic text',()=>this.quranOptions.arabic,value=>{this.quranOptions.arabic=value;});
-    this.toggle(this.quranPane,'English text',()=>this.quranOptions.english,value=>{this.quranOptions.english=value;});
+    this.toggle(this.quranPane,languageTextLabel(this.config.quranLanguage ?? 'en'),()=>this.quranOptions.english,value=>{this.quranOptions.english=value;});
     this.toggle(this.quranPane,'Insert link',()=>this.quranOptions.link,value=>{this.quranOptions.link=value;});
     if(this.quranFootnotesAvailable) this.toggle(this.quranPane,'Footnotes',()=>this.quranOptions.quranFootnotes,value=>{this.quranOptions.quranFootnotes=value;});
     else this.quranOptions.quranFootnotes=false;
@@ -568,6 +573,7 @@ export class AllInOneModal extends Modal {
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
+        'table-aligned':'Table-Aligned (Translation | Arabic)','table-aligned-numbered':'Table-Aligned (Translation | Arabic) with numbering','table-aligned-numbered-alt':'Table-Aligned (Translation | Arabic) with numbering (alt)',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];}));
@@ -612,7 +618,7 @@ export class AllInOneModal extends Modal {
     }
     if(this.hadithArabicAvailable) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
     else this.hadithOptions.arabic=false;
-    this.toggle(this.hadithPane,'English text',()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
+    this.toggle(this.hadithPane,languageTextLabel(this.config.hadithLanguage ?? 'en'),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
     if(this.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
     if(this.hadithSanadAvailable) this.toggle(this.hadithPane,'Sanad',()=>this.hadithOptions.hadithSeparateIsnad,value=>{this.hadithOptions.hadithSeparateIsnad=value;});
@@ -1412,8 +1418,6 @@ export class OfflineDatabaseModal extends Modal {
       this.render();
     },()=>this.showTafsir,'book');
 
-    this.contentEl.createEl('hr',{cls:'qhf-offline-block-separator'});
-
     new Setting(this.contentEl).setName('Show only downloaded').addToggle(toggle=>{
       toggle.setValue(this.showDownloadedOnly).onChange(value=>{
         this.showDownloadedOnly=value;
@@ -1431,7 +1435,6 @@ export class OfflineDatabaseModal extends Modal {
         this.render();
       });
     });
-    this.contentEl.createEl('hr',{cls:'qhf-offline-language-separator'});
 
     new Setting(this.contentEl).setName('Search').addText(t=>{
       this.searchInput=t.inputEl;

@@ -892,6 +892,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       tafsirProviders:()=>this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProviderId:()=>this.pluginSettings.quranProvider,
       hadithProviderId:()=>this.pluginSettings.hadithProvider,
+      quranLanguage:()=>this.pluginSettings.quranLanguage,
+      hadithLanguage:()=>this.pluginSettings.hadithLanguage,
       tafsirProviderId:()=>this.pluginSettings.tafsirProvider,
       tafsirId:()=>this.pluginSettings.tafsirId,
       tafsirLanguage:()=>this.pluginSettings.tafsirLanguage,
@@ -961,6 +963,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       tafsirProviders:this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProvider:this.pluginSettings.quranProvider,
       hadithProvider:this.pluginSettings.hadithProvider,
+      quranLanguage:this.pluginSettings.quranLanguage,
+      hadithLanguage:this.pluginSettings.hadithLanguage,
       tafsirProvider:this.pluginSettings.tafsirProvider,
       tafsirId:this.pluginSettings.tafsirId,
       tafsirLanguage:this.pluginSettings.tafsirLanguage,
@@ -1074,7 +1078,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.openCommandModal('quran-flow', new OptionsModal(
       this.app,
       initialOptions,
-      {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true},
+      {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true, translationLanguage:this.pluginSettings.quranLanguage},
       async (options,progress) => {
         await this.saveLastOptions('quran', options);
         await this.fetchAndInsertQuran(editor, ref, id, signal, options, undefined, undefined, progress);
@@ -1362,6 +1366,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         grading:provider.capabilities.grading || refs.some(ref=>['bukhari','muslim'].includes(ref.collectionId.toLowerCase())),
         sanad:provider.metadata.id === 'hadith-unlocked',
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
+        translationLanguage:this.pluginSettings.hadithLanguage,
       },
       async (options,progress) => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections, undefined, undefined, progress); },
       collection ? () => this.chooseHadithReference(editor,collection,collections,id,signal,initialValue,initialProviderReference) : undefined,

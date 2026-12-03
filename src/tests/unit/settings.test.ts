@@ -75,6 +75,13 @@ test('migration preserves the Mushaf-like merged Quran range mode',()=>{
   assert.equal(migrated.lastQuranOptions.quranRangeMode,'merged-mushaf');
 });
 
+test('migration preserves the table-aligned Quran range modes',()=>{
+  for(const mode of ['table-aligned','table-aligned-numbered','table-aligned-numbered-alt'] as const){
+    const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:mode}});
+    assert.equal(migrated.lastQuranOptions.quranRangeMode,mode);
+  }
+});
+
 test('migration discards the removed Mark Sanad option',()=>{
   const migrated=migrateSettings({schemaVersion:15,lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,hadithMarkSanad:true} as any});
   assert.equal('hadithMarkSanad' in (migrated.lastHadithOptions as unknown as Record<string,unknown>),false);

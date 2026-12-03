@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   isValidLanguageCode,
   languageName,
+  languageTextLabel,
   normalizeLanguageCode,
   sanitizeLanguageCode,
 } from '../../core/languages.js';
@@ -33,4 +34,10 @@ test('display names replace raw codes, including obscure but valid ones', () => 
   assert.equal(languageName('th'), 'Thai');
   assert.equal(languageName('ps'), 'Pashto');
   assert.equal(languageName('yau'), 'Yau');
+});
+
+test('translation labels use the configured language display name', () => {
+  assert.equal(languageTextLabel('en'), 'English Text');
+  assert.equal(languageTextLabel('fr'), 'French Text');
+  assert.equal(languageTextLabel('Arabic'), 'Arabic Text');
 });

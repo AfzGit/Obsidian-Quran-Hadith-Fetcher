@@ -28,7 +28,7 @@ Manifest keys use the existing database ID with `:` replaced by `__` (for exampl
 
 The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives catalog definitions, installed records, provider summaries, callbacks for refresh/install/remove, and the saved catalog's age. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
 
-The manager places the four type filters directly below the catalog section, then the two separators bracket the **Show only downloaded** toggle and language chooser, with search below. Rows keep only the label and provider/type line visible; description, version, size, and update state live in a hover/focus tooltip with an `(i)` affordance. Results sort Quran → Quran translation → Hadith → Tafsir, and long lists paginate with a **Load more** button.
+The manager places the four type filters directly below the catalog section, followed by the **Show only downloaded** toggle and language chooser, with search below. Rows keep only the label and provider/type line visible; description, version, size, and update state live in a hover/focus tooltip with an `(i)` affordance. Results sort Quran → Quran translation → Hadith → Tafsir, and long lists paginate with a **Load more** button.
 
 ## 2. Download
 

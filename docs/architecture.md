@@ -158,7 +158,7 @@ Offline installation is not provider-based. `listOfflineDatabases` remains on th
 
 Quran providers additionally implement `fetchQuran`; Hadith providers implement `fetchHadith` and `fetchHadithRange`; Tafsir providers implement `listTafsirs` and `fetchTafsir`.
 
-Provider capabilities drive UI behavior: Arabic/English availability, grading, range retrieval, direct source URLs, Quran footnotes, and collection listing. The Hadith Arabic toggle is hidden when the selected provider has no Arabic text.
+Provider capabilities drive UI behavior: Arabic/English availability, grading, range retrieval, direct source URLs, Quran footnotes, and collection listing. The Hadith Arabic toggle is hidden when the selected provider has no Arabic text. Translation toggles are labeled from the configured language (`French Text`, `Arabic Text`, …) rather than a fixed English label.
 
 Provider implementations own:
 
@@ -314,7 +314,7 @@ Provider results are normalized before formatting:
 4. `formatQuran`, `formatHadith`, or `formatHadithRange` builds Markdown.
 5. The preview target displays or inserts the Markdown.
 
-Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown.
+Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The table-aligned range modes escape literal pipes, turn internal line breaks into `<br>`, and keep each Ayah on one row.
 
 ## Testing
 

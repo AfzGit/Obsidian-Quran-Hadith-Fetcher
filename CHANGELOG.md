@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3
+
+- Translation toggles now use the configured translation language instead of a fixed "English text" label, for example **French Text** or **Arabic Text**, in both the fetch dialogs and the all-in-one view.
+- Removed the two horizontal separators from the offline database manager; the filters and controls keep their spacing without the divider lines.
+- Added three Quran range formats: **Table-Aligned (Translation | Arabic)**, **Table-Aligned (Translation | Arabic) with numbering**, and **Table-Aligned (Translation | Arabic) with numbering (alt)**. They render one row per Ayah, escape literal pipes, keep line breaks inside a cell, and use Arabic-Indic or Western numbering as documented.
+
 ## 1.9.2
 
 - Restored Quran Unlocked online fetching. The legacy `?json` route now returns the reader HTML page, so the provider uses the supported MCP `lookup_quran_ayah` and `lookup_quran_translation` tools instead. Arabic text, the default Saheeh International translation, selected translations, and footnote blocks are mapped onto the existing result shape.

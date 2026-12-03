@@ -123,7 +123,7 @@ export interface HadithResult {
   source: SourceMetadata;
 }
 
-export type QuranRangeMode = 'line-by-line' | 'merged' | 'merged-mushaf' | 'alternate' | 'alternate-numbered' | 'numbered';
+export type QuranRangeMode = 'line-by-line' | 'merged' | 'merged-mushaf' | 'alternate' | 'alternate-numbered' | 'numbered' | 'table-aligned' | 'table-aligned-numbered' | 'table-aligned-numbered-alt';
 
 export interface OutputOptions {
   arabic: boolean;
