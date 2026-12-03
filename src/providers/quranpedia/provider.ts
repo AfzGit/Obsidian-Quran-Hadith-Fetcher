@@ -69,7 +69,7 @@ function parseFootnotes(value:string):QuranFootnote[] {
  * matches the requested Ayah so real content that begins with a number is kept.
  */
 function stripAyahNumberPrefix(value:string,ayahNumber?:number):string {
-  const match=/^\s*(?:\(\s*([\d٠-٩]+)\s*\)|\[\s*([\d٠-٩]+)\s*\]|\{\s*([\d٠-٩]+)\s*\}|([\d٠-٩]+)\s*[.:)\-])\s*/u.exec(value);
+  const match=/^\s*(?:\(\s*([\d٠-٩]+)\s*\)|\[\s*([\d٠-٩]+)\s*\]|\{\s*([\d٠-٩]+)\s*\}|([\d٠-٩]+)\s*[.:)-])\s*/u.exec(value);
   if(!match) return value;
   const digits=match[1]??match[2]??match[3]??match[4]??'';
   const normalized=digits.replace(/[٠-٩]/gu,digit=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));

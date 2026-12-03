@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.6
+
+- Cleared the Obsidian community-plugin lint warnings for unsafe Quran Unlocked heading access and an unnecessary regex escape in the Quranpedia ayah-prefix parser.
+
 ## 1.9.5
 
 - Fixed Quranpedia translation text keeping its leading ayah number (`255. …`, `(255) …`, or `[٢٥٥] …`). The prefix is stripped only when it matches the requested ayah, for both online and offline Quranpedia data.

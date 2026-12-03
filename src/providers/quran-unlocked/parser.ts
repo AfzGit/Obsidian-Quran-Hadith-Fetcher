@@ -400,8 +400,8 @@ export function parseQuranUnlockedMcpAyah(raw: unknown, surah: number): QuranUnl
   const arabic = asNonEmptyString(isRecord(record.arabic) ? record.arabic.body : undefined);
   const english = asNonEmptyString(isRecord(record.english) ? record.english.body : undefined);
   const footnotes = parseMarkdownFootnotes(isRecord(record.english) ? record.english.footnote : undefined);
-  const headings = Array.isArray(record.headings) ? record.headings : [];
-  const heading = headings.find(value => isRecord(value) && Number(value.number) === surah);
+  const headings: unknown[] = Array.isArray(record.headings) ? record.headings : [];
+  const heading = headings.find((value): value is Record<string, unknown> => isRecord(value) && Number(value.number) === surah);
   const surahName = heading ? asNonEmptyString(heading.english) : undefined;
   return {
     ...(arabic ? { arabic } : {}),
