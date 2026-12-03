@@ -1287,9 +1287,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(providerId==='quran-api') return installed.has('quran-api:arabic') && installed.has(`quran-api:${translationId}`);
     if(providerId==='quranenc') return installed.has(`quranenc:${translationId}`);
     if(providerId==='quranpedia'){
-      return installed.has('quranpedia:core')
-        || installed.has('quranpedia:complete')
-        || installed.has(`quranpedia:translation-${translationId}`);
+      // The selected translation is what makes the request local. Arabic-only
+      // installs still need the translation from the network when it is missing.
+      return installed.has(`quranpedia:translation-${translationId}`);
     }
     return false;
   }

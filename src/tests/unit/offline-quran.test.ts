@@ -171,3 +171,125 @@ test('Quranpedia reads installed mushaf and translation-book JSON offline', asyn
   assert.deepEqual(result.ayahs.map(ayah => ayah.arabic), ['Arabic one', 'Arabic two']);
   assert.deepEqual(result.ayahs.map(ayah => ayah.translation?.text), ['English one', 'English two']);
 });
+
+function quranpediaMushaf(){
+  return {
+    data: {
+      surahs: [{
+        id: 1,
+        ayahs: [
+          { number: 1, text: 'Arabic one' },
+          { number: 2, text: 'Arabic two' },
+        ],
+      }],
+    },
+  };
+}
+
+function quranpediaTranslation(texts = ['English one', 'English two']){
+  return {
+    ayahs: texts.map((text, index) => ({
+      surah_number: 1,
+      ayah_number: index + 1,
+      translated_text: text,
+    })),
+  };
+}
+
+function quranpediaInstalled(id:string,label:string,category:'quran'|'quran-translation'='quran'){
+  return {
+    id,
+    providerId: 'quranpedia',
+    kind: 'quran' as const,
+    category,
+    categories: [category],
+    label,
+    description: '',
+    installedAt: 1,
+    sizeBytes: 1,
+    parts: category === 'quran' ? ['mushafs-1'] : ['file'],
+  };
+}
+
+test('Quranpedia fetches the selected translation online when only Arabic is installed', async () => {
+  const calls: string[] = [];
+  const http: HttpClient = {
+    getText: async () => { throw new Error('not used'); },
+    getJson: async <T>(url: string) => {
+      calls.push(url);
+      if (url.includes('/mushafs/1/1')) {
+        return { status: 200, headers: {}, json: [{ number: 1, text: 'Network Arabic' }] as T };
+      }
+      if (url.includes('/translation/1947/1')) {
+        return { status: 200, headers: {}, json: [{ ayah_number: 1, translation_text: 'Online English' }] as T };
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    },
+  };
+  const store: OfflineDatabaseStore = {
+    listInstalled: async () => [quranpediaInstalled('quranpedia:core', 'Quranpedia - Core Database')],
+    getJson: async <T>(id: string, part: string) => {
+      if (id === 'quranpedia:core' && part === 'mushafs-1') return quranpediaMushaf() as T;
+      return null;
+    },
+    install: async () => { throw new Error('not used'); },
+    remove: async () => {},
+  };
+  const provider = new QuranpediaProvider(http, () => false, store);
+  const result = await provider.fetchQuran(
+    { kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 },
+    { id: '1947', language: 'en', name: 'Saheeh International', providerId: 'quranpedia' },
+    { signal: new AbortController().signal },
+  );
+  assert.equal(result.ayahs[0]?.arabic, 'Arabic one');
+  assert.equal(result.ayahs[0]?.translation?.text, 'Online English');
+  assert.ok(calls.some(url => url.includes('/translation/1947/1')));
+});
+
+test('Quranpedia lists and reads an installed translation when the online catalog is unavailable', async () => {
+  const store: OfflineDatabaseStore = {
+    listInstalled: async () => [
+      quranpediaInstalled('quranpedia:core', 'Quranpedia - Core Database'),
+      quranpediaInstalled('quranpedia:translation-13603', 'Muhsin Khan - English translation — English', 'quran-translation'),
+    ],
+    getJson: async <T>(id: string, part: string) => {
+      if (id === 'quranpedia:core' && part === 'mushafs-1') return quranpediaMushaf() as T;
+      if (id === 'quranpedia:translation-13603' && part === 'file') return quranpediaTranslation() as T;
+      return null;
+    },
+    install: async () => { throw new Error('not used'); },
+    remove: async () => {},
+  };
+  const provider = new QuranpediaProvider(networkHttp, () => false, store);
+  const translations = await provider.listTranslations({ signal: new AbortController().signal });
+  const installed = translations.find(item => item.id === '13603');
+  assert.ok(installed);
+  assert.equal(installed.language, 'en');
+  const result = await provider.fetchQuran(
+    { kind: 'quran', surah: 1, startAyah: 1, endAyah: 2 },
+    installed,
+    { signal: new AbortController().signal },
+  );
+  assert.deepEqual(result.ayahs.map(ayah => ayah.arabic), ['Arabic one', 'Arabic two']);
+  assert.deepEqual(result.ayahs.map(ayah => ayah.translation?.text), ['English one', 'English two']);
+});
+
+test('Quranpedia reads an installed translation without the Arabic database', async () => {
+  const store: OfflineDatabaseStore = {
+    listInstalled: async () => [quranpediaInstalled('quranpedia:translation-1947', 'Saheeh International — English', 'quran-translation')],
+    getJson: async <T>(id: string, part: string) => {
+      if (id === 'quranpedia:translation-1947' && part === 'file') return quranpediaTranslation() as T;
+      return null;
+    },
+    install: async () => { throw new Error('not used'); },
+    remove: async () => {},
+  };
+  const provider = new QuranpediaProvider(networkHttp, () => false, store);
+  const result = await provider.fetchQuran(
+    { kind: 'quran', surah: 1, startAyah: 1, endAyah: 2 },
+    { id: '1947', language: 'en', name: 'Saheeh International', providerId: 'quranpedia' },
+    { signal: new AbortController().signal },
+  );
+  assert.deepEqual(result.ayahs.map(ayah => ayah.arabic), [undefined, undefined]);
+  assert.deepEqual(result.ayahs.map(ayah => ayah.translation?.text), ['English one', 'English two']);
+});

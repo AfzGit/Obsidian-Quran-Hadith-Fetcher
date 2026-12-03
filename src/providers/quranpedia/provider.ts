@@ -4,7 +4,7 @@ import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, Quran
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { normalizeLanguageCode } from '../../core/languages';
+import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
 import { loadQuranpediaManifest, parseQuranpediaMushaf, parseQuranpediaTranslation, quranpediaOfflineDefinitions } from './offline';
 
@@ -30,6 +30,10 @@ interface TranslationBook {
 }
 interface ArabicAyah { number?:unknown; text?:unknown; }
 interface TranslationAyah { ayah_number?:unknown; translation_text?:unknown; }
+interface OfflineQuranData {
+  arabic: Map<number,string>;
+  translations: Map<number,string>;
+}
 
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function cleanTranslation(value:string):string {
@@ -76,13 +80,39 @@ export class QuranpediaProvider implements QuranProvider {
   constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
-    if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});
+    let catalog:TranslationDefinition[];
     try{
-      return (await this.books).map(item=>({...item}));
+      if(!this.books) this.books=this.loadTranslations(ctx).catch(error=>{this.books=null;throw error;});
+      catalog=(await this.books).map(item=>({...item}));
     }catch(error){
       console.warn('[Quran Hadith Fetcher] Quranpedia translation catalog unavailable; using fallback.',error);
-      return FALLBACK_TRANSLATIONS.map(item=>({...item}));
+      catalog=FALLBACK_TRANSLATIONS.map(item=>({...item}));
     }
+    // Installed translations stay selectable even when the online catalog is
+    // unavailable or no longer lists them. Without this, an offline install can
+    // resolve to a different (uninstalled) English translation and fall back to
+    // Arabic-only results.
+    const installed=await this.installedTranslations();
+    if(!installed.length) return catalog;
+    const merged=new Map(catalog.map(item=>[item.id,item]));
+    for(const item of installed) if(!merged.has(item.id)) merged.set(item.id,item);
+    return [...merged.values()].sort((a,b)=>a.language.localeCompare(b.language)||a.name.localeCompare(b.name));
+  }
+
+  private async installedTranslations():Promise<TranslationDefinition[]>{
+    if(!this.offline) return [];
+    let installed;
+    try{installed=await this.offline.listInstalled();}catch{return [];}
+    return installed.flatMap(item=>{
+      const prefix='quranpedia:translation-';
+      if(item.providerId!==this.metadata.id||!item.id.startsWith(prefix)) return [];
+      const id=item.id.slice(prefix.length);
+      if(!id) return [];
+      const separator=item.label.lastIndexOf(' — ');
+      const language=sanitizeLanguageCode(separator>0?item.label.slice(separator+3):'') ?? 'en';
+      const name=(separator>0?item.label.slice(0,separator):item.label).trim()||`Translation ${id}`;
+      return [{id,language,name,providerId:this.metadata.id}];
+    });
   }
   async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
     try{
@@ -123,10 +153,25 @@ export class QuranpediaProvider implements QuranProvider {
 
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
-    const offline=await this.fetchOffline(reference,translation);
-    if(offline) return offline;
-    // Installed data was already tried above; this cap protects online requests only.
+    const offline=await this.readOffline(reference,translation);
+    if(this.hasCompleteTranslation(reference,offline)){
+      const result=this.buildResult(reference,translation,offline.arabic,offline.translations);
+      if(result) return result;
+    }
+    // A partial offline copy cannot satisfy the selected translation. Fetch the
+    // remaining text online and overlay the installed data over the response.
     assertRangeSize(reference.startAyah,reference.endAyah,300,'Quran range');
+    try{
+      const online=await this.fetchOnline(reference,translation,ctx);
+      return this.mergeOffline(online,reference,translation,offline);
+    }catch(error){
+      const fallback=this.buildResult(reference,translation,offline.arabic,offline.translations);
+      if(fallback) return fallback;
+      throw error;
+    }
+  }
+
+  private async fetchOnline(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){
@@ -172,26 +217,56 @@ export class QuranpediaProvider implements QuranProvider {
     return {...result,reference:{kind:'quran',surah:reference.surah,startAyah:reference.startAyah,endAyah:reference.endAyah},ayahs:result.ayahs.filter(ayah=>ayah.reference.startAyah>=reference.startAyah&&ayah.reference.startAyah<=reference.endAyah)};
   }
 
-  private async fetchOffline(reference:QuranReference,translation:TranslationDefinition):Promise<QuranResult|null>{
-    if(!this.offline) return null;
-    let mushaf:ReturnType<typeof parseQuranpediaMushaf>=null;
+  /**
+   * Read the Arabic mushaf and the selected translation as independent offline
+   * sources. A missing translation must not stop the provider from using the
+   * online translation, and a missing Arabic database must not hide an installed
+   * translation.
+   */
+  private async readOffline(reference:QuranReference,translation:TranslationDefinition):Promise<OfflineQuranData>{
+    const arabic=new Map<number,string>();
+    const translations=new Map<number,string>();
+    if(!this.offline) return {arabic,translations};
     for(const databaseId of ['quranpedia:core','quranpedia:complete']){
       const raw=await this.offline.getJson<unknown>(databaseId,'mushafs-1').catch(()=>null);
-      if(raw){mushaf=parseQuranpediaMushaf(raw);if(mushaf)break;}
+      if(!raw) continue;
+      const surah=parseQuranpediaMushaf(raw)?.surahs.get(reference.surah);
+      if(!surah) continue;
+      for(let number=reference.startAyah;number<=reference.endAyah;number++){
+        const text=surah.get(number);
+        if(text) arabic.set(number,text);
+      }
+      if(arabic.size) break;
     }
     const translationRaw=await this.offline.getJson<unknown>(`quranpedia:translation-${translation.id}`,'file').catch(()=>null);
-    const translations=translationRaw?parseQuranpediaTranslation(translationRaw):new Map<string,string>();
-    if(!mushaf&&!translations.size) return null;
-    const surahAyahs=mushaf?.surahs.get(reference.surah);
+    if(translationRaw){
+      const all=parseQuranpediaTranslation(translationRaw);
+      for(let number=reference.startAyah;number<=reference.endAyah;number++){
+        const text=all.get(`${reference.surah}:${number}`);
+        if(text) translations.set(number,text);
+      }
+    }
+    return {arabic,translations};
+  }
+
+  /** The selected translation is the required offline source; Arabic is optional. */
+  private hasCompleteTranslation(reference:QuranReference,offline:OfflineQuranData):boolean{
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      if(!offline.translations.has(number)) return false;
+    }
+    return true;
+  }
+
+  private buildResult(reference:QuranReference,translation:TranslationDefinition,arabic:Map<number,string>,translations:Map<number,string>):QuranResult|null{
     const ayahs:Ayah[]=[];
     for(let number=reference.startAyah;number<=reference.endAyah;number++){
-      const arabic=surahAyahs?.get(number);
-      const rawText=translations.get(`${reference.surah}:${number}`);
+      const arabicText=arabic.get(number);
+      const rawText=translations.get(number);
       const parsed=rawText?parseTranslation(rawText):undefined;
-      if(!arabic&&!parsed?.text) continue;
+      if(!arabicText&&!parsed?.text) continue;
       ayahs.push({
         reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},
-        ...(arabic?{arabic}:{}),
+        ...(arabicText?{arabic:arabicText}:{}),
         ...(parsed?.text?{translation:{id:translation.id,language:translation.language,name:translation.name,text:parsed.text,providerId:this.metadata.id}}:{}),
         ...(parsed?.footnotes.length?{footnotes:parsed.footnotes}:{}),
       });
@@ -201,6 +276,28 @@ export class QuranpediaProvider implements QuranProvider {
       kind:'quran',reference,surahName:`Surah ${reference.surah}`,ayahs,
       source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:'https://quranpedia.net',retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
     };
+  }
+
+  /** Installed values win; online fills any text the offline source does not have. */
+  private mergeOffline(online:QuranResult,reference:QuranReference,translation:TranslationDefinition,offline:OfflineQuranData):QuranResult{
+    if(!offline.arabic.size&&!offline.translations.size) return online;
+    const ayahs=new Map<number,Ayah>();
+    for(const ayah of online.ayahs) ayahs.set(ayah.reference.startAyah,{...ayah});
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const arabicText=offline.arabic.get(number);
+      const rawText=offline.translations.get(number);
+      if(!arabicText&&rawText===undefined) continue;
+      const parsed=rawText?parseTranslation(rawText):undefined;
+      const next:Ayah=ayahs.get(number) ?? {reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number}};
+      if(arabicText) next.arabic=arabicText;
+      if(parsed?.text){
+        next.translation={id:translation.id,language:translation.language,name:translation.name,text:parsed.text,providerId:this.metadata.id};
+        if(parsed.footnotes.length) next.footnotes=parsed.footnotes;
+        else delete next.footnotes;
+      }
+      ayahs.set(number,next);
+    }
+    return {...online,reference,ayahs:[...ayahs.values()].sort((a,b)=>a.reference.startAyah-b.reference.startAyah)};
   }
 
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{
