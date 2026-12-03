@@ -46,6 +46,21 @@ test('Quran API fetches targeted verse responses',async()=>{
   assert.ok(calls.every(url=>url.includes('/2/1.min.json')));
 });
 
+test('Quran API reports a cached range without claiming uncached ayahs',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{
+      const translation=url.includes('eng-muhammadtaqiudd');
+      return {status:200,json:{data:{sura:2,aya:1,text:translation?'EN1':'AR1'}},headers:{}} as {status:number;json:T;headers:Record<string,string>};
+    },
+  };
+  const provider=new QuranApiProvider(http,()=>true);
+  const translation={id:'eng-muhammadtaqiudd',language:'en',name:'Hilali-Khan',providerId:'quran-api'};
+  await provider.fetchQuran({kind:'quran',surah:2,startAyah:1,endAyah:1},translation,{signal:abortSignal()});
+  assert.equal(await provider.isRangeCached({kind:'quran',surah:2,startAyah:1,endAyah:1},translation.id),true);
+  assert.equal(await provider.isRangeCached({kind:'quran',surah:2,startAyah:1,endAyah:2},translation.id),false);
+});
+
 test('Quran API uses a chapter request for sufficiently large missing ranges',async()=>{
   const calls:string[]=[];
   const http:HttpClient={
@@ -638,6 +653,53 @@ test('Hadith JSON offline data wins over a persistent online book cache',async()
   assert.equal(result.arabic,'OFFLINE');
   // The installed book wins; only the optional canonical crosswalk uses network.
   assert.equal(calls,1);
+});
+
+test('Hadith JSON installs a real database even when a persistent book cache exists',async()=>{
+  let networkCalls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string):Promise<{status:number;json:T;headers:Record<string,string>}>=>{
+      if(url.endsWith('/eng-bukhari.min.json')) throw new Error('crosswalk unavailable');
+      networkCalls++;
+      throw new Error(`network should not be used: ${url}`);
+    },
+  };
+  const persistent=new FakePersistentJsonStore();
+  await persistent.set('hadith-json:v1.2.0:bukhari:book',[{id:1,idInBook:1,arabic:'CACHED',english:{text:'CACHED'}}]);
+  const values=new Map<string,unknown>();
+  const offline=new FakeOfflineStore(values);
+  const requested:string[]=[];
+  const provider=new HadithJsonProvider(http,()=>true,offline,persistent,async databaseId=>{
+    requested.push(databaseId);
+    values.set(`${databaseId}:book`,[{id:1,idInBook:1,arabic:'INSTALLED',english:{text:'INSTALLED'}}]);
+    return true;
+  });
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
+  // The legacy cache must not hide a whole-book fetch from Smart Download.
+  assert.deepEqual(requested,['hadith-json:bukhari']);
+  assert.equal(result.arabic,'INSTALLED');
+  assert.equal(networkCalls,0);
+});
+
+test('Hadith JSON reports cache hits without touching the network',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>():Promise<{status:number;json:T;headers:Record<string,string>}>=>{throw new Error('network should not be used');},
+  };
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
+  const reference={kind:'hadith' as const,collectionId:'bukhari',hadithNumber:1};
+  const cold=new HadithJsonProvider(http,()=>true);
+  assert.equal(await cold.isRangeCached([reference],translation.id),false);
+
+  const persistent=new FakePersistentJsonStore();
+  await persistent.set('hadith-json:v1.2.0:bukhari:book',[{id:1,idInBook:1,arabic:'CACHED',english:{text:'CACHED'}}]);
+  const warm=new HadithJsonProvider(http,()=>true,undefined,persistent);
+  assert.equal(await warm.isRangeCached([reference],translation.id),true);
+
+  // A disabled cache must never claim a hit even when a store is present.
+  const disabled=new HadithJsonProvider(http,()=>false,undefined,persistent);
+  assert.equal(await disabled.isRangeCached([reference],translation.id),false);
 });
 
 test('Al Quran Cloud uses targeted ayah requests for short ranges',async()=>{

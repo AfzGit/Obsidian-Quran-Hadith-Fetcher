@@ -12,6 +12,8 @@ export interface ProviderCapabilities {
   search: boolean;
   /** True when fetched Quran responses include translation footnotes. */
   quranFootnotes?: boolean;
+  /** True when one Hadith request normally downloads the provider's whole book. */
+  wholeBookDownload?: boolean;
 }
 
 export interface ProviderMetadata {

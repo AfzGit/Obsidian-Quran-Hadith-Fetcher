@@ -72,7 +72,7 @@ function parseGrade(value:unknown):HadithGrade|undefined{
 
 export class HadithDatasetsProvider implements HadithProvider {
   readonly metadata:ProviderMetadata={id:'hadith-datasets',name:'Hadith Datasets (Hugging Face)',kind:'hadith',baseUrl:BASE,projectUrl:'https://huggingface.co/datasets/meeAtif/hadith_datasets'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
   private readonly bookMemoryCache=new Map<string,unknown>();
   private readonly bookIndexCache=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   // Whole books are large; two hot books keep navigation responsive without
@@ -102,6 +102,18 @@ export class HadithDatasetsProvider implements HadithProvider {
     }));
   }
 
+  /** Whole-book cache hits (installed, memory, or persistent) never touch the network. */
+  async isRangeCached(references:readonly HadithReference[],_translationId:string):Promise<boolean>{
+    for(const collectionId of new Set(references.map(reference=>reference.collectionId))){
+      if(await isOfflineDatabaseInstalled(this.offline,`hadith-datasets:${collectionId}`)) continue;
+      if(!this.cacheEnabled()) return false;
+      if(this.bookMemoryCache.has(collectionId)) continue;
+      const persistent=await this.persistentCache?.get<unknown>(this.persistentKey(collectionId));
+      if(persistent===null||persistent===undefined) return false;
+    }
+    return true;
+  }
+
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const collection=this.getCollection(reference.collectionId);
     this.validateTranslation(translation);
@@ -116,7 +128,7 @@ export class HadithDatasetsProvider implements HadithProvider {
     if(end<reference.hadithNumber)throw new AppError('Hadith range end must not be before its start.','validation');
     const collection=this.getCollection(reference.collectionId);
     this.validateTranslation(translation);
-    if(!(await isOfflineDatabaseInstalled(this.offline,`hadith-datasets:${collection.id}`))) assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
+    if(!(await this.isRangeCached([reference],translation.id))) assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
     const data=await this.loadBook(collection.id,ctx);
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){
@@ -190,25 +202,29 @@ export class HadithDatasetsProvider implements HadithProvider {
     const offline=await this.offline?.getJson<unknown>(`hadith-datasets:${collectionId}`,'book');
     if(offline!==null&&offline!==undefined)return offline;
 
-    if(this.cacheEnabled()){
-      const memory=this.bookMemoryCache.get(collectionId);
-      if(memory!==undefined){
-        this.bookMemoryCache.delete(collectionId);
-        this.bookMemoryCache.set(collectionId,memory);
-        return memory;
-      }
-    }
-
     const existingLoad=this.bookLoads.get(collectionId);
     if(existingLoad)return existingLoad;
 
     const load=(async():Promise<unknown>=>{
+      // Install the published dataset before consulting the generic caches, so the
+      // first whole-book download is visible as a real installed database.
+      const installed=await this.trySmartDownload(collectionId,ctx);
+      if(installed!==undefined)return installed;
+
+      if(this.cacheEnabled()){
+        const memory=this.bookMemoryCache.get(collectionId);
+        if(memory!==undefined){
+          // Touch the book so the small in-memory book cache behaves as LRU.
+          this.bookMemoryCache.delete(collectionId);
+          this.bookMemoryCache.set(collectionId,memory);
+          return memory;
+        }
+      }
+
       if(this.cacheEnabled()){
         const persistent=await this.persistentCache?.get<unknown>(this.persistentKey(collectionId));
         if(persistent!==null&&persistent!==undefined){this.rememberBook(collectionId,persistent);return persistent;}
       }
-      const installed=await this.trySmartDownload(collectionId,ctx);
-      if(installed!==undefined)return installed;
 
       const raw=await this.http.getJson<unknown>(this.bookUrl(collectionId),ctx.signal);
       const data=raw.json;

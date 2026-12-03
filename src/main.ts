@@ -42,7 +42,7 @@ import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOff
 import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -207,6 +207,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private settingsSaveTimer:number|null=null;
   /** Shared signal for operations that are not tied to a user cancel action. */
   private readonly ambientController=new AbortController();
+  /** Loading-state reporter for the currently open Output Options modal, if any. */
+  private activeFetchProgress?:FetchProgressReporter;
+  /** Backoff for a failed Smart Download catalog request, so offline fetches stay fast. */
+  private smartCatalogRetryAt=0;
+  /** Per-database backoff after a failed install attempt. */
+  private readonly smartInstallRetryAt=new Map<string,number>();
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());
@@ -430,14 +436,17 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /**
-   * Whole-book providers call this before their network download. Only the saved
-   * catalog is consulted, so a fetch never waits on a manifest request; a missing
-   * entry falls back to the provider's existing online/missing-book behavior.
-   * Returns true only when the database is ready to read locally.
+   * Whole-book providers call this before their network download. The saved
+   * catalog is preferred so a fetch normally never waits on a manifest request.
+   * If no catalog has ever been saved, one small manifest request is made and
+   * persisted: that is still far cheaper than downloading a whole book. Returns
+   * true only when the database is ready to read locally.
    */
   private async smartDownloadDatabase(databaseId:string,signal:AbortSignal):Promise<boolean> {
+    const debug=(reason:string):void=>console.debug(`[Quran Hadith Fetcher] Smart Download skipped: reason=${reason} database=${databaseId}`);
     const settingEnabled=this.pluginSettings.smartDownloadDatabases!==false;
-    if(signal.aborted || !settingEnabled) return false;
+    if(!settingEnabled){ debug('setting-off'); return false; }
+    if(signal.aborted) return false;
     let loaded;
     try {
       loaded=await this.loadOfflineCatalog();
@@ -445,15 +454,35 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       console.warn('[Quran Hadith Fetcher] Smart Download could not read the saved catalog.',error);
       return false;
     }
-    const {catalog,installed}=loaded;
-    const definition=findSmartDownloadDefinition(catalog,databaseId);
-    if(!definition) return false;
-    if(!shouldSmartDownloadDatabases({
-      settingEnabled,
-      installed:installed.some(database=>database.id===databaseId),
-      definition,
-    })) return false;
+    const {installed}=loaded;
+    if(installed.some(database=>database.id===databaseId)){ debug('already-installed'); return false; }
+    if((this.smartInstallRetryAt.get(databaseId) ?? 0)>Date.now()){ debug('recent-failure'); return false; }
 
+    let definition=findSmartDownloadDefinition(loaded.catalog,databaseId);
+    if(!definition && Date.now()>=this.smartCatalogRetryAt){
+      try {
+        const manifest=await loadDataManifest(this.http,signal);
+        this.smartCatalogRetryAt=0;
+        try {
+          await this.offlineCatalogStore.write({fetchedAt:Date.now(),manifest});
+        } catch(error) {
+          console.warn('[Quran Hadith Fetcher] Smart Download could not save the catalog.',error);
+        }
+        definition=findSmartDownloadDefinition(catalogDefinitionsFromManifest(manifest),databaseId);
+      } catch(error) {
+        // Do not retry a failed manifest request on every fetch; the provider's
+        // normal online path is still available in the meantime.
+        this.smartCatalogRetryAt=Date.now()+5*60*1000;
+        console.warn('[Quran Hadith Fetcher] Smart Download could not load the catalog; using the online path.',error);
+      }
+    }
+    if(!definition){ debug('catalog-missing'); return false; }
+    if(!shouldSmartDownloadDatabases({settingEnabled,installed:false,definition})){
+      debug('no-published-definition');
+      return false;
+    }
+
+    this.activeFetchProgress?.('installing',`Installing ${definition.label}…`);
     let domain=downloadDomain(definition.parts[0]?.url);
     const progressNotice=createOfflineProgressNotice(downloadProgressTitle(definition.label,domain));
     try {
@@ -466,11 +495,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       });
       progressNotice.notice.hide();
       if(signal.aborted) return false;
+      this.smartInstallRetryAt.delete(databaseId);
+      // Warm the installed index again so a picker opened after this fetch shows
+      // the downloaded badge immediately instead of waiting for its async refresh.
+      void this.offlineStore.listInstalled().catch(()=>{ /* badges stay best-effort */ });
       new Notice(installSuccessMessage(result,domain),8000);
       return true;
     } catch(error) {
       progressNotice.notice.hide();
-      if(!signal.aborted) new Notice(`Smart Download failed for ${definition.label}: ${errorToNotice(error)}`,10000);
+      if(!signal.aborted){
+        this.smartInstallRetryAt.set(databaseId,Date.now()+5*60*1000);
+        new Notice(`Smart Download failed for ${definition.label}: ${errorToNotice(error)}`,10000);
+      }
       return false;
     }
   }
@@ -1028,11 +1064,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       this.app,
       initialOptions,
       {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true},
-      async options => {
+      async (options,progress) => {
         await this.saveLastOptions('quran', options);
-        await this.fetchAndInsertQuran(editor, ref, id, signal, options);
+        await this.fetchAndInsertQuran(editor, ref, id, signal, options, undefined, undefined, progress);
       },
-      () => this.operations.cancel(),
       () => this.chooseQuranAyahs(editor,ref.surah,id,signal,ayahValue),
     ));
   }
@@ -1045,8 +1080,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     opts:OutputOptions = this.pluginSettings.lastQuranOptions,
     preview?:PreviewTarget,
     back?:()=>void,
+    progress?:FetchProgressReporter,
   ) {
     try {
+      progress?.('fetching');
       ref=clampQuranReference(ref);
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
       if(opts.quranFootnotes && provider.capabilities.quranFootnotes!==true) opts={...opts,quranFootnotes:false};
@@ -1060,8 +1097,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         ?? translations[0];
       if (!translation && opts.english) throw new AppError('No English translation is configured for this provider.', 'validation');
       if (!translation) throw new AppError('No Quran translation is available for this provider.', 'validation');
-      const offlineData=await this.quranRequestUsesOffline(provider.metadata.id,translation.id);
-      const rangeError=validateQuranReference(ref,offlineData ? undefined : this.pluginSettings.quranFetchLimit);
+      const local=await this.quranRequestIsLocal(provider,ref,translation.id);
+      const rangeError=validateQuranReference(ref,local ? undefined : this.pluginSettings.quranFetchLimit);
       if(rangeError) throw new AppError(rangeError,'validation');
 
       const result = await provider.fetchQuran(ref, translation, {signal});
@@ -1091,8 +1128,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           ?? tafsirs.find(item=>item.groupId===this.pluginSettings.tafsirId)
           ?? preferredTafsirDefinition(tafsirs);
         if(!chosen) throw new AppError('No Tafsir is configured for this provider.','validation');
-        const tafsirOffline=await this.tafsirRequestUsesOffline(chosen.providerId,chosen.id);
+        const tafsirOffline=await this.tafsirRequestIsLocal(tafsirProvider,chosen,ref);
         if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
+        progress?.('fetching','Fetching the selected Tafsir.');
         const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,{signal});
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
         transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
@@ -1102,6 +1140,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       // Hilali-Khan route regardless of which provider supplied the text.
       transformed.source.sourceUrl = makeQuranUrl(this.pluginSettings.quranWebsite, this.pluginSettings.customQuranUrl, ref.surah, ref.startAyah, ref.endAyah, 'hilali-khan');
       transformed.source.providerId = provider.metadata.id;
+      progress?.('formatting');
       const markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
       const modal=preview ?? new PreviewModal(
         this.app,
@@ -1210,20 +1249,34 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /**
-   * Offline data has no request-rate cost, so the configured network fetch
-   * limits should not apply when the selected provider will read the whole
-   * request from an installed database. Sunnah.com is always offline, even
-   * before its first book has been downloaded.
+   * True when the request can be answered without a network request, either from
+   * an installed database or from a provider's runtime/persistent cache. Cached
+   * reads must not consume the user's online fetch allowance. Sunnah.com is
+   * always offline, even before its first book has been downloaded.
    */
-  private async hadithFetchLimitFor(providerId:string,references:readonly HadithReference[],translationId:string):Promise<number> {
-    if(providerId==='sunnahcom') return Number.POSITIVE_INFINITY;
+  private async hadithRequestIsLocal(provider:import('./domain/provider').HadithProvider,references:readonly HadithReference[],translationId:string):Promise<boolean> {
+    if(provider.metadata.id==='sunnahcom') return true;
+    try {
+      if(await provider.isRangeCached?.(references,translationId)) return true;
+    } catch { /* a cache probe must never block the fetch */ }
     const collectionId=references[0]?.collectionId;
-    if(!collectionId) return this.pluginSettings.hadithFetchLimit;
+    if(!collectionId) return false;
     const installed=await this.installedOfflineIds();
-    const offline=providerId==='hadith-api'
-      ? installed.has(`${providerId}:${collectionId}:${translationId}`)
-      : installed.has(`${providerId}:${collectionId}`);
-    return offline ? Number.POSITIVE_INFINITY : this.pluginSettings.hadithFetchLimit;
+    return provider.metadata.id==='hadith-api'
+      ? installed.has(`${provider.metadata.id}:${collectionId}:${translationId}`)
+      : installed.has(`${provider.metadata.id}:${collectionId}`);
+  }
+
+  /**
+   * True when the whole range can be served without a network request. Installed
+   * databases keep the old behavior; providers may additionally report runtime
+   * caches so a repeated range does not consume the online fetch allowance.
+   */
+  private async quranRequestIsLocal(provider:import('./domain/provider').QuranProvider,reference:QuranReference,translationId:string):Promise<boolean> {
+    try {
+      if(await provider.isRangeCached?.(reference,translationId)) return true;
+    } catch { /* a cache probe must never block the fetch */ }
+    return this.quranRequestUsesOffline(provider.metadata.id,translationId);
   }
 
   private async quranRequestUsesOffline(providerId:string,translationId:string):Promise<boolean> {
@@ -1239,8 +1292,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return false;
   }
 
-  private async tafsirRequestUsesOffline(providerId:string,tafsirId:string):Promise<boolean> {
-    return (await this.installedOfflineIds()).has(`${providerId}:${tafsirId}`);
+  private async tafsirRequestIsLocal(provider:import('./domain/provider').TafsirProvider,tafsir:import('./domain/models').TafsirDefinition,reference:QuranReference):Promise<boolean> {
+    try {
+      if(await provider.isRangeCached?.(reference,tafsir.id)) return true;
+    } catch { /* a cache probe must never block the fetch */ }
+    return (await this.installedOfflineIds()).has(`${provider.metadata.id}:${tafsir.id}`);
   }
 
   private async installedOfflineIds():Promise<ReadonlySet<string>> {
@@ -1296,21 +1352,27 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         sanad:provider.metadata.id === 'hadith-unlocked',
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
       },
-      async options => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections); },
-      () => this.operations.cancel(),
+      async (options,progress) => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections, undefined, undefined, progress); },
       collection ? () => this.chooseHadithReference(editor,collection,collections,id,signal,initialValue,initialProviderReference) : undefined,
     ));
   }
 
-  private async fetchAndInsertHadith(editor:Editor|null, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewTarget, back?:()=>void) {
+  private async fetchAndInsertHadith(editor:Editor|null, refs:readonly import('./domain/models').HadithReference[], id:number, signal:AbortSignal, opts:OutputOptions = this.pluginSettings.lastHadithOptions, collections?:CollectionDefinition[], preview?:PreviewTarget, back?:()=>void, progress?:FetchProgressReporter) {
+    this.activeFetchProgress=progress;
     try {
+      progress?.('fetching');
       refs=clampHadithReferences(refs);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
       if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
       const translations = await provider.listTranslations({signal});
       const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];
       if(!translation) throw new AppError('No Hadith translation is configured for this provider.','validation');
-      const outcome = await fetchHadithReferencesWithMisses(provider, refs, translation, {signal}, await this.hadithFetchLimitFor(provider.metadata.id,refs,translation.id));
+      const local = await this.hadithRequestIsLocal(provider, refs, translation.id);
+      if(!local && provider.capabilities.wholeBookDownload){
+        const collectionName=collections?.find(collection=>collection.id===refs[0]?.collectionId)?.name ?? refs[0]?.collectionId ?? 'the selected book';
+        progress?.('downloading',`Downloading ${collectionName} — this provider downloads the whole book the first time.`);
+      }
+      const outcome = await fetchHadithReferencesWithMisses(provider, refs, translation, {signal}, local ? Number.POSITIVE_INFINITY : this.pluginSettings.hadithFetchLimit);
       if (!this.operations.isCurrent(id)) return;
       const { normalizeArabic, normalizeEnglish, normalizeGrades } = createNormalizers(this.pluginSettings);
       const transformed:HadithResult[]=outcome.results.map(result=>{
@@ -1330,6 +1392,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }
         return item;
       });
+      progress?.('formatting');
       const hadithMarkdown=transformed.length===0
         ? ''
         : transformed.length===1
@@ -1393,6 +1456,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         return;
       }
       new Notice(detail);
+    } finally {
+      if(this.activeFetchProgress===progress) this.activeFetchProgress=undefined;
     }
   }
 

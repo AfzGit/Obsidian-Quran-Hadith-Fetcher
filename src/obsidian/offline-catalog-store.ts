@@ -15,6 +15,8 @@ interface Adapter {
 export class ObsidianOfflineCatalogStore {
   private readonly adapter: Adapter;
   private readonly path: string;
+  /** Last parsed catalog; `undefined` means it has not been read this session. */
+  private cached: CachedOfflineCatalog | null | undefined;
 
   constructor(app: App, pluginId: string) {
     this.adapter = app.vault.adapter;
@@ -22,15 +24,25 @@ export class ObsidianOfflineCatalogStore {
   }
 
   async read(): Promise<CachedOfflineCatalog | null> {
+    // Smart Download and the manager read this catalog in hot paths. Keep the
+    // parsed value in memory; write() is the only writer in this process.
+    if (this.cached !== undefined) return this.cached;
     try {
-      if (!(await this.adapter.exists(this.path))) return null;
-      return parseCachedOfflineCatalog(JSON.parse(await this.adapter.read(this.path)));
+      if (!(await this.adapter.exists(this.path))) {
+        this.cached = null;
+        return null;
+      }
+      const parsed = parseCachedOfflineCatalog(JSON.parse(await this.adapter.read(this.path)));
+      this.cached = parsed;
+      return parsed;
     } catch {
+      this.cached = null;
       return null;
     }
   }
 
   async write(catalog: CachedOfflineCatalog): Promise<void> {
     await this.adapter.write(this.path, serializeCachedOfflineCatalog(catalog));
+    this.cached = catalog;
   }
 }

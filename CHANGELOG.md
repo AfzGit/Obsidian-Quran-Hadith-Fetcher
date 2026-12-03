@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Removed the explicit **Cancel** button from Output Options; the X button, Esc, and click-outside still dismiss it.
+- Fetching from Output Options now shows a live status line and spinner with distinct phases: fetching, downloading a whole book, installing an offline database, and formatting the preview. The Fetch button is disabled while the request runs.
+- Online fetch limits now ignore results served from a provider's runtime cache or persistent book cache, not only installed offline databases.
+- Smart Download now runs before the generic book caches and loads the catalog once when no saved catalog exists. A first Hadith fetch through Hadith JSON or Hadith Datasets installs a recognized offline database, so the picker badge and manager entry appear immediately; skipped reasons are logged for diagnosis.
 - Binary database downloads now have a five-minute timeout instead of hanging indefinitely, and cancellation takes effect immediately while a request is in flight.
 - Unified the text and binary retry paths so timeout, backoff, and retry behavior cannot drift.
 - Offline install recovery is retried after a transient failure, and a second concurrent install can cancel its own wait without cancelling the shared install.

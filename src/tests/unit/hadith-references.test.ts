@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchHadithReferences, fetchHadithReferencesWithMisses } from '../../core/hadith-references.js';
+import { fetchHadithReferences, fetchHadithReferencesWithMisses, expandHadithReferenceNumbers } from '../../core/hadith-references.js';
 import { AppError } from '../../core/errors.js';
 import type { FetchContext, HadithProvider } from '../../domain/provider.js';
 import type { HadithReference, HadithResult, TranslationDefinition } from '../../domain/models.js';
@@ -128,6 +128,12 @@ test('the fetch limit is enforced before any provider call',async()=>{
   );
   assert.equal(provider.rangeCalls.length,0);
   assert.equal(provider.singleCalls.length,0);
+});
+
+test('reference numbers expand for cache checks',()=>{
+  assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3}),[3]);
+  assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3,endHadithNumber:5}),[3,4,5]);
+  assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'muslim',hadithNumber:'204a'}),['204a']);
 });
 
 test('missing references keep the descriptive not-found message',async()=>{

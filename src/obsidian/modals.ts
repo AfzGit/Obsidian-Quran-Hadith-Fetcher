@@ -251,13 +251,30 @@ export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinit
   override onChooseItem(item:CollectionDefinition){this.close();this.onChoose(item);}
 }
 
+/** Visible stages reported while an Output Options submit is running. */
+export type FetchPhase = 'fetching' | 'downloading' | 'installing' | 'formatting';
+export type FetchProgressReporter = (phase:FetchPhase, detail?:string) => void;
+
+const FETCH_PHASE_LABELS:Readonly<Record<FetchPhase,string>> = {
+  fetching:'Fetching…',
+  downloading:'Downloading book…',
+  installing:'Installing offline database…',
+  formatting:'Formatting preview…',
+};
+
+const FETCH_PHASE_DETAILS:Readonly<Record<FetchPhase,string>> = {
+  fetching:'Requesting the selected source.',
+  downloading:'This provider downloads the whole book the first time.',
+  installing:'Saving the published dataset for offline use.',
+  formatting:'Preparing the preview.',
+};
+
 export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
     private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;sanad?:boolean;traditionalHadithTerms?:boolean},
-    private readonly onSubmit:(options:OutputOptions)=>void|Promise<void>,
-    private readonly onCancel:()=>void,
+    private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
     private readonly onBack?:()=>void,
   ){super(app);}
 
@@ -309,23 +326,41 @@ export class OptionsModal extends Modal {
       setButtonIcon(back,'arrow-left');
       back.onclick=()=>{this.close();this.onBack?.();};
     }
-    const cancel=row.createEl('button',{text:'Cancel'});
-    setButtonIcon(cancel,'x');
-    cancel.onclick=()=>{this.close();this.onCancel();};
     const submit=row.createEl('button',{text:'Fetch',cls:'mod-cta'});
     setButtonIcon(submit,'download');
+    const status=this.contentEl.createDiv({cls:'qhf-fetch-status'});
+    status.setAttribute('role','status');
+    status.setAttribute('aria-live','polite');
     let fetching=false;
+    const setPhase:FetchProgressReporter=(phase,detail)=>{
+      // The preview modal can replace this modal before submit resolves, so only
+      // update live UI while the button is still mounted.
+      if(!submit.isConnected) return;
+      submit.empty();
+      setIcon(submit, phase==='formatting' ? 'file-text' : 'loader-circle');
+      submit.createSpan({text:` ${FETCH_PHASE_LABELS[phase]}`}).addClass('qhf-fetching-label');
+      status.setText(detail ?? FETCH_PHASE_DETAILS[phase]);
+    };
     const submitOptions=async()=>{
       if(fetching)return;
       fetching=true;
       submit.disabled=true;
-      cancel.disabled=true;
-      submit.empty();
-      setIcon(submit,'loader-circle');
-      const label=submit.createSpan({text:' Fetching…'});
-      label.addClass('qhf-fetching-label');
-      try { await this.onSubmit(opts); }
-      finally { this.close(); }
+      submit.setAttribute('aria-busy','true');
+      setPhase('fetching');
+      try { await this.onSubmit(opts,setPhase); }
+      finally {
+        // The preview modal replaces this modal before submit resolves. Only reset
+        // and close a modal that is still mounted, so onClose cannot run twice.
+        if(submit.isConnected){
+          submit.disabled=false;
+          submit.removeAttribute('aria-busy');
+          submit.empty();
+          setButtonIcon(submit,'download');
+          submit.createSpan({text:'Fetch'});
+          status.empty();
+          this.close();
+        }
+      }
     };
     submit.onclick=()=>{void submitOptions();};
     this.contentEl.addEventListener('keydown',(e)=>{

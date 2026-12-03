@@ -186,7 +186,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 1. User selects a Surah/Ayah or range and output options.
 2. The selected text is parsed when possible; otherwise a modal collects a reference.
 3. `fetchAndInsertQuran` clamps the range to the Surah and resolves the configured translation.
-4. If installed Quran data covers the request, the configured Quran fetch limit is skipped.
+4. If installed Quran data or the selected provider's runtime cache covers the request, the configured Quran fetch limit is skipped.
 5. The provider returns a `QuranResult`.
 6. English text, Arabic text, and footnotes are normalized.
 7. If requested, Tafsir is fetched through the selected Tafsir provider and attached.

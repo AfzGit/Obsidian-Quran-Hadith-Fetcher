@@ -9,6 +9,10 @@
  * inside the corresponding modal.
  */
 .qhf-modal-actions { display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem; }
+.qhf-fetch-status { min-height:1.2em; margin-top:0.5rem; color:var(--text-muted); font-size:0.85em; }
+.qhf-modal-actions button[aria-busy="true"] { cursor:progress; opacity:0.8; }
+.qhf-modal-actions button[aria-busy="true"] svg { animation:qhf-spin 1.2s linear infinite; }
+@keyframes qhf-spin { to { transform:rotate(360deg); } }
 .qhf-icon-button { display:inline-flex; align-items:center; gap:0.35rem; }
 .qhf-icon-button svg { width:1em; height:1em; flex:0 0 auto; }
 .qhf-setting-icon { display:inline-flex; align-items:center; vertical-align:middle; margin-inline-end:0.35rem; }

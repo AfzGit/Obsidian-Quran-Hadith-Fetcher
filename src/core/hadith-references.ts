@@ -91,6 +91,17 @@ export interface HadithFetchOutcome {
   missing: HadithFetchMiss[];
 }
 
+/** Expand one reference into the individual Hadith numbers it addresses. */
+export function expandHadithReferenceNumbers(reference:HadithReference):HadithReference['hadithNumber'][]{
+  const end=reference.endHadithNumber ?? reference.hadithNumber;
+  if(typeof reference.hadithNumber==='number'&&typeof end==='number'
+    &&Number.isSafeInteger(reference.hadithNumber)&&Number.isSafeInteger(end)&&end>=reference.hadithNumber){
+    const start=reference.hadithNumber;
+    return Array.from({length:end-start+1},(_,index)=>start+index);
+  }
+  return [reference.hadithNumber];
+}
+
 interface ReferenceJob {
   reference: HadithReference;
   run: () => Promise<HadithResult[]>;

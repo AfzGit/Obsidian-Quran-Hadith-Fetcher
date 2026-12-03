@@ -114,6 +114,17 @@ export class QuranApiProvider implements QuranProvider {
     ];
   }
 
+  /** True when every ayah in the range is already cached with Arabic and text. */
+  async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const entry=await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translationId));
+      const ayah=entry?.value.ayah;
+      if(!ayah?.arabic||!ayah.translation?.text) return false;
+    }
+    return true;
+  }
+
   async fetchQuran(reference:QuranReference, translation:TranslationDefinition, ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,i)=>reference.startAyah+i);

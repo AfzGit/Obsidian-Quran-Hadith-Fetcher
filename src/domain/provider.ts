@@ -34,6 +34,12 @@ export interface QuranProvider {
   /** Publishing-only; the runtime discovers offline data from the data manifest. */
   listOfflineDatabases(ctx: FetchContext): Promise<OfflineDatabaseDefinition[]>;
   fetchQuran(reference: QuranReference, translation: TranslationDefinition, ctx: FetchContext): Promise<QuranResult>;
+  /**
+   * True when the entire requested range can be served from a runtime or
+   * persistent cache with no network request. Used to exempt cached reads from
+   * the user's online fetch limit. Optional for lightweight test providers.
+   */
+  isRangeCached?(reference: QuranReference, translationId: string): Promise<boolean>;
   healthCheck(ctx: FetchContext): Promise<ProviderHealth>;
 }
 
@@ -47,6 +53,12 @@ export interface HadithProvider {
   listOfflineDatabases(ctx: FetchContext): Promise<OfflineDatabaseDefinition[]>;
   fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult>;
   fetchHadithRange(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult[]>;
+  /**
+   * True when every requested reference can be served from a runtime, persistent,
+   * or installed book cache with no network request. Used to exempt cached reads
+   * from the user's online fetch limit. Optional for lightweight test providers.
+   */
+  isRangeCached?(references: readonly HadithReference[], translationId: string): Promise<boolean>;
   healthCheck(ctx: FetchContext): Promise<ProviderHealth>;
 }
 
@@ -57,5 +69,10 @@ export interface TafsirProvider {
   /** Publishing-only; the runtime discovers offline data from the data manifest. */
   listOfflineDatabases(ctx: FetchContext): Promise<OfflineDatabaseDefinition[]>;
   fetchTafsir(reference: QuranReference, tafsir: TafsirDefinition, ctx: FetchContext): Promise<TafsirResult>;
+  /**
+   * True when the requested range can be served from a runtime or installed
+   * cache with no network request. Optional for lightweight test providers.
+   */
+  isRangeCached?(reference: QuranReference, tafsirId: string): Promise<boolean>;
   healthCheck(ctx: FetchContext): Promise<ProviderHealth>;
 }

@@ -145,9 +145,15 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     }));
   }
 
-  async fetchTafsir(reference:QuranReference,tafsir:TafsirDefinition,ctx:FetchContext):Promise<TafsirResult>{
-    if(tafsir.providerId!==this.metadata.id) throw new AppError('Tafsir edition belongs to a different provider.','validation');
-    if(!(await isOfflineDatabaseInstalled(this.offline,`${this.metadata.id}:${tafsir.id}`))) {
+  /** True when the whole surah payload is already in the runtime cache. */
+  async isRangeCached(reference:QuranReference,tafsirId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsirId,surah:reference.surah});
+    return (await this.cache.get(key))!==null;
+  }
+
+  async fetchTafsir(reference:QuranReference,tafsir:TafsirDefinition,ctx:FetchContext):Promise<TafsirResult>{    if(tafsir.providerId!==this.metadata.id) throw new AppError('Tafsir edition belongs to a different provider.','validation');
+    if(!(await this.isRangeCached(reference,tafsir.id)) && !(await isOfflineDatabaseInstalled(this.offline,`${this.metadata.id}:${tafsir.id}`))) {
       assertRangeSize(reference.startAyah,reference.endAyah,300,'Tafsir range');
     }
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});

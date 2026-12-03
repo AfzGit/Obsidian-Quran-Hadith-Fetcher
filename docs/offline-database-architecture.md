@@ -42,10 +42,11 @@ The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receive
 
 `smartDownloadDatabases` (default `true`) prevents book-oriented providers from downloading a whole book over the network for one Hadith when a published dataset exists:
 
-- `HadithJsonProvider.loadBook()` and `HadithDatasetsProvider.loadBook()` call the Smart Download handler only after the installed, memory, and persistent caches miss and immediately before their whole-book HTTP request.
-- `QuranHadithFetcherPlugin.smartDownloadDatabase()` reads the saved `offline-catalog.json` through `loadOfflineCatalog()` (no manifest request) and uses `shouldSmartDownloadDatabases()` from `src/core/smart-download.ts`. The decision requires the setting to be on, the database to be absent from `InstalledOfflineDatabase`, and the catalog entry to pass `isPublishedOfflineDataset()`.
-- A qualifying entry is installed through `installOfflineDatabase()` with the normal progress notice and cancellation signal. The provider then re-reads the installed part and serves the request locally.
-- If the setting is off, the catalog has no published entry, installation fails, or the user cancels, the provider continues with its existing online download or missing-book prompt. No synthetic catalog is created on the fetch path.
+- `HadithJsonProvider.loadBook()` and `HadithDatasetsProvider.loadBook()` call the Smart Download handler after the installed check and before the memory/persistent caches. A whole-book cache from an earlier session therefore cannot hide the download from the manager; it becomes a real installed database instead of an invisible cache entry.
+- `QuranHadithFetcherPlugin.smartDownloadDatabase()` reads the saved `offline-catalog.json` through `loadOfflineCatalog()` and uses `shouldSmartDownloadDatabases()` from `src/core/smart-download.ts`. The decision requires the setting to be on, the database to be absent from `InstalledOfflineDatabase`, and the catalog entry to pass `isPublishedOfflineDataset()`.
+- If no catalog has ever been saved, the handler makes one manifest request, saves it, and retries the lookup. A failed manifest request is retried at most every five minutes so offline fetches stay fast; the provider's online path still runs.
+- A qualifying entry is installed through `installOfflineDatabase()` with the normal progress notice and cancellation signal. The provider then re-reads the installed part and serves the request locally. The installed index is warmed again after installation so a picker opened later shows the badge synchronously.
+- If the setting is off, the catalog has no published entry, installation fails, or the user cancels, the provider continues with its existing online download or missing-book prompt. Each skip logs a reason (`setting-off`, `already-installed`, `recent-failure`, `catalog-missing`, or `no-published-definition`) at debug level, and a failed install is retried after five minutes.
 - The installed-index warm-up (`offlineStore.installedIds()` at layout-ready) is independent of Smart Download; it only makes badges and limit checks fast and never parses a book.
 
 ## 3. Storage layout

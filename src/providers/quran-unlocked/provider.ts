@@ -50,6 +50,19 @@ export class QuranUnlockedProvider implements QuranProvider {
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> { return []; }
 
+  /** True when the whole surah or every requested ayah is already cached. */
+  async isRangeCached(reference: QuranReference, translationId: string): Promise<boolean> {
+    if (!this.cacheEnabled()) return false;
+    const numbers = Array.from({length: reference.endAyah - reference.startAyah + 1}, (_, index) => reference.startAyah + index);
+    const surah = await this.cache.get<QuranResult>(this.surahCacheKey(reference.surah, translationId));
+    if (surah?.value && numbers.every(number => surah.value.ayahs.some(ayah => ayah.reference.startAyah === number))) return true;
+    for (const number of numbers) {
+      const entry = await this.cache.get<CachedAyah>(this.cacheKey(reference.surah, number, translationId));
+      if (!entry?.value) return false;
+    }
+    return true;
+  }
+
   async fetchQuran(reference: QuranReference, translation: TranslationDefinition, ctx: FetchContext): Promise<QuranResult> {
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,i)=>reference.startAyah+i);

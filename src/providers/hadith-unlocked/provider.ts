@@ -8,6 +8,7 @@ import { HADITH_UNLOCKED_COLLECTIONS } from './collections';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { assertRangeSize } from '../../core/fetch';
+import { expandHadithReferenceNumbers } from '../../core/hadith-references';
 
 /**
  * Hadith Unlocked adapter. Collection IDs and response quirks remain local to the
@@ -31,6 +32,18 @@ export class HadithUnlockedProvider implements HadithProvider {
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> { return [{id:'en',language:'en',name:'English',providerId:this.metadata.id}]; }
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> {
     return (await this.listCollections(_ctx)).map(c=>({id:`hadith-unlocked:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Complete Arabic and English ${c.name} database from Hadith Unlocked.`,languages:['ar','en'],parts:[{id:'book',label:c.name,url:`${this.metadata.baseUrl}/${c.id}.json`,fileName:'book.json'}]}));
+  }
+
+  /** Installed books and per-Hadith runtime cache hits need no network request. */
+  async isRangeCached(references:readonly HadithReference[],translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    for(const reference of references){
+      for(const hadithNumber of expandHadithReferenceNumbers(reference)){
+        const key=makeCacheKey({provider:this.metadata.id,collection:reference.collectionId,hadith:hadithNumber,translation:translationId});
+        if(!(await this.cache.get(key))) return false;
+      }
+    }
+    return true;
   }
 
 
@@ -151,8 +164,8 @@ export class HadithUnlockedProvider implements HadithProvider {
       return results;
     }
 
-    // No installed book was found, so this range will use the network.
-    assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
+    // No installed book was found. A fully cached range is still free to read.
+    if (!(await this.isRangeCached([reference], translation.id))) assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const results: HadithResult[] = [];
     const concurrency = 4;
     for (let start = reference.hadithNumber; start <= end; start += concurrency) {

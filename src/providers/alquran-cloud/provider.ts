@@ -55,6 +55,16 @@ export class AlQuranCloudProvider implements QuranProvider {
 
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> { return []; }
 
+  /** True when every ayah in the range is already in the runtime cache. */
+  async isRangeCached(reference: QuranReference, translationId: string): Promise<boolean> {
+    if (!this.cacheEnabled()) return false;
+    for (let number = reference.startAyah; number <= reference.endAyah; number++) {
+      const entry = await this.cache.get<CachedAyah>(this.cacheKey(reference.surah, number, translationId));
+      if (!this.hasComplete(entry?.value.ayah)) return false;
+    }
+    return true;
+  }
+
   async fetchQuran(reference: QuranReference, translation: TranslationDefinition, ctx: FetchContext): Promise<QuranResult> {
     if (translation.providerId !== this.metadata.id) throw new AppError('Translation belongs to a different provider.', 'validation');
     const numbers = Array.from({length: reference.endAyah - reference.startAyah + 1}, (_, index) => reference.startAyah + index);

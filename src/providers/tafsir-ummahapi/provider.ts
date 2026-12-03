@@ -28,6 +28,13 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
   }
   async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
 
+  /** True when this exact surah/range is already in the runtime cache. */
+  async isRangeCached(reference:QuranReference,tafsirId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsirId,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
+    return (await this.cache.get(key))!==null;
+  }
+
   private async loadSources(ctx:FetchContext):Promise<TafsirDefinition[]>{
     const raw=(await this.http.getJson<unknown>(BASE,ctx.signal)).json as {data?:{tafasir?:unknown[]}};
     const list=Array.isArray(raw.data?.tafasir)?raw.data.tafasir:[];

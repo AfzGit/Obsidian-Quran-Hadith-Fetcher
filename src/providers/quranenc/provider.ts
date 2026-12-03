@@ -110,6 +110,18 @@ export class QuranEncProvider implements QuranProvider {
     return definitions;
   }
 
+  /** True when the cached surah response already covers the requested range. */
+  async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translationId});
+    const cached=await this.cache.get<QuranResult>(key);
+    if(!cached?.value) return false;
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      if(!cached.value.ayahs.some(ayah=>ayah.reference.startAyah===number)) return false;
+    }
+    return true;
+  }
+
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const offline=await this.fetchOffline(reference,translation);

@@ -6,6 +6,7 @@ import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+import { expandHadithReferenceNumbers } from '../../core/hadith-references';
 
 const BASE='https://hadithapi.pages.dev/api';
 const TRANSLATION:TranslationDefinition={id:'en',language:'en',name:'English',providerId:'hadith-pages'};
@@ -52,6 +53,18 @@ export class HadithPagesProvider implements HadithProvider {
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{ return [{...TRANSLATION}]; }
   async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
 
+  /** Per-Hadith runtime cache hits need no network requests. */
+  async isRangeCached(references:readonly HadithReference[],_translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    for(const reference of references){
+      for(const hadithNumber of expandHadithReferenceNumbers(reference)){
+        const key=makeCacheKey({provider:this.metadata.id,collection:reference.collectionId,hadith:hadithNumber});
+        if(!(await this.cache.get(key))) return false;
+      }
+    }
+    return true;
+  }
+
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     this.validate(reference,translation);
     const key=makeCacheKey({provider:this.metadata.id,collection:reference.collectionId,hadith:reference.hadithNumber});
@@ -94,7 +107,7 @@ export class HadithPagesProvider implements HadithProvider {
     if(end===reference.hadithNumber) return [await this.fetchHadith(reference,translation,ctx)];
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number') throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     if(end<reference.hadithNumber) throw new AppError('Hadith range end must not be before its start.','validation');
-    assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
+    if(!(await this.isRangeCached([reference],translation.id))) assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
     const results:HadithResult[]=[];
     const concurrency=4;
     for(let start=reference.hadithNumber;start<=end;start+=concurrency){

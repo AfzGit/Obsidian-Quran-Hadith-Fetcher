@@ -320,9 +320,9 @@ export class FetcherSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
       }));
 
-    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Installed offline databases are not limited.', 'quranFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Installed offline databases and Sunnah.com (offline use) are not limited.', 'hadithFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Installed Tafsir databases are not limited.', 'tafsirFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Cached and installed offline results are not limited.', 'quranFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Cached and installed offline results, including Sunnah.com (offline use), are not limited.', 'hadithFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Cached and installed Tafsir results are not limited.', 'tafsirFetchLimit');
 
     new Setting(containerEl)
       .setName('Offline databases')

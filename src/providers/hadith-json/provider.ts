@@ -70,7 +70,7 @@ function pickBookData(raw:unknown):unknown[]{if(Array.isArray(raw))return raw;co
 // range extraction local once the initial book download succeeds.
 export class HadithJsonProvider implements HadithProvider{
   readonly metadata:ProviderMetadata={id:'hadith-json',name:'HadithJSON (not recommended)',kind:'hadith',baseUrl:BASE,projectUrl:'https://github.com/AhmedBaset/hadith-json'};
-  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
+  readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
   private readonly bookMemoryCache=new Map<string,unknown>();
   private readonly bookIndexCache=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   // Whole books are large; two hot books keep navigation responsive without
@@ -82,6 +82,21 @@ export class HadithJsonProvider implements HadithProvider{
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{return COLLECTIONS.map(x=>normalizeHadithCollectionMetadata(x));}
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
   async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{return COLLECTIONS.map(c=>({id:`hadith-json:${c.id}`,providerId:this.metadata.id,kind:'hadith',label:c.name,description:`Arabic and English hadith database for ${c.name}, pinned to hadith-json v1.2.0.`,languages:['ar','en'],parts:[{id:'book',label:c.name,url:`${BASE}/db/by_book/${BOOK_PATHS[c.id]}.json`,fileName:'book.json'}]}));}
+
+  /**
+   * A book read from installed data or from either book cache costs no network
+   * request, so it must not consume the user's online fetch allowance.
+   */
+  async isRangeCached(references:readonly HadithReference[],_translationId:string):Promise<boolean>{
+    for(const collectionId of new Set(references.map(reference=>reference.collectionId))){
+      if(await isOfflineDatabaseInstalled(this.offline,`hadith-json:${collectionId}`)) continue;
+      if(!this.cacheEnabled()) return false;
+      if(this.bookMemoryCache.has(collectionId)) continue;
+      const persistent=await this.persistentCache?.get<unknown>(this.persistentKey(collectionId));
+      if(persistent===null||persistent===undefined) return false;
+    }
+    return true;
+  }
 
   async fetchHadith(reference:HadithReference,translation:TranslationDefinition,ctx:FetchContext):Promise<HadithResult>{
     const collection=this.getCollection(reference.collectionId);
@@ -101,7 +116,7 @@ export class HadithJsonProvider implements HadithProvider{
     }
     if(typeof reference.hadithNumber!=='number'||typeof end!=='number')throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     if(end<reference.hadithNumber)throw new AppError('Hadith range end must not be before its start.','validation');
-    if(!(await isOfflineDatabaseInstalled(this.offline,`hadith-json:${collection.id}`))) assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
+    if(!(await this.isRangeCached([reference],translation.id))) assertRangeSize(reference.hadithNumber,end,200,'Hadith range');
     const data=await this.loadBook(collection.id,ctx);
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){
@@ -252,29 +267,33 @@ export class HadithJsonProvider implements HadithProvider{
     const offline=await this.offline?.getJson<unknown>(`hadith-json:${collectionId}`,'book');
     if(offline!==null&&offline!==undefined)return offline;
 
-    if(this.cacheEnabled()){
-      const memory=this.bookMemoryCache.get(collectionId);
-      if(memory!==undefined){
-        // Touch the book so the small in-memory book cache behaves as LRU.
-        this.bookMemoryCache.delete(collectionId);
-        this.bookMemoryCache.set(collectionId,memory);
-        return memory;
-      }
-    }
-
-    // Single-flight the persistent lookup and network fetch together so concurrent
-    // requests cannot all miss the same persistent entry and re-download the book.
+    // Single-flight the whole load so concurrent requests cannot all miss the same
+    // cache and re-download (or reinstall) the book.
     const existingLoad=this.bookLoads.get(collectionId);
     if(existingLoad)return existingLoad;
 
     const load=(async():Promise<unknown>=>{
+      // Run Smart Download before the generic caches. A whole-book download should
+      // become a first-class installed database (picker badge and manager entry),
+      // not just an invisible persistent-cache entry. A declined or failed install
+      // falls through to the existing cache/network path.
+      const installed=await this.trySmartDownload(collectionId,ctx);
+      if(installed!==undefined)return installed;
+
+      if(this.cacheEnabled()){
+        const memory=this.bookMemoryCache.get(collectionId);
+        if(memory!==undefined){
+          // Touch the book so the small in-memory book cache behaves as LRU.
+          this.bookMemoryCache.delete(collectionId);
+          this.bookMemoryCache.set(collectionId,memory);
+          return memory;
+        }
+      }
+
       if(this.cacheEnabled()){
         const persistent=await this.persistentCache?.get<unknown>(this.persistentKey(collectionId));
         if(persistent!==null&&persistent!==undefined){this.rememberBook(collectionId,persistent);return persistent;}
       }
-
-      const installed=await this.trySmartDownload(collectionId,ctx);
-      if(installed!==undefined)return installed;
 
       const path=BOOK_PATHS[collectionId];
       if(!path)throw new AppError('Unknown collection.','validation');

@@ -92,6 +92,18 @@ export class QuranpediaProvider implements QuranProvider {
     }
   }
 
+  /** True when the cached surah response already covers the requested range. */
+  async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translationId});
+    const cached=await this.cache.get<QuranResult>(key);
+    if(!cached?.value) return false;
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      if(!cached.value.ayahs.some(ayah=>ayah.reference.startAyah===number)) return false;
+    }
+    return true;
+  }
+
   private async loadTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     const raw=(await this.http.getJson<unknown>(`${BASE}/translation-books`,ctx.signal)).json;
     if(!Array.isArray(raw)) throw new AppError('Quranpedia returned an unexpected translation list.','parse');

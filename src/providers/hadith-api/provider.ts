@@ -5,10 +5,10 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
-import { isOfflineDatabaseInstalled } from '../../core/offline-access';
 import { parseHadithApiResponse } from './parser';
 import { HADITH_API_COLLECTIONS } from './collections';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
+import { expandHadithReferenceNumbers } from '../../core/hadith-references';
 
 const BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1';
 const EDITIONS_URL = `${BASE}/editions.min.json`;
@@ -92,6 +92,18 @@ export class HadithApiProvider implements HadithProvider {
 
   async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> {
     return (await this.listCollections(_ctx)).filter(c=>c.arabicEdition&&c.englishEdition).map(c=>({id:`hadith-api:${c.id}:eng`,providerId:this.metadata.id,kind:'hadith',label:`${c.name} — English`,description:'Arabic and English full edition for offline use.',languages:['ar','en'],parts:[{id:'arabic',label:'Arabic',url:`${BASE}/editions/${c.arabicEdition}.min.json`,fileName:'arabic.json'},{id:'translation',label:'English',url:`${BASE}/editions/${c.englishEdition}.min.json`,fileName:'translation.json'}]}));
+  }
+
+  /** Per-Hadith runtime cache hits require no network requests. */
+  async isRangeCached(references:readonly HadithReference[],translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    for(const reference of references){
+      for(const hadithNumber of expandHadithReferenceNumbers(reference)){
+        const key=makeCacheKey({provider:this.metadata.id,collection:reference.collectionId,hadith:hadithNumber,referenceSystem:reference.referenceSystem ?? 'canonical',translation:translationId});
+        if(!(await this.cache.get(key))) return false;
+      }
+    }
+    return true;
   }
 
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {
@@ -201,10 +213,9 @@ export class HadithApiProvider implements HadithProvider {
     if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') {
       throw new AppError('Alphabetic Hadith ranges are not supported.','validation');
     }
-    // Installed data is free to read, so the online request cap does not apply.
-    const offline = translation.id === 'eng'
-      && await isOfflineDatabaseInstalled(this.offline, `hadith-api:${reference.collectionId}:eng`);
-    if (!offline) assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
+    // Cached reads are free, so the online request cap does not apply.
+    const cached = await this.isRangeCached([reference], translation.id);
+    if (!cached) assertRangeSize(reference.hadithNumber, end, 200, 'Hadith range');
     const results: HadithResult[] = [];
     const concurrency = 4;
     for (let start = reference.hadithNumber; start <= end; start += concurrency) {

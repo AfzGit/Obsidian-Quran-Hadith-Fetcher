@@ -39,6 +39,16 @@ export class QuranProjectProvider implements QuranProvider {
     return [{id:'quran-project:complete',providerId:this.metadata.id,kind:'quran',category:'quran',categories:['quran','quran-translation'],label:'Quran Project — Complete Quran',description:'Complete Arabic Quran plus English, Bengali and Urdu translations across all 114 Surahs.',languages:['ar','en','bn','ur'],parts:Array.from({length:114},(_,index)=>({id:String(index+1),label:`Surah ${index+1}`,url:`${BASE}/${index+1}.json`,fileName:`${index+1}.json`}))}];
   }
 
+  /** True when every ayah in the range is already cached with Arabic and text. */
+  async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{
+    if(!this.cacheEnabled()) return false;
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const entry=await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translationId));
+      if(!this.hasComplete(entry?.value.ayah)) return false;
+    }
+    return true;
+  }
+
   async fetchQuran(reference:QuranReference, translation:TranslationDefinition, ctx:FetchContext):Promise<QuranResult> {
     if(translation.providerId!==this.metadata.id || !TRANSLATIONS.some(item=>item.id===translation.id)) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,index)=>reference.startAyah+index);
