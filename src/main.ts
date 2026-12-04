@@ -6,7 +6,8 @@ import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
-import { debugSourceLines, prependDebugCallout as formatDebugCallout } from './core/debug';
+import { debugSourceLines, prependDebugCallout as formatDebugCallout, type DebugSourceStatus } from './core/debug';
+import type { FetchSourceEvent } from './domain/provider';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
@@ -1107,6 +1108,14 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try {
       progress?.('fetching');
       ref=clampQuranReference(ref);
+      const debugEnabled=this.pluginSettings.debugMode && opts.debugText !== false;
+      const quranSources=new Map<number,string>();
+      const tafsirSources=new Map<number,string>();
+      const reportSource=debugEnabled ? (event:FetchSourceEvent):void=>{
+        const label=event.source==='offline'&&event.databaseId ? `offline (${event.databaseId})` : event.source;
+        (event.kind==='quran' ? quranSources : tafsirSources).set(event.ayah,label);
+      } : undefined;
+      const debugContext={signal,...(reportSource?{reportSource}:{})};
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
       if(opts.quranFootnotes && provider.capabilities.quranFootnotes!==true) opts={...opts,quranFootnotes:false};
       const translations = await provider.listTranslations({signal});
@@ -1124,7 +1133,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(rangeError) throw new AppError(rangeError,'validation');
 
       const quranDebugStart=this.debugRequestStart();
-      const result = await provider.fetchQuran(ref, translation, {signal});
+      const result = await provider.fetchQuran(ref, translation, debugContext);
       const quranRequestLines=this.debugRequestLines(quranDebugStart);
       const providerResourceUrl=result.source.sourceUrl;
       if (!this.operations.isCurrent(id)) return;
@@ -1143,7 +1152,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }),
         source:{...result.source},
       };
-      let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;local:boolean;requestLines:string[]}|undefined;
+      let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;requestLines:string[]}|undefined;
       if(opts.tafsir){
         const tafsirRange=ref.endAyah-ref.startAyah+1;
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
@@ -1158,7 +1167,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const tafsirOffline=await this.tafsirRequestIsLocal(tafsirProvider,chosen,ref);
         if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
         progress?.('fetching','Fetching the selected Tafsir.');
-        const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,{signal});
+        const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,debugContext);
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
         transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
         tafsirDebug={
@@ -1166,7 +1175,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           provider:tafsirProvider.metadata.name,
           resource:tafsir.source.sourceUrl,
           offlineLine:await this.debugOfflineLine([`${tafsirProvider.metadata.id}:${chosen.id}`]),
-          local:tafsirOffline,
           requestLines:this.debugRequestLines(tafsirDebugStart),
         };
       }
@@ -1177,17 +1185,22 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       transformed.source.providerId = provider.metadata.id;
       progress?.('formatting');
       let markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
-      if(this.pluginSettings.debugMode && opts.debugText !== false){
+      if(debugEnabled){
         const debugLines=[`🧩 Provider: ${provider.metadata.name} (${provider.metadata.id})`];
-        const offlineLine=await this.debugOfflineLine(this.quranOfflineCandidates(provider.metadata.id,translation.id));
-        if(offlineLine) debugLines.push('✅ 💾 Source: offline',`💾 ${offlineLine}`);
-        else debugLines.push(`✅ ${local ? '⚡ Source: cache' : '🌐 Source: online'}`);
+        debugLines.push('📚 Sources:',...this.ayahDebugSourceLines('quran',ref,result.ayahs,quranSources));
+        const quranOfflineLine=[...quranSources.values()].some(source=>source.startsWith('offline'))
+          ? await this.debugOfflineLine(this.quranOfflineCandidates(provider.metadata.id,translation.id))
+          : undefined;
+        if(quranOfflineLine) debugLines.push(`💾 ${quranOfflineLine}`);
         debugLines.push(`🔗 Resource: ${providerResourceUrl}`);
         debugLines.push(...quranRequestLines.map(line=>`📡 ${line}`));
         if(tafsirDebug){
           debugLines.push(`📖 Tafsir: ${tafsirDebug.name} (${tafsirDebug.provider})`);
-          if(tafsirDebug.offlineLine) debugLines.push('✅ 💾 Tafsir source: offline',`💾 ${tafsirDebug.offlineLine}`);
-          else debugLines.push(tafsirDebug.local ? '✅ ⚡ Tafsir source: cache' : '✅ 🌐 Tafsir source: online');
+          debugLines.push('📚 Tafsir sources:',...this.ayahDebugSourceLines('tafsir',ref,transformed.tafsir?.ayahs ?? [],tafsirSources));
+          const tafsirOfflineLine=[...tafsirSources.values()].some(source=>source.startsWith('offline'))
+            ? tafsirDebug.offlineLine
+            : undefined;
+          if(tafsirOfflineLine) debugLines.push(`💾 ${tafsirOfflineLine}`);
           debugLines.push(`🔗 Tafsir resource: ${tafsirDebug.resource}`);
           debugLines.push(...tafsirDebug.requestLines.map(line=>`📡 ${line}`));
         }
@@ -1375,6 +1388,29 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       lines.push(line);
     }
     return lines;
+  }
+
+  /**
+   * Build per-ayah debug source lines from provider-reported events. Any ayah
+   * missing from a partial result is marked failed with a clear reference.
+   */
+  private ayahDebugSourceLines(
+    kind:'quran'|'tafsir',
+    reference:QuranReference,
+    ayahs:readonly {reference:{startAyah:number}}[],
+    sources:ReadonlyMap<number,string>,
+  ):string[] {
+    const present=new Set(ayahs.map(ayah=>ayah.reference.startAyah));
+    const noun=kind==='quran'?'Quran text':'Tafsir text';
+    const items:DebugSourceStatus[]=[];
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      const label=`${reference.surah}:${number}`;
+      const source=sources.get(number)??'online';
+      items.push(present.has(number)
+        ? {order:number,label,source}
+        : {order:number,label,source,error:`ERROR: No ${noun} was returned for ${label}.`});
+    }
+    return debugSourceLines(items);
   }
 
   /**

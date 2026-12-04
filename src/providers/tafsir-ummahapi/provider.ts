@@ -53,9 +53,13 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
     return this.loads.run(key,async()=>{
       const url=`${BASE}/${encodeURIComponent(tafsir.id)}/surah/${reference.surah}`;
       let raw:unknown;
+      let source:'cache'|'online'='online';
       if(this.cacheEnabled()){
         const cached=await this.cache.get<unknown>(key);
-        if(cached) raw=structuredClone(cached.value);
+        if(cached) {
+          raw=structuredClone(cached.value);
+          source='cache';
+        }
       }
       if(raw===undefined){
         raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
@@ -72,6 +76,7 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
         const text=str(item.text);
         if(text) ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},text:cleanTafsirText(text)});
       }
+      for(const ayah of ayahs) ctx.reportSource?.({kind:'tafsir',surah:reference.surah,ayah:ayah.reference.startAyah,source});
       return {kind:'tafsir',reference,name:tafsir.name,language:tafsir.language,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:url,retrievedAt:new Date().toISOString()}};
     });
   }

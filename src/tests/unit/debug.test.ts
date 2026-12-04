@@ -55,6 +55,23 @@ test('per-item sources report mixed origins in input order', () => {
   );
 });
 
+test('per-ayah Quran sources preserve reference labels and mixed origins', () => {
+  assert.deepEqual(
+    debugSourceLines([
+      { order: 2, label: '2:256', source: 'cache' },
+      { order: 1, label: '2:255', source: 'online' },
+      { order: 3, label: '2:257', source: 'offline (quranpedia:translation-1948)' },
+      { order: 4, label: '2:258', source: 'online', error: 'ERROR: No Quran text was returned for 2:258.' },
+    ]),
+    [
+      '  - ✅ 2:255: 🌐 online',
+      '  - ✅ 2:256: ⚡ cache',
+      '  - ✅ 2:257: 💾 offline (quranpedia:translation-1948)',
+      '  - ❌ 2:258: 🌐 online — ERROR: No Quran text was returned for 2:258.',
+    ],
+  );
+});
+
 test('subsequent debug output replaces the existing top-level block', () => {
   const first = prependDebugCallout('> [!Quote] Title', ['Provider: First']);
   const second = prependDebugCallout(first, ['Provider: Second']);

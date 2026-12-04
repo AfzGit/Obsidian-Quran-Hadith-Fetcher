@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- Added per-ayah source reporting for Quran and Tafsir debug output. Each ayah now shows 🌐 online, 💾 offline with its installed database ID, or ⚡ cache, with ✅/❌ status and the existing `surah:ayah` reference labels. Missing ayahs are marked ❌ with their error detail, while single-ayah and mixed-source ranges remain accurate.
+
 ## 2.0.0
 
 - Retried hadith-api edition requests through GitHub raw when jsDelivr refuses the package for exceeding its 150 MB limit, preserving the edition and Hadith path. Normal 403 and rate-limit behavior is unchanged.

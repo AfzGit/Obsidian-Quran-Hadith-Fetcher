@@ -55,7 +55,11 @@ export class UmmahApiQuranProvider implements QuranProvider {
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){
         const cached=await this.cache.get<QuranResult>(key);
-        if(cached) return this.sliceResult(structuredClone(cached.value),reference);
+        if(cached) {
+          const result=this.sliceResult(structuredClone(cached.value),reference);
+          for(const ayah of result.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'cache'});
+          return result;
+        }
       }
       const url=`${BASE}/surah/${reference.surah}?translation=${encodeURIComponent(translation.id)}`;
       const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as UmmahSurahResponse;
@@ -81,7 +85,9 @@ export class UmmahApiQuranProvider implements QuranProvider {
         source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:url,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
       };
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
-      return this.sliceResult(structuredClone(result),reference);
+      const sliced=this.sliceResult(structuredClone(result),reference);
+      for(const ayah of sliced.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'online'});
+      return sliced;
     });
   }
 

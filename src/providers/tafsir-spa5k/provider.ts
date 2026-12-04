@@ -141,8 +141,8 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     }
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah:reference.surah,start:reference.startAyah,end:reference.endAyah});
     return this.loads.run(key,async()=>{
-      const raw=await this.loadSurah(reference.surah,tafsir,ctx);
-      const rows=tafsirRows(raw);
+      const loaded=await this.loadSurah(reference.surah,tafsir,ctx);
+      const rows=tafsirRows(loaded.raw);
       const ayahs=[] as TafsirResult['ayahs'];
       for(let ayah=reference.startAyah;ayah<=reference.endAyah;ayah++){
         const row=rows.get(ayah);
@@ -150,6 +150,7 @@ export class Spa5kTafsirProvider implements TafsirProvider {
         const value=cleanTafsirText(text((row as {text?:unknown}).text)??'');
         if(value) ayahs.push({reference:{kind:'quran',surah:reference.surah,startAyah:ayah,endAyah:ayah},text:value});
       }
+      for(const ayah of ayahs) ctx.reportSource?.({kind:'tafsir',surah:reference.surah,ayah:ayah.reference.startAyah,source:loaded.source,...(loaded.databaseId?{databaseId:loaded.databaseId}:{})});
       const sourceUrl=`${BASE}/${encodeURIComponent(tafsir.id)}/${reference.surah}.json`;
       return {
         kind:'tafsir',reference,name:tafsir.name,language:tafsir.language,ayahs,
@@ -158,18 +159,18 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     });
   }
 
-  private async loadSurah(surah:number,tafsir:TafsirDefinition,ctx:FetchContext):Promise<unknown>{
+  private async loadSurah(surah:number,tafsir:TafsirDefinition,ctx:FetchContext):Promise<{raw:unknown;source:'offline'|'cache'|'online';databaseId?:string}>{
     const offlineId=`${this.metadata.id}:${tafsir.id}`;
     const offline=await this.offline?.getJson<unknown>(offlineId,`surah-${surah}`);
-    if(offline!==null&&offline!==undefined) return offline;
+    if(offline!==null&&offline!==undefined) return {raw:offline,source:'offline',databaseId:offlineId};
     const key=makeCacheKey({provider:this.metadata.id,tafsir:tafsir.id,surah});
     if(this.cacheEnabled()){
       const cached=await this.cache.get<unknown>(key);
-      if(cached) return structuredClone(cached.value);
+      if(cached) return {raw:structuredClone(cached.value),source:'cache'};
     }
     const raw=await this.loadJson(`${encodeURIComponent(tafsir.id)}/${surah}.json`,ctx);
     if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:raw});
-    return raw;
+    return {raw,source:'online'};
   }
 
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{

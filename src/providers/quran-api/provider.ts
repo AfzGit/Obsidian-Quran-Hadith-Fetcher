@@ -101,6 +101,7 @@ export class QuranApiProvider implements QuranProvider {
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,i)=>reference.startAyah+i);
     const cached=new Map<number,CachedAyah>();
+    const sources=new Map<number,{source:'online'|'offline'|'cache';databaseId?:string}>();
 
     const [offlineArabic,offlineTranslation]=await Promise.all([
       this.offline?.getJson<unknown>('quran-api:arabic','arabic'),
@@ -112,13 +113,20 @@ export class QuranApiProvider implements QuranProvider {
     for(const number of numbers){
       const arabic=arabicOffline?.verses.get(number);
       const text=translationOffline?.verses.get(number);
-      if(arabic||text) cached.set(number,this.makeCachedAyah(reference,number,translation,arabic,text,arabicOffline?.surahName));
+      if(arabic||text) {
+        cached.set(number,this.makeCachedAyah(reference,number,translation,arabic,text,arabicOffline?.surahName));
+        sources.set(number,{source:'offline',databaseId:text?`quran-api:${translation.id}`:'quran-api:arabic'});
+      }
     }
 
     const missing=numbers.filter(number=>{const ayah=cached.get(number)?.ayah;return !ayah?.arabic||!ayah.translation;});
     if(missing.length&&this.cacheEnabled()){
       const entries=await Promise.all(missing.map(async number=>({number,entry:await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translation.id))})));
-      for(const {number,entry} of entries) if(entry?.value) cached.set(number,mergeCached(cached.get(number),entry.value));
+      for(const {number,entry} of entries) if(entry?.value) {
+        const hadTranslation=Boolean(cached.get(number)?.ayah.translation?.text);
+        cached.set(number,mergeCached(cached.get(number),entry.value));
+        if(!sources.has(number)||!hadTranslation) sources.set(number,{source:'cache'});
+      }
     }
     const stillMissing=numbers.filter(number=>{const ayah=cached.get(number)?.ayah;return !ayah?.arabic||!ayah.translation;});
 
@@ -130,9 +138,11 @@ export class QuranApiProvider implements QuranProvider {
         if(!arabic&&!text) continue;
         const value=this.makeCachedAyah(reference,number,translation,arabic,text,arabicRaw.surahName);
         cached.set(number,mergeCached(cached.get(number),value));
+        sources.set(number,{source:'online'});
         if(this.cacheEnabled()) await setCacheBestEffort(this.cache, {version:1,key:this.cacheKey(reference.surah,number,translation.id),storedAt:Date.now(),value:cached.get(number)!});
       }
     } else if(stillMissing.length){
+      const hadTranslation=new Map(stillMissing.map(number=>[number,Boolean(cached.get(number)?.ayah.translation?.text)]));
       const fetched=await mapWithConcurrency(stillMissing,4,number=>{
         const existing=cached.get(number)?.ayah;
         return this.fetchVerse(reference.surah,number,translation,ctx,!existing?.arabic,!existing?.translation);
@@ -141,12 +151,17 @@ export class QuranApiProvider implements QuranProvider {
         const number=value.ayah.reference.startAyah;
         const merged=mergeCached(cached.get(number),value);
         cached.set(number,merged);
+        if(!hadTranslation.get(number)||!sources.has(number)) sources.set(number,{source:'online'});
         if(this.cacheEnabled()) await setCacheBestEffort(this.cache, {version:1,key:this.cacheKey(reference.surah,number,translation.id),storedAt:Date.now(),value:merged});
       }
     }
 
     const ayahs=numbers.map(number=>cached.get(number)?.ayah).filter((ayah):ayah is Ayah=>Boolean(ayah));
     if(ayahs.length!==numbers.length||!ayahs.some(a=>a.arabic||a.translation)) throw new AppError('No Quran text was found for the selected reference.','parse');
+    for(const ayah of ayahs){
+      const direct=sources.get(ayah.reference.startAyah);
+      ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:direct?.source??'online',...(direct?.databaseId?{databaseId:direct.databaseId}:{})});
+    }
     const first=cached.get(reference.startAyah);
     return {kind:'quran',reference,surahName:first?.surahName??arabicOffline?.surahName??`Surah ${reference.surah}`,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:this.makeSourceUrl(reference,translation.id),retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
   }

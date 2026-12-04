@@ -88,6 +88,23 @@ test('Al Quran Cloud switches to whole-surah retrieval for large missing ranges 
   assert.equal(calls.length,0);
 });
 
+test('Al Quran Cloud reports per-ayah cache and online sources',async()=>{
+  const calls:string[]=[];
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>(url:string)=>{calls.push(url);return{status:200,json:alCloudResponse(url) as T,headers:{}};},
+  };
+  const provider=new AlQuranCloudProvider(http,()=>true);
+  const translation={id:'en.sahih',language:'en',name:'Saheeh International',providerId:'alquran-cloud'};
+  const first:Array<{source:string;ayah:number}>=[];
+  await provider.fetchQuran({kind:'quran',surah:2,startAyah:1,endAyah:2},translation,{signal:signal(),reportSource:event=>first.push({source:event.source,ayah:event.ayah})});
+  assert.deepEqual(first,[{source:'online',ayah:1},{source:'online',ayah:2}]);
+  calls.length=0;
+  const second:Array<{source:string;ayah:number}>=[];
+  await provider.fetchQuran({kind:'quran',surah:2,startAyah:2,endAyah:3},translation,{signal:signal(),reportSource:event=>second.push({source:event.source,ayah:event.ayah})});
+  assert.deepEqual(second,[{source:'cache',ayah:2},{source:'online',ayah:3}]);
+});
+
 test('Quran API targets short requests and caches each ayah separately',async()=>{
   const calls:string[]=[];
   const http:HttpClient={

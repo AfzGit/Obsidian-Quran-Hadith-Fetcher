@@ -11,8 +11,20 @@ import type {
   TranslationDefinition,
 } from './models';
 
+export type FetchSourceKind = 'online' | 'offline' | 'cache';
+
+export interface FetchSourceEvent {
+  kind: 'quran' | 'tafsir';
+  surah: number;
+  ayah: number;
+  source: FetchSourceKind;
+  databaseId?: string;
+}
+
 export interface FetchContext {
   signal: AbortSignal;
+  /** Optional debug observer; providers report how each ayah was resolved. */
+  reportSource?: (event: FetchSourceEvent) => void;
 }
 
 export interface ProviderHealth {

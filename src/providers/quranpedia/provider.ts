@@ -107,7 +107,7 @@ export class QuranpediaProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranpedia',name:'Quranpedia',kind:'quran',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
   private readonly cache=new MemoryCacheStore();
-  private readonly loads=new SingleFlight<QuranResult>();
+  private readonly loads=new SingleFlight<{result:QuranResult;source:'online'|'cache'}>();
   private books:Promise<TranslationDefinition[]>|null=null;
 
   constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
@@ -182,27 +182,33 @@ export class QuranpediaProvider implements QuranProvider {
     const offline=await this.readOffline(reference,translation);
     if(this.hasCompleteTranslation(reference,offline)){
       const result=this.buildResult(reference,translation,offline.arabic,offline.translations);
-      if(result) return result;
+      if(result) {
+        for(const ayah of result.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'offline',databaseId:`quranpedia:translation-${translation.id}`});
+        return result;
+      }
     }
     // A partial offline copy cannot satisfy the selected translation. Fetch the
     // remaining text online and overlay the installed data over the response.
     assertRangeSize(reference.startAyah,reference.endAyah,300,'Quran range');
     try{
       const online=await this.fetchOnline(reference,translation,ctx);
-      return this.mergeOffline(online,reference,translation,offline);
+      return this.mergeOffline(online.result,reference,translation,offline,online.source,ctx);
     }catch(error){
       const fallback=this.buildResult(reference,translation,offline.arabic,offline.translations);
-      if(fallback) return fallback;
+      if(fallback) {
+        for(const ayah of fallback.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'offline',databaseId:`quranpedia:translation-${translation.id}`});
+        return fallback;
+      }
       throw error;
     }
   }
 
-  private async fetchOnline(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
+  private async fetchOnline(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<{result:QuranResult;source:'online'|'cache'}>{
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){
         const cached=await this.cache.get<QuranResult>(key);
-        if(cached) return this.sliceResult(structuredClone(cached.value),reference);
+        if(cached) return {result:this.sliceResult(structuredClone(cached.value),reference),source:'cache'};
       }
       const [arabicRaw,translationRaw]=await Promise.all([
         this.http.getJson<unknown>(`${BASE}/mushafs/${MUSHAF_ID}/${reference.surah}`,ctx.signal),
@@ -235,7 +241,7 @@ export class QuranpediaProvider implements QuranProvider {
         source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:translationRaw.json?`${BASE}/translation/${encodeURIComponent(translation.id)}/${reference.surah}`:`${BASE}/mushafs/${MUSHAF_ID}/${reference.surah}`,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
       };
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
-      return this.sliceResult(structuredClone(result),reference);
+      return {result:this.sliceResult(structuredClone(result),reference),source:'online'};
     });
   }
 
@@ -305,8 +311,11 @@ export class QuranpediaProvider implements QuranProvider {
   }
 
   /** Installed values win; online fills any text the offline source does not have. */
-  private mergeOffline(online:QuranResult,reference:QuranReference,translation:TranslationDefinition,offline:OfflineQuranData):QuranResult{
-    if(!offline.arabic.size&&!offline.translations.size) return online;
+  private mergeOffline(online:QuranResult,reference:QuranReference,translation:TranslationDefinition,offline:OfflineQuranData,onlineSource:'online'|'cache',ctx:FetchContext):QuranResult{
+    if(!offline.arabic.size&&!offline.translations.size) {
+      for(const ayah of online.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:onlineSource});
+      return online;
+    }
     const ayahs=new Map<number,Ayah>();
     for(const ayah of online.ayahs) ayahs.set(ayah.reference.startAyah,{...ayah});
     for(let number=reference.startAyah;number<=reference.endAyah;number++){
@@ -323,7 +332,12 @@ export class QuranpediaProvider implements QuranProvider {
       }
       ayahs.set(number,next);
     }
-    return {...online,reference,ayahs:[...ayahs.values()].sort((a,b)=>a.reference.startAyah-b.reference.startAyah)};
+    const merged={...online,reference,ayahs:[...ayahs.values()].sort((a,b)=>a.reference.startAyah-b.reference.startAyah)};
+    for(const ayah of merged.ayahs){
+      const offlineTranslation=offline.translations.has(ayah.reference.startAyah);
+      ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:offlineTranslation?'offline':onlineSource,...(offlineTranslation?{databaseId:`quranpedia:translation-${translation.id}`}:{})});
+    }
+    return merged;
   }
 
   async healthCheck(ctx:FetchContext):Promise<ProviderHealth>{

@@ -49,30 +49,41 @@ export class QuranProjectProvider implements QuranProvider {
     if(translation.providerId!==this.metadata.id || !TRANSLATIONS.some(item=>item.id===translation.id)) throw new AppError('Translation belongs to a different provider.','validation');
     const numbers=Array.from({length:reference.endAyah-reference.startAyah+1},(_,index)=>reference.startAyah+index);
     const cached=new Map<number,CachedAyah>();
+    const sources=new Map<number,'online'|'cache'>();
 
     // Installed offline data is authoritative and takes priority over runtime cache/network.
     const offlineRaw=await this.offline?.getJson<unknown>('quran-project:complete',String(reference.surah));
     if(offlineRaw!==null&&offlineRaw!==undefined){
       const parsed=parseQuranProjectChapter(offlineRaw,reference);
       this.seedChapter(parsed,reference,translation,cached);
+      for(const number of numbers) if(cached.has(number)) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:number,source:'offline',databaseId:'quran-project:complete'});
       return this.buildResult(reference,translation,cached,'offline');
     }
 
     if(this.cacheEnabled()){
       const entries=await Promise.all(numbers.map(async number=>({number,entry:await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translation.id))})));
-      for(const {number,entry} of entries) if(entry?.value) cached.set(number,structuredClone(entry.value));
+      for(const {number,entry} of entries) if(entry?.value) {
+        cached.set(number,structuredClone(entry.value));
+        sources.set(number,'cache');
+      }
     }
     const missing=numbers.filter(number=>!this.hasComplete(cached.get(number)?.ayah));
 
     if(missing.length&&shouldFetchWholeQuranSurah(reference,missing.length,1,1,3)){
       const parsed=await this.loadChapter(reference.surah,ctx,reference);
       this.seedChapter(parsed,reference,translation,cached);
+      for(const number of numbers) sources.set(number,'online');
     } else if(missing.length){
       const fetched=await mapWithConcurrency(missing,4,number=>this.fetchVerse(reference.surah,number,translation,ctx));
-      for(const value of fetched) cached.set(value.ayah.reference.startAyah,value);
+      for(const value of fetched) {
+        const number=value.ayah.reference.startAyah;
+        cached.set(number,value);
+        sources.set(number,'online');
+      }
       if(this.cacheEnabled()) for(const value of fetched) await setCacheBestEffort(this.cache,{version:1,key:this.cacheKey(reference.surah,value.ayah.reference.startAyah,translation.id),storedAt:Date.now(),value});
     }
 
+    for(const number of numbers) if(cached.has(number)) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:number,source:sources.get(number)??'online'});
     return this.buildResult(reference,translation,cached,'online');
   }
 

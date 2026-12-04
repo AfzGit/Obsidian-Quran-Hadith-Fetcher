@@ -73,13 +73,20 @@ export class QuranUnlockedProvider implements QuranProvider {
       const surahEntry=await this.cache.get<QuranResult>(this.surahCacheKey(reference.surah,translation.id));
       if(surahEntry?.value){
         const ayahs=surahEntry.value.ayahs.filter(ayah=>numbers.includes(ayah.reference.startAyah));
-        if(ayahs.length===numbers.length) return this.withReference(surahEntry.value,reference,ayahs);
+        if(ayahs.length===numbers.length) {
+          for(const ayah of ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'cache'});
+          return this.withReference(surahEntry.value,reference,ayahs);
+        }
       }
     }
     const cached=new Map<number,CachedAyah>();
+    const sources=new Map<number,'online'|'cache'>();
     if(this.cacheEnabled()){
       const entries=await Promise.all(numbers.map(async number=>({number,entry:await this.cache.get<CachedAyah>(this.cacheKey(reference.surah,number,translation.id))})));
-      for(const {number,entry} of entries) if(entry?.value) cached.set(number,structuredClone(entry.value));
+      for(const {number,entry} of entries) if(entry?.value) {
+        cached.set(number,structuredClone(entry.value));
+        sources.set(number,'cache');
+      }
     }
     const missing=numbers.filter(number=>!cached.has(number));
     if(missing.length){
@@ -90,6 +97,7 @@ export class QuranUnlockedProvider implements QuranProvider {
         for(const ayah of result.ayahs){
           const value={surahName:result.surahName,ayah};
           cached.set(ayah.reference.startAyah,value);
+          sources.set(ayah.reference.startAyah,'online');
           if(this.cacheEnabled()) writes.push(setCacheBestEffort(this.cache,{version:1,key:this.cacheKey(reference.surah,ayah.reference.startAyah,translation.id),storedAt:Date.now(),value}));
         }
       }
@@ -102,6 +110,7 @@ export class QuranUnlockedProvider implements QuranProvider {
     }
     const ayahs=numbers.map(number=>cached.get(number)?.ayah).filter((ayah):ayah is Ayah=>Boolean(ayah));
     if(ayahs.length!==numbers.length) throw new AppError('No Quran text was found for the selected reference.','parse');
+    for(const ayah of ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:sources.get(ayah.reference.startAyah)??'online'});
     const first=cached.get(reference.startAyah);
     return {kind:'quran',reference,surahName:first?.surahName??`Surah ${reference.surah}`,ayahs,source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:this.makeSourceUrl(reference,translation.id),retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name}};
   }

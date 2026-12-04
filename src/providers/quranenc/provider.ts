@@ -105,12 +105,19 @@ export class QuranEncProvider implements QuranProvider {
   async fetchQuran(reference:QuranReference,translation:TranslationDefinition,ctx:FetchContext):Promise<QuranResult>{
     if(translation.providerId!==this.metadata.id) throw new AppError('Translation belongs to a different provider.','validation');
     const offline=await this.fetchOffline(reference,translation);
-    if(offline) return offline;
+    if(offline) {
+      for(const ayah of offline.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'offline',databaseId:`quranenc:${translation.id}`});
+      return offline;
+    }
     const key=makeCacheKey({provider:this.metadata.id,surah:reference.surah,translation:translation.id});
     return this.loads.run(key,async()=>{
       if(this.cacheEnabled()){
         const cached=await this.cache.get<QuranResult>(key);
-        if(cached) return this.sliceResult(structuredClone(cached.value),reference);
+        if(cached) {
+          const sliced=this.sliceResult(structuredClone(cached.value),reference);
+          for(const ayah of sliced.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'cache'});
+          return sliced;
+        }
       }
       const url=`${BASE}/translation/sura/${encodeURIComponent(translation.id)}/${reference.surah}`;
       const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as {result?:unknown};
@@ -135,7 +142,9 @@ export class QuranEncProvider implements QuranProvider {
         source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:url,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
       };
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
-      return this.sliceResult(structuredClone(result),reference);
+      const sliced=this.sliceResult(structuredClone(result),reference);
+      for(const ayah of sliced.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'online'});
+      return sliced;
     });
   }
 

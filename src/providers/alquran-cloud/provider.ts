@@ -66,10 +66,14 @@ export class AlQuranCloudProvider implements QuranProvider {
     if (translation.providerId !== this.metadata.id) throw new AppError('Translation belongs to a different provider.', 'validation');
     const numbers = Array.from({length: reference.endAyah - reference.startAyah + 1}, (_, index) => reference.startAyah + index);
     const cached = new Map<number, CachedAyah>();
+    const sources = new Map<number, 'online' | 'cache'>();
 
     if (this.cacheEnabled()) {
       const entries = await Promise.all(numbers.map(async number => ({ number, entry: await this.cache.get<CachedAyah>(this.cacheKey(reference.surah, number, translation.id)) })));
-      for (const {number, entry} of entries) if (entry?.value) cached.set(number, structuredClone(entry.value));
+      for (const {number, entry} of entries) if (entry?.value) {
+        cached.set(number, structuredClone(entry.value));
+        sources.set(number, 'cache');
+      }
     }
 
     const missing = numbers.filter(number => !this.hasComplete(cached.get(number)?.ayah));
@@ -80,9 +84,14 @@ export class AlQuranCloudProvider implements QuranProvider {
           this.loadSurah(reference.surah, translation.id, ctx),
         ]);
         this.seedFromSurahs(reference.surah, reference, translation, arabicRaw, translationRaw, cached);
+        for (const number of numbers) sources.set(number, 'online');
       } else {
         const fetched = await mapWithConcurrency(missing, 4, number => this.fetchAyah(reference.surah, number, translation, ctx));
-        for (const value of fetched) cached.set(value.ayah.reference.startAyah, value);
+        for (const value of fetched) {
+          const number=value.ayah.reference.startAyah;
+          cached.set(number, value);
+          sources.set(number, 'online');
+        }
         if (this.cacheEnabled()) {
           for (const value of fetched) await setCacheBestEffort(this.cache, {version:1,key:this.cacheKey(reference.surah, value.ayah.reference.startAyah, translation.id),storedAt:Date.now(),value});
         }
@@ -91,6 +100,7 @@ export class AlQuranCloudProvider implements QuranProvider {
 
     const ayahs = numbers.map(number => cached.get(number)?.ayah).filter((ayah): ayah is Ayah => Boolean(ayah));
     if (ayahs.length !== numbers.length || !ayahs.some(ayah => ayah.arabic || ayah.translation)) throw new AppError('No Quran text was found for the selected reference.', 'parse');
+    for (const ayah of ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:sources.get(ayah.reference.startAyah) ?? 'online'});
     const first = cached.get(reference.startAyah);
     return {
       kind:'quran', reference, surahName:first?.surahName ?? `Surah ${reference.surah}`, ayahs,
