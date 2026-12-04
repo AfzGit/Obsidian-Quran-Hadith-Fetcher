@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.11
+
+- Moved debug output to the top of the preview as a top-level `> [!Bug] Debug` callout instead of appending a nested callout at the end.
+- Range changes now replace/update the existing debug block instead of adding another copy.
+
 ## 1.9.10
 
 - Renamed the unnumbered side-by-side Quran range mode to **Side-by-side using tables**. The two numbered variants keep their existing labels.

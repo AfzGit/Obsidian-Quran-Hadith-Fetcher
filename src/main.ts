@@ -6,7 +6,7 @@ import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
-import { appendDebugCallout as formatDebugCallout } from './core/debug';
+import { prependDebugCallout as formatDebugCallout } from './core/debug';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
@@ -1184,7 +1184,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           debugLines.push(`Tafsir resource: ${tafsirDebug.resource}`);
           debugLines.push(...tafsirDebug.requestLines);
         }
-        markdown=this.appendDebugCallout(markdown,debugLines);
+        markdown=this.prependDebugCallout(markdown,debugLines);
       }
       const modal=preview ?? new PreviewModal(
         this.app,
@@ -1392,7 +1392,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       : [`${providerId}:${collectionId}`];
   }
 
-  private appendDebugCallout(markdown:string,lines:readonly string[]):string {
+  private prependDebugCallout(markdown:string,lines:readonly string[]):string {
     if(!this.pluginSettings.debugMode || !lines.length) return markdown;
     return formatDebugCallout(markdown,lines);
   }
@@ -1665,7 +1665,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         else debugLines.push(local ? 'Source: cache' : 'Source: online');
         for(const url of debugResourceUrls) debugLines.push(`Resource: ${url}`);
         debugLines.push(...this.debugRequestLines(debugStart));
-        finalMarkdown=this.appendDebugCallout(finalMarkdown,debugLines);
+        finalMarkdown=this.prependDebugCallout(finalMarkdown,debugLines);
       }
       target.setMarkdown(finalMarkdown);
 

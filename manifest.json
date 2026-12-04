@@ -1,7 +1,7 @@
 {
 	"id": "quran-hadith-fetcher",
 	"name": "Quran and Hadith Fetcher",
-	"version": "1.9.10",
+	"version": "1.9.11",
 	"minAppVersion": "1.9.0",
 	"description": "Fetch and insert Quran and Hadith passages from selectable online providers or installed offline databases, with previews, links, formatting, and text conversions.",
 	"author": "AfzGit",
