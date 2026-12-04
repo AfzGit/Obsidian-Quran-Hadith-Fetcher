@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prependDebugCallout } from '../../core/debug.js';
+import { debugSourceLines, prependDebugCallout } from '../../core/debug.js';
 
 test('debug output is a top-level Bug callout before the result', () => {
   const out = prependDebugCallout('> [!Quote] [Surah Al-Baqarah, 2:255]', [
@@ -16,6 +16,42 @@ test('debug output is a top-level Bug callout before the result', () => {
       + '> - Fetched: GET https://api.quranpedia.net/v1/translation/1948/2\n'
       + '\n'
       + '> [!Quote] [Surah Al-Baqarah, 2:255]',
+  );
+});
+
+test('debug output supports nested list lines', () => {
+  const out = prependDebugCallout('> [!Quote] Title', [
+    '🧩 Provider: hadith-api (hadith-api)',
+    '📚 Sources:',
+    '  - ✅ 1: online',
+    '  - ❌ 2: failed',
+  ]);
+  assert.equal(
+    out,
+    '> [!Bug] Debug\n'
+      + '> - 🧩 Provider: hadith-api (hadith-api)\n'
+      + '> - 📚 Sources:\n'
+      + '>   - ✅ 1: online\n'
+      + '>   - ❌ 2: failed\n'
+      + '\n'
+      + '> [!Quote] Title',
+  );
+});
+
+test('per-item sources report mixed origins in input order', () => {
+  assert.deepEqual(
+    debugSourceLines([
+      { position: 2, source: 'cache' },
+      { position: 1, source: 'online' },
+      { position: 3, source: 'offline (hadith-api:bukhari:eng)' },
+      { position: 4, source: 'online', error: 'ERROR: HTTP Code 404' },
+    ]),
+    [
+      '  - ✅ 1: 🌐 online',
+      '  - ✅ 2: ⚡ cache',
+      '  - ✅ 3: 💾 offline (hadith-api:bukhari:eng)',
+      '  - ❌ 4: 🌐 online — ERROR: HTTP Code 404',
+    ],
   );
 });
 

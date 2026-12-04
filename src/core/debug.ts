@@ -6,10 +6,34 @@
 export function prependDebugCallout(markdown: string, lines: readonly string[]): string {
   const cleaned = stripDebugBlocks(markdown);
   if (!lines.length) return cleaned;
-  return `> [!Bug] Debug\n${lines.map(line => `> - ${line}`).join('\n')}\n\n${cleaned}`.trimEnd();
+  const body = lines
+    .map(line => line.startsWith('  ') ? `> ${line}` : `> - ${line}`)
+    .join('\n');
+  return `> [!Bug] Debug\n${body}\n\n${cleaned}`.trimEnd();
 }
 
 const DEBUG_TITLE = '> [!Bug] Debug';
+
+export interface DebugSourceStatus {
+  position: number;
+  source: string;
+  error?: string;
+}
+
+/**
+ * Format per-item source lines for a range. Success and failure use distinct
+ * markers so a mixed online/offline/cache fetch is readable at a glance.
+ */
+export function debugSourceLines(items: readonly DebugSourceStatus[]): string[] {
+  return [...items]
+    .sort((a, b) => a.position - b.position)
+    .map(item => {
+      const icon = item.source.startsWith('offline') ? '💾' : item.source === 'cache' ? '⚡' : '🌐';
+      const status = item.error ? '❌' : '✅';
+      const detail = item.error ? ` — ${item.error.replace(/\s*\n\s*/gu, ' ')}` : '';
+      return `  - ${status} ${item.position}: ${icon} ${item.source}${detail}`;
+    });
+}
 
 function stripDebugBlocks(markdown: string): string {
   let text = markdown;

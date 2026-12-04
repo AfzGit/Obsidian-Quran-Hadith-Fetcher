@@ -6,7 +6,7 @@ import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
-import { prependDebugCallout as formatDebugCallout } from './core/debug';
+import { debugSourceLines, prependDebugCallout as formatDebugCallout } from './core/debug';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
@@ -55,6 +55,12 @@ import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
+
+interface HadithDebugItem {
+  index:number;
+  source:string;
+  error?:unknown;
+}
 
 function clampQuranReference(reference:QuranReference):QuranReference {
   const max=AYAH_COUNTS[reference.surah-1] ?? 1;
@@ -1171,18 +1177,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       progress?.('formatting');
       let markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
       if(this.pluginSettings.debugMode && opts.debugText !== false){
-        const debugLines=[`Provider: ${provider.metadata.name} (${provider.metadata.id})`];
+        const debugLines=[`🧩 Provider: ${provider.metadata.name} (${provider.metadata.id})`];
         const offlineLine=await this.debugOfflineLine(this.quranOfflineCandidates(provider.metadata.id,translation.id));
-        if(offlineLine) debugLines.push('Source: offline',offlineLine);
-        else debugLines.push(local ? 'Source: cache' : 'Source: online');
-        debugLines.push(`Resource: ${providerResourceUrl}`);
-        debugLines.push(...quranRequestLines);
+        if(offlineLine) debugLines.push('✅ 💾 Source: offline',`💾 ${offlineLine}`);
+        else debugLines.push(`✅ ${local ? '⚡ Source: cache' : '🌐 Source: online'}`);
+        debugLines.push(`🔗 Resource: ${providerResourceUrl}`);
+        debugLines.push(...quranRequestLines.map(line=>`📡 ${line}`));
         if(tafsirDebug){
-          debugLines.push(`Tafsir: ${tafsirDebug.name} (${tafsirDebug.provider})`);
-          if(tafsirDebug.offlineLine) debugLines.push('Tafsir source: offline',tafsirDebug.offlineLine);
-          else debugLines.push(tafsirDebug.local ? 'Tafsir source: cache' : 'Tafsir source: online');
-          debugLines.push(`Tafsir resource: ${tafsirDebug.resource}`);
-          debugLines.push(...tafsirDebug.requestLines);
+          debugLines.push(`📖 Tafsir: ${tafsirDebug.name} (${tafsirDebug.provider})`);
+          if(tafsirDebug.offlineLine) debugLines.push('✅ 💾 Tafsir source: offline',`💾 ${tafsirDebug.offlineLine}`);
+          else debugLines.push(tafsirDebug.local ? '✅ ⚡ Tafsir source: cache' : '✅ 🌐 Tafsir source: online');
+          debugLines.push(`🔗 Tafsir resource: ${tafsirDebug.resource}`);
+          debugLines.push(...tafsirDebug.requestLines.map(line=>`📡 ${line}`));
         }
         markdown=this.prependDebugCallout(markdown,debugLines);
       }
@@ -1368,6 +1374,47 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       lines.push(line);
     }
     return lines;
+  }
+
+  /**
+   * Format the progressive Hadith debug block. Only items that have settled are
+   * listed, so the callout starts small and grows as each source becomes known.
+   */
+  private hadithDebugLines(
+    providerName:string,
+    providerId:string,
+    items:ReadonlyMap<number,HadithDebugItem>,
+    resourceUrls:ReadonlySet<string>,
+    requestStart:number,
+  ):string[] {
+    const lines=[`🧩 Provider: ${providerName} (${providerId})`];
+    if(items.size){
+      lines.push('📚 Sources:');
+      lines.push(...debugSourceLines([...items.values()].map(item=>({
+        position:item.index+1,
+        source:item.source,
+        ...(item.error!==undefined ? {error:errorToNotice(item.error)} : {}),
+      }))));
+    }
+    for(const url of resourceUrls) lines.push(`🔗 Resource: ${url}`);
+    for(const line of this.debugRequestLines(requestStart)) lines.push(`📡 ${line}`);
+    return lines;
+  }
+
+  private async hadithItemIsCached(provider:import('./domain/provider').HadithProvider,reference:HadithReference,translationId:string):Promise<boolean> {
+    try {
+      return (await provider.isRangeCached?.([reference],translationId)) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async hadithItemSource(provider:import('./domain/provider').HadithProvider,reference:HadithReference,translationId:string,cachedBefore:boolean):Promise<string> {
+    const installed=await this.installedOfflineIds();
+    const offlineId=this.hadithOfflineCandidates(provider.metadata.id,reference.collectionId,translationId)
+      .find(id=>installed.has(id));
+    if(offlineId) return `offline (${offlineId})`;
+    return cachedBefore ? 'cache' : 'online';
   }
 
   private async debugOfflineLine(candidateIds:readonly string[]):Promise<string|undefined> {
@@ -1616,17 +1663,36 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         throw new AppError(`Hadith fetch limit is ${this.pluginSettings.hadithFetchLimit} hadiths.`,'validation');
       }
 
+      const debugEnabled=this.pluginSettings.debugMode && opts.debugText !== false;
       const debugStart=this.debugRequestStart();
       const debugResourceUrls=new Set<string>();
+      const debugItems=new Map<number,HadithDebugItem>();
+      const buildPreviewMarkdown=()=>{
+        let markdown=compose();
+        if(debugEnabled && debugItems.size){
+          markdown=this.prependDebugCallout(markdown,this.hadithDebugLines(
+            provider.metadata.name,
+            provider.metadata.id,
+            debugItems,
+            debugResourceUrls,
+            debugStart,
+          ));
+        }
+        return markdown;
+      };
       let firstError:unknown=undefined;
       let offlineError:OfflineDatabaseRequiredError|undefined=undefined;
       await mapWithConcurrency(items.map((reference,index)=>({reference,index})),4,async item=>{
         if(!isCurrent() || offlineError) return;
+        const cachedBefore=debugEnabled ? await this.hadithItemIsCached(provider,item.reference,translation.id) : false;
+        let itemError:unknown=undefined;
         try{
           const outcome=await fetchHadithReferencesWithMisses(provider,[item.reference],translation,{signal},Number.POSITIVE_INFINITY);
           if(!isCurrent()) return;
           const resourceUrl=resourceUrlFor?.(item.reference);
           if(resourceUrl) debugResourceUrls.add(resourceUrl);
+          if(!outcome.results.length) itemError=outcome.missing[0]?.error
+            ?? new AppError('The selected provider returned no Hadith for this reference.','parse');
           const block=this.formatHadithOutcome(outcome,collections,opts,provider,resourceUrl);
           sections.set(item.index,block || formatHadithFailureCallout({
             collectionName:this.hadithCollectionName(collections,item.reference.collectionId),
@@ -1636,6 +1702,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           }));
         }catch(error){
           if(!isCurrent()) return;
+          itemError=error;
           if(error instanceof OfflineDatabaseRequiredError) offlineError ??= error;
           else firstError ??= error;
           const resourceUrl=resourceUrlFor?.(item.reference);
@@ -1647,7 +1714,17 @@ export default class QuranHadithFetcherPlugin extends Plugin {
             ...(resourceUrl ? {resourceUrl} : {}),
           }));
         }finally{
-          if(isCurrent()) target.setMarkdown(compose());
+          if(isCurrent()){
+            if(debugEnabled){
+              const source=await this.hadithItemSource(provider,item.reference,translation.id,cachedBefore);
+              if(isCurrent()) debugItems.set(item.index,{
+                index:item.index,
+                source,
+                ...(itemError!==undefined ? {error:itemError} : {}),
+              });
+            }
+            if(isCurrent()) target.setMarkdown(debugEnabled ? buildPreviewMarkdown() : compose());
+          }
         }
       });
       if(!isCurrent()) return;
@@ -1655,19 +1732,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       progress?.('formatting');
       // Always apply the final composition: a fully cached item can finish without
       // its per-item render becoming the last visible state.
-      let finalMarkdown=compose();
-      if(this.pluginSettings.debugMode && opts.debugText !== false){
-        const providerId=provider.metadata.id;
-        const debugLines=[`Provider: ${provider.metadata.name} (${providerId})`];
-        const collectionIds=[...new Set(clamped.map(reference=>reference.collectionId))];
-        const offlineLine=await this.debugOfflineLine(collectionIds.flatMap(collectionId=>this.hadithOfflineCandidates(providerId,collectionId,translation.id)));
-        if(offlineLine) debugLines.push('Source: offline',offlineLine);
-        else debugLines.push(local ? 'Source: cache' : 'Source: online');
-        for(const url of debugResourceUrls) debugLines.push(`Resource: ${url}`);
-        debugLines.push(...this.debugRequestLines(debugStart));
-        finalMarkdown=this.prependDebugCallout(finalMarkdown,debugLines);
-      }
-      target.setMarkdown(finalMarkdown);
+      target.setMarkdown(debugEnabled ? buildPreviewMarkdown() : compose());
 
       if(offlineError){
         void this.promptForOfflineCollection(offlineError,()=>{
