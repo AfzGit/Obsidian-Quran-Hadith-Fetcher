@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.9
+
+- Side-by-side Quran tables now remove the translation or Arabic column when that output is disabled, instead of leaving an empty column.
+
 ## 1.9.8
 
 - Renamed the three table-aligned Quran range modes to **Side-by-side**, **Side-by-side with n.o (AR)**, and **Side-by-side with n.o (EN)**.

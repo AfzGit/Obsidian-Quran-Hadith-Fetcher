@@ -187,33 +187,43 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
   const tableMode = mode === 'table-aligned' || mode === 'table-aligned-numbered' || mode === 'table-aligned-numbered-alt';
 
   if (tableMode) {
+    const columns: Array<'translation' | 'arabic' | 'number'> = [];
+    if (mode === 'table-aligned') {
+      if (options.english) columns.push('translation');
+      if (options.arabic) columns.push('arabic');
+    } else if (mode === 'table-aligned-numbered') {
+      if (options.english) columns.push('translation');
+      if (options.arabic) columns.push('arabic');
+      columns.push('number');
+    } else {
+      columns.push('number');
+      if (options.english) columns.push('translation');
+      if (options.arabic) columns.push('arabic');
+    }
     const rows: string[][] = [];
     for (const ayah of ayahs) {
       const translation = options.english && ayah.translation
         ? quranTranslationText(ayah, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(ayah.reference.startAyah))
         : '';
       const arabicText = options.arabic && ayah.arabic ? ayah.arabic : '';
-      // A row with neither side has nothing to show; an empty side by itself is
-      // still a valid translation-only or Arabic-only row.
+      // A row with neither selected side has nothing to show; an empty side by
+      // itself is still a valid translation-only or Arabic-only row.
       if (!translation && !arabicText) continue;
       const number = ayah.reference.startAyah;
-      const translationCell = tableCellText(translation);
-      const arabicCell = tableCellText(arabicText);
-      if (mode === 'table-aligned') rows.push([translationCell, arabicCell]);
-      else if (mode === 'table-aligned-numbered') rows.push([translationCell, arabicCell, formatAyahDigits(number, true)]);
-      else rows.push([String(number), translationCell, arabicCell]);
+      const cells = {
+        translation: tableCellText(translation),
+        arabic: tableCellText(arabicText),
+        number: mode === 'table-aligned-numbered' ? formatAyahDigits(number, true) : String(number),
+      };
+      rows.push(columns.map(column => cells[column]));
     }
     if (rows.length) {
-      const alignments: TableAlignment[] = mode === 'table-aligned'
-        ? ['left', 'right']
-        : mode === 'table-aligned-numbered'
-          ? ['left', 'right', 'right']
-          : ['left', 'left', 'right'];
-      const headers = mode === 'table-aligned'
-        ? ['Translation', 'Arabic']
-        : mode === 'table-aligned-numbered'
-          ? ['Translation', 'Arabic', '#']
-          : ['#', 'Translation', 'Arabic'];
+      const headers = columns.map(column => column === 'translation' ? 'Translation' : column === 'arabic' ? 'Arabic' : '#');
+      const alignments: TableAlignment[] = columns.map(column => {
+        if (column === 'translation') return 'left';
+        if (column === 'arabic') return 'right';
+        return mode === 'table-aligned-numbered-alt' ? 'left' : 'right';
+      });
       // Tables read best after a blank quoted line, matching the documented layout.
       lines.push(prefixCallout(cfg) ? separator : '');
       lines.push(wrapLine(tableRow(headers), linePrefix, cfg.lineSuffix));

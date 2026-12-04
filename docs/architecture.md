@@ -314,7 +314,7 @@ Provider results are normalized before formatting:
 4. `formatQuran`, `formatHadith`, or `formatHadithRange` builds Markdown.
 5. The preview target displays or inserts the Markdown.
 
-Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The side-by-side range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, and keep each Ayah on one row.
+Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The side-by-side range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, keep each Ayah on one row, and remove the translation or Arabic column when that output is disabled.
 
 Debug mode appends a nested `> > [!Bug]` callout after the formatted result. The HTTP client keeps a bounded request log so diagnostics can name the exact URLs used for the fetch; offline results add the installed database ID and vault-relative database folder instead of pretending a network URL was used.
 

@@ -141,6 +141,32 @@ test('Quran table-aligned modes render one row per ayah',()=>{
   assert.match(alt,/> \| # \| Translation \| Arabic \|\n> \| :--- \| :--- \| ---: \|\n> \| 255 \| EN1 \| AR1 \|\n> \| 256 \| EN2 \| AR2 \|\n> \| 257 \| EN3 \| AR3 \|/);
 });
 
+test('Quran side-by-side modes drop unselected columns',()=>{
+  const noTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned'});
+  assert.match(noTranslation,/> \| Arabic \|\n> \| ---: \|\n> \| AR1 \|/);
+  assert.doesNotMatch(noTranslation,/\| Translation/);
+
+  const noArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.match(noArabic,/> \| Translation \|\n> \| :--- \|\n> \| EN1 \|/);
+  assert.doesNotMatch(noArabic,/\| Arabic/);
+
+  const numberedNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned-numbered'});
+  assert.match(numberedNoTranslation,/> \| Arabic \| # \|\n> \| ---: \| ---: \|\n> \| AR1 \| ٢٥٥ \|/);
+  assert.doesNotMatch(numberedNoTranslation,/\| Translation/);
+
+  const numberedNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned-numbered'});
+  assert.match(numberedNoArabic,/> \| Translation \| # \|\n> \| :--- \| ---: \|\n> \| EN1 \| ٢٥٥ \|/);
+  assert.doesNotMatch(numberedNoArabic,/\| Arabic/);
+
+  const altNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  assert.match(altNoTranslation,/> \| # \| Arabic \|\n> \| :--- \| ---: \|\n> \| 255 \| AR1 \|/);
+  assert.doesNotMatch(altNoTranslation,/\| Translation/);
+
+  const altNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  assert.match(altNoArabic,/> \| # \| Translation \|\n> \| :--- \| :--- \|\n> \| 255 \| EN1 \|/);
+  assert.doesNotMatch(altNoArabic,/\| Arabic/);
+});
+
 test('Quran table-aligned modes leave cells unwrapped',()=>{
   const cfg={...DEFAULT_FORMATTING,quranAyahOpen:'«',quranAyahClose:'»'};
   const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
