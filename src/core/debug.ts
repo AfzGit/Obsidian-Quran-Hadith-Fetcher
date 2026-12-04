@@ -15,7 +15,8 @@ export function prependDebugCallout(markdown: string, lines: readonly string[]):
 const DEBUG_TITLE = '> [!Bug] Debug';
 
 export interface DebugSourceStatus {
-  position: number;
+  order: number;
+  label: string;
   source: string;
   error?: string;
 }
@@ -26,12 +27,12 @@ export interface DebugSourceStatus {
  */
 export function debugSourceLines(items: readonly DebugSourceStatus[]): string[] {
   return [...items]
-    .sort((a, b) => a.position - b.position)
+    .sort((a, b) => a.order - b.order)
     .map(item => {
       const icon = item.source.startsWith('offline') ? '💾' : item.source === 'cache' ? '⚡' : '🌐';
       const status = item.error ? '❌' : '✅';
       const detail = item.error ? ` — ${item.error.replace(/\s*\n\s*/gu, ' ')}` : '';
-      return `  - ${status} ${item.position}: ${icon} ${item.source}${detail}`;
+      return `  - ${status} ${item.label}: ${icon} ${item.source}${detail}`;
     });
 }
 

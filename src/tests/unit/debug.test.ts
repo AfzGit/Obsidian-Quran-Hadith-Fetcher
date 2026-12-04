@@ -23,16 +23,16 @@ test('debug output supports nested list lines', () => {
   const out = prependDebugCallout('> [!Quote] Title', [
     '🧩 Provider: hadith-api (hadith-api)',
     '📚 Sources:',
-    '  - ✅ 1: online',
-    '  - ❌ 2: failed',
+    '  - ✅ Sahih Al-Bukhari 12: online',
+    '  - ❌ Sahih Al-Bukhari 13: failed',
   ]);
   assert.equal(
     out,
     '> [!Bug] Debug\n'
       + '> - 🧩 Provider: hadith-api (hadith-api)\n'
       + '> - 📚 Sources:\n'
-      + '>   - ✅ 1: online\n'
-      + '>   - ❌ 2: failed\n'
+      + '>   - ✅ Sahih Al-Bukhari 12: online\n'
+      + '>   - ❌ Sahih Al-Bukhari 13: failed\n'
       + '\n'
       + '> [!Quote] Title',
   );
@@ -41,16 +41,16 @@ test('debug output supports nested list lines', () => {
 test('per-item sources report mixed origins in input order', () => {
   assert.deepEqual(
     debugSourceLines([
-      { position: 2, source: 'cache' },
-      { position: 1, source: 'online' },
-      { position: 3, source: 'offline (hadith-api:bukhari:eng)' },
-      { position: 4, source: 'online', error: 'ERROR: HTTP Code 404' },
+      { order: 2, label: 'Sahih Al-Bukhari 13', source: 'cache' },
+      { order: 1, label: 'Sahih Al-Bukhari 12', source: 'online' },
+      { order: 3, label: 'Sahih Muslim 204a', source: 'offline (hadith-api:muslim:eng)' },
+      { order: 4, label: 'Sahih Al-Bukhari 14', source: 'online', error: 'ERROR: HTTP Code 404' },
     ]),
     [
-      '  - ✅ 1: 🌐 online',
-      '  - ✅ 2: ⚡ cache',
-      '  - ✅ 3: 💾 offline (hadith-api:bukhari:eng)',
-      '  - ❌ 4: 🌐 online — ERROR: HTTP Code 404',
+      '  - ✅ Sahih Al-Bukhari 12: 🌐 online',
+      '  - ✅ Sahih Al-Bukhari 13: ⚡ cache',
+      '  - ✅ Sahih Muslim 204a: 💾 offline (hadith-api:muslim:eng)',
+      '  - ❌ Sahih Al-Bukhari 14: 🌐 online — ERROR: HTTP Code 404',
     ],
   );
 });

@@ -58,6 +58,7 @@ import { OfflineDatabaseRequiredError } from './domain/offline';
 
 interface HadithDebugItem {
   index:number;
+  label:string;
   source:string;
   error?:unknown;
 }
@@ -1391,7 +1392,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(items.size){
       lines.push('📚 Sources:');
       lines.push(...debugSourceLines([...items.values()].map(item=>({
-        position:item.index+1,
+        order:item.index+1,
+        label:item.label,
         source:item.source,
         ...(item.error!==undefined ? {error:errorToNotice(item.error)} : {}),
       }))));
@@ -1719,6 +1721,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
               const source=await this.hadithItemSource(provider,item.reference,translation.id,cachedBefore);
               if(isCurrent()) debugItems.set(item.index,{
                 index:item.index,
+                label:`${this.hadithCollectionName(collections,item.reference.collectionId)} ${hadithReferenceLabel([item.reference])}`,
                 source,
                 ...(itemError!==undefined ? {error:itemError} : {}),
               });
