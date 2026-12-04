@@ -6,7 +6,7 @@ Quran and Hadith Fetcher is an Obsidian plugin that fetches Quran Ayaat and Ahad
 
 | **Quran** | **Hadith** |
 |---|---|
-| <img width="1267" height="965" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" height="967" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
+| <img width="1267" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
 
 It supports multiple languages, translations, and Ahadith books (depending on the provider).
 
@@ -33,11 +33,11 @@ Run these commands in the command palette (`Ctrl-p`)
 
 | Commands | Provider Settings |
 |---|---|
-| <img width="714" height="687" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
+| <img width="714" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
 
 | Offline Databases Support | Offline Database Downloader |
 |---|---|
-| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="553" height="629" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
+| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="553" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
  |
 
 | Text Conversions | Auto-format
@@ -168,9 +168,9 @@ Most provider result caches are bounded, in-memory caches and can be disabled in
 
 ## Output and text conversions
 
-Each fetch lets you choose Arabic text, the selected translation text (the toggle is labeled with the configured translation language, such as **French Text**), links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default "Sahih" grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, alternating Arabic and English with numbering, as numbered line-by-line blocks with all Arabic Ayahs first and the numbered English translations after, or as **Side-by-side**, **Side-by-side with n.o (AR)**, and **Side-by-side with n.o (EN)** table layouts with labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`) and optional Arabic-Indic or Western ayah numbering. Side-by-side tables drop the translation or Arabic column when that output is disabled. Quran footnotes can be included for providers that expose them: Quran Unlocked, QuranEnc, and Quranpedia. The footnotes toggle is hidden when the selected provider has no footnote data. Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
+Each fetch lets you choose Arabic text, the selected translation text (the toggle is labeled with the configured translation language, such as **French Text**), links, and Hadith grading where available. Bukhari and Muslim also show a grading toggle for the default "Sahih" grade used when a provider supplies no grade, so you can hide or include that fallback. Quran ranges can be displayed line by line, merged with numbers before each Ayah, merged in a Mushaf-like layout with numbers after each Ayah, alternating Arabic and English, alternating Arabic and English with numbering, as numbered line-by-line blocks with all Arabic Ayahs first and the numbered English translations after, or as **Side-by-side using tables**, **Side-by-side with n.o (AR)**, and **Side-by-side with n.o (EN)** table layouts with labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`) and optional Arabic-Indic or Western ayah numbering. Side-by-side tables drop the translation or Arabic column when that output is disabled. Quran footnotes can be included for providers that expose them: Quran Unlocked, QuranEnc, and Quranpedia. The footnotes toggle is hidden when the selected provider has no footnote data. Hadith output can separate the chain of narration (Isnaad) from the text; hadith-api English text with a colon immediately followed by text is split onto its own quoted line. Formatting settings include a default-on traditional terminology option for Sahih, Hasan, and Isnaad.
 
-**Debug mode** is off by default in **Settings → General**. When enabled, fetched Quran, Hadith, and Tafsir output ends with a nested `> > [!Bug] Debug` callout listing the provider, resource URL, each full request URL, and the offline database ID and vault path when local data supplied the result.
+**Debug mode** is off by default at the bottom of **Settings → General**. When enabled, fetched Quran and Hadith output options show a **Debug text** toggle. With Debug text on, the output ends with a nested `> > [!Bug] Debug` callout listing the provider, resource URL, each full request URL, and the offline database ID and vault path when local data supplied the result.
 
 Text conversions run on fetched text before formatting. Settings can normalize common ﷺ salutations, convert variants of the Sahaba honorific, simplify selected transliteration marks, and apply enabled English replacement rules in their configured order. The Quran Arabic text path only applies the Arabic salutation normalization; English replacement rules are not applied to Arabic text. Conversions can be disabled with the master **Toggle Text Conversions** setting or command.
 

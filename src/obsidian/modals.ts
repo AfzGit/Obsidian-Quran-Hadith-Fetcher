@@ -273,7 +273,7 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string},
+    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string;debugMode?:boolean},
     private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
     private readonly onBack?:()=>void,
   ){super(app);}
@@ -283,7 +283,7 @@ export class OptionsModal extends Modal {
     this.contentEl.empty();
     this.titleEl.setText('Output options');
     const opts:OutputOptions={...this.initial};
-    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir',label:string,enabled:boolean,description?:string)=>{
+    const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'debugText',label:string,enabled:boolean,description?:string)=>{
       const setting=new Setting(this.contentEl).setName(label);
       if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
@@ -311,13 +311,15 @@ export class OptionsModal extends Modal {
             'alternate':'Alternate Arabic / English',
             'alternate-numbered':'Alternate Arabic / English with Numbering',
             'numbered':'Line by line with numbering',
-            'table-aligned':'Side-by-side',
+            'table-aligned':'Side-by-side using tables',
             'table-aligned-numbered':'Side-by-side with n.o (AR)',
             'table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
           })
           .setValue(opts.quranRangeMode)
           .onChange(v=>{opts.quranRangeMode=v as OutputOptions['quranRangeMode'];}));
     }
+
+    if(this.capabilities.debugMode) make('debugText','Debug text',true,'Include the debug callout for this fetch. Global Debug mode must also be enabled.');
 
     const row=this.contentEl.createDiv({cls:'qhf-modal-actions'});
     if(this.onBack){
@@ -408,6 +410,7 @@ export interface AllInOneOptions {
   tafsirId:string;
   tafsirLanguage:string;
   quranFootnotesAvailable:boolean;
+  debugMode:boolean;
   initialTab:'quran'|'hadith';
   initialSurah?:number;
   initialAyah?:string;
@@ -440,6 +443,7 @@ export class AllInOneModal extends Modal {
   private tafsirLanguage:string;
   private tafsirLanguageToken=0;
   private quranFootnotesAvailable:boolean;
+  private debugMode:boolean;
   private quranPane!:HTMLElement;
   private hadithPane!:HTMLElement;
   private surahSelect!:HTMLSelectElement;
@@ -468,6 +472,7 @@ export class AllInOneModal extends Modal {
     this.tafsirId=config.tafsirId;
     this.tafsirLanguage=config.tafsirLanguage;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable;
+    this.debugMode=config.debugMode;
   }
 
   override onOpen():void{
@@ -565,13 +570,14 @@ export class AllInOneModal extends Modal {
       languageSelect.replaceChildren(new Option('Loading…',''));
     });
     void this.loadTafsirOptions(bookSelect,languageSelect);
+    if(this.debugMode) this.toggle(this.quranPane,'Debug text',()=>this.quranOptions.debugText,value=>{this.quranOptions.debugText=value;});
     const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
     setSettingNameIcon(formattingSetting,'text');
     formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
-        'table-aligned':'Side-by-side','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
+        'table-aligned':'Side-by-side using tables','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];}));
@@ -619,6 +625,7 @@ export class AllInOneModal extends Modal {
     this.toggle(this.hadithPane,languageTextLabel(this.config.hadithLanguage ?? 'en'),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;});
     if(this.hadithGradingAvailable) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;});
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;});
+    if(this.debugMode) this.toggle(this.hadithPane,'Debug text',()=>this.hadithOptions.debugText,value=>{this.hadithOptions.debugText=value;});
   }
 
   private async changeTafsirProvider(id:string):Promise<void>{

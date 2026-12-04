@@ -134,6 +134,7 @@ export interface OutputOptions {
   quranFootnotes: boolean;
   tafsir: boolean;
   hadithSeparateIsnad: boolean;
+  debugText: boolean;
 }
 
 export interface TranslationDefinition {

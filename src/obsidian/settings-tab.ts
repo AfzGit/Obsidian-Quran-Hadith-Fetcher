@@ -232,29 +232,6 @@ export class FetcherSettingTab extends PluginSettingTab {
         }));
     void this.renderQuranTranslationSelectors(containerEl,this.plugin.pluginSettings.quranProvider,token);
 
-    const tafsirProviders=this.plugin.getTafsirProviderSummaries();
-    new Setting(containerEl)
-      .setName('Tafsir provider')
-      .setDesc('Choose the source used for Tafsir explanations.')
-      .addDropdown(d=>{
-        for(const provider of tafsirProviders) d.addOption(provider.id,provider.name);
-        d.setValue(this.plugin.pluginSettings.tafsirProvider).onChange(async value=>{
-          this.plugin.pluginSettings.tafsirProvider=value;
-          try{
-            const tafsirs=await this.plugin.listTafsirs(value);
-            const preferred=preferredTafsirDefinition(tafsirs);
-            this.plugin.pluginSettings.tafsirId=preferred?.id ?? '';
-            this.plugin.pluginSettings.tafsirLanguage=preferred?.language ?? 'en';
-          }catch{
-            this.plugin.pluginSettings.tafsirId='';
-            this.plugin.pluginSettings.tafsirLanguage='en';
-          }
-          await this.plugin.saveSettings();
-          this.refreshAfterSettingsChange();
-        });
-      });
-    void this.renderTafsirSelectors(containerEl,this.plugin.pluginSettings.tafsirProvider,token);
-
     new Setting(containerEl)
       .setName('Quran link website')
       .setDesc('Choose the website used in the generated Quran link. In custom templates, $surah inserts the Surah number, $ayah inserts the first Ayah, and $ayahlast inserts the last Ayah of a range.')
@@ -284,6 +261,33 @@ export class FetcherSettingTab extends PluginSettingTab {
         });
     }
 
+    containerEl.createEl('hr');
+
+    const tafsirProviders=this.plugin.getTafsirProviderSummaries();
+    new Setting(containerEl)
+      .setName('Tafsir provider')
+      .setDesc('Choose the source used for Tafsir explanations.')
+      .addDropdown(d=>{
+        for(const provider of tafsirProviders) d.addOption(provider.id,provider.name);
+        d.setValue(this.plugin.pluginSettings.tafsirProvider).onChange(async value=>{
+          this.plugin.pluginSettings.tafsirProvider=value;
+          try{
+            const tafsirs=await this.plugin.listTafsirs(value);
+            const preferred=preferredTafsirDefinition(tafsirs);
+            this.plugin.pluginSettings.tafsirId=preferred?.id ?? '';
+            this.plugin.pluginSettings.tafsirLanguage=preferred?.language ?? 'en';
+          }catch{
+            this.plugin.pluginSettings.tafsirId='';
+            this.plugin.pluginSettings.tafsirLanguage='en';
+          }
+          await this.plugin.saveSettings();
+          this.refreshAfterSettingsChange();
+        });
+      });
+    void this.renderTafsirSelectors(containerEl,this.plugin.pluginSettings.tafsirProvider,token);
+
+    containerEl.createEl('hr');
+
     new Setting(containerEl)
       .setName('Hadith content provider')
       .setDesc('Choose the source used to retrieve Hadith text, translations, and grading where supported. The provider project URL is shown for reference. URL: ' + (this.plugin.getHadithProviderSummaries().find(p=>p.id===this.plugin.pluginSettings.hadithProvider)?.url ?? 'Unknown'))
@@ -305,34 +309,6 @@ export class FetcherSettingTab extends PluginSettingTab {
 
   private renderGeneralSettings(containerEl:HTMLElement):void {
     new Setting(containerEl)
-      .setName('Cache fetched content')
-      .setDesc('Reuse previously fetched content before making a network request.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.cacheEnabled).onChange(async v=>{
-        this.plugin.pluginSettings.cacheEnabled=v;
-        await this.plugin.saveSettings();
-      }));
-
-    new Setting(containerEl)
-      .setName('Debug mode')
-      .setDesc('Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.debugMode).onChange(async v=>{
-        this.plugin.pluginSettings.debugMode=v;
-        await this.plugin.saveSettings();
-      }));
-
-    new Setting(containerEl)
-      .setName('Keyboard access keys')
-      .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.')
-      .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysEnabled).onChange(async v=>{
-        this.plugin.pluginSettings.accessKeysEnabled=v;
-        await this.plugin.saveSettings();
-      }));
-
-    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Cached and installed offline results are not limited.', 'quranFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Cached and installed offline results, including Sunnah.com (December dataset), are not limited.', 'hadithFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Cached and installed Tafsir results are not limited.', 'tafsirFetchLimit');
-
-    new Setting(containerEl)
       .setName('Offline databases')
       .setDesc('Download databases for offline-only use. The manager opens instantly with installed databases and the saved catalog; use Refresh Catalog there to fetch the newest list.')
       .addButton(b=>{
@@ -344,6 +320,37 @@ export class FetcherSettingTab extends PluginSettingTab {
           await this.plugin.openOfflineDatabaseManager();
         } catch(error) { new Notice(error instanceof Error ? error.message : 'Could not load offline databases.'); }
         finally { b.setDisabled(false); }
+        });
+      });
+
+    new Setting(containerEl)
+      .setName('Command palette commands')
+      .setDesc('Choose which plugin commands appear in Obsidian’s command palette.')
+      .addButton(b=>{
+        b.setButtonText('Configure');
+        setButtonIcon(b.buttonEl,'command');
+        b.onClick(()=>{
+        const items=COMMAND_DEFINITIONS.map(command=>({id:command.id,name:command.name,enabled:this.plugin.pluginSettings.commandVisibility[command.id] !== false}));
+        new CommandVisibilityModal(this.app,items,async enabled=>{
+          this.plugin.pluginSettings.commandVisibility={...this.plugin.pluginSettings.commandVisibility,...enabled};
+          await this.plugin.saveSettings();
+        }).open();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName('Check provider health')
+      .setDesc('Check all configured providers concurrently and list any failures with their HTTP or error code.')
+      .addButton(b=>{
+        b.setButtonText('Check now');
+        setButtonIcon(b.buttonEl,'activity');
+        b.onClick(async()=>{
+        b.setDisabled(true);
+        new Notice('Checking provider health…');
+        try{
+          const results=await this.healthChecks();
+          new Notice(formatHealthReport(results), 15000);
+        } finally { b.setDisabled(false); }
         });
       });
 
@@ -368,35 +375,32 @@ export class FetcherSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Check provider health')
-      .setDesc('Check all configured providers concurrently and list any failures with their HTTP or error code.')
-      .addButton(b=>{
-        b.setButtonText('Check now');
-        setButtonIcon(b.buttonEl,'activity');
-        b.onClick(async()=>{
-        b.setDisabled(true);
-        new Notice('Checking provider health…');
-        try{
-          const results=await this.healthChecks();
-          new Notice(formatHealthReport(results), 15000);
-        } finally { b.setDisabled(false); }
-        });
-      });
+      .setName('Cache fetched content')
+      .setDesc('Reuse previously fetched content before making a network request.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.cacheEnabled).onChange(async v=>{
+        this.plugin.pluginSettings.cacheEnabled=v;
+        await this.plugin.saveSettings();
+      }));
 
     new Setting(containerEl)
-      .setName('Command palette commands')
-      .setDesc('Choose which plugin commands appear in Obsidian’s command palette.')
-      .addButton(b=>{
-        b.setButtonText('Configure');
-        setButtonIcon(b.buttonEl,'command');
-        b.onClick(()=>{
-        const items=COMMAND_DEFINITIONS.map(command=>({id:command.id,name:command.name,enabled:this.plugin.pluginSettings.commandVisibility[command.id] !== false}));
-        new CommandVisibilityModal(this.app,items,async enabled=>{
-          this.plugin.pluginSettings.commandVisibility={...this.plugin.pluginSettings.commandVisibility,...enabled};
-          await this.plugin.saveSettings();
-        }).open();
-        });
-      });
+      .setName('Keyboard access keys')
+      .setDesc('Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.accessKeysEnabled).onChange(async v=>{
+        this.plugin.pluginSettings.accessKeysEnabled=v;
+        await this.plugin.saveSettings();
+      }));
+
+    this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Cached and installed offline results are not limited.', 'quranFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Cached and installed offline results, including Sunnah.com (December dataset), are not limited.', 'hadithFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Cached and installed Tafsir results are not limited.', 'tafsirFetchLimit');
+
+    new Setting(containerEl)
+      .setName('Debug mode')
+      .setDesc('Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.')
+      .addToggle(t=>t.setValue(this.plugin.pluginSettings.debugMode).onChange(async v=>{
+        this.plugin.pluginSettings.debugMode=v;
+        await this.plugin.saveSettings();
+      }));
   }
 
   private renderFetchLimitSetting(containerEl:HTMLElement,name:string,description:string,key:'quranFetchLimit'|'hadithFetchLimit'|'tafsirFetchLimit'):void {

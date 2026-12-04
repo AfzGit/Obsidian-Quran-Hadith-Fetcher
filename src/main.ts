@@ -898,6 +898,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       tafsirId:()=>this.pluginSettings.tafsirId,
       tafsirLanguage:()=>this.pluginSettings.tafsirLanguage,
       quranFootnotesSupported:()=>this.quranFootnotesSupported(),
+      debugMode:()=>this.pluginSettings.debugMode,
       accessKeysEnabled:()=>this.pluginSettings.accessKeysEnabled,
       setQuranProvider:id=>this.setQuranProvider(id),
       setHadithProvider:id=>this.setHadithProvider(id),
@@ -968,6 +969,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       tafsirId:this.pluginSettings.tafsirId,
       tafsirLanguage:this.pluginSettings.tafsirLanguage,
       quranFootnotesAvailable:this.quranFootnotesSupported(),
+      debugMode:this.pluginSettings.debugMode,
       initialTab:state?.tab ?? this.pluginSettings.lastAllInOneTab,
       initialSurah:state?.surah ?? this.pluginSettings.lastAllInOneSurah,
       initialAyah:state?.ayah ?? this.pluginSettings.lastAllInOneAyah,
@@ -1076,7 +1078,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.openCommandModal('quran-flow', new OptionsModal(
       this.app,
       initialOptions,
-      {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true, translationLanguage:this.pluginSettings.quranLanguage},
+      {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true, translationLanguage:this.pluginSettings.quranLanguage, debugMode:this.pluginSettings.debugMode},
       async (options,progress) => {
         await this.saveLastOptions('quran', options);
         await this.fetchAndInsertQuran(editor, ref, id, signal, options, undefined, undefined, progress);
@@ -1168,7 +1170,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       transformed.source.providerId = provider.metadata.id;
       progress?.('formatting');
       let markdown = formatQuran(transformed, {...this.pluginSettings.formatting, showLink:opts.link}, opts);
-      if(this.pluginSettings.debugMode){
+      if(this.pluginSettings.debugMode && opts.debugText !== false){
         const debugLines=[`Provider: ${provider.metadata.name} (${provider.metadata.id})`];
         const offlineLine=await this.debugOfflineLine(this.quranOfflineCandidates(provider.metadata.id,translation.id));
         if(offlineLine) debugLines.push('Source: offline',offlineLine);
@@ -1436,6 +1438,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         grading:provider.capabilities.grading || refs.some(ref=>['bukhari','muslim'].includes(ref.collectionId.toLowerCase())),
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
         translationLanguage:this.pluginSettings.hadithLanguage,
+        debugMode:this.pluginSettings.debugMode,
       },
       async (options,progress) => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections, undefined, undefined, progress); },
       collection ? () => this.chooseHadithReference(editor,collection,collections,id,signal,initialValue,initialProviderReference) : undefined,
@@ -1653,7 +1656,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       // Always apply the final composition: a fully cached item can finish without
       // its per-item render becoming the last visible state.
       let finalMarkdown=compose();
-      if(this.pluginSettings.debugMode){
+      if(this.pluginSettings.debugMode && opts.debugText !== false){
         const providerId=provider.metadata.id;
         const debugLines=[`Provider: ${provider.metadata.name} (${providerId})`];
         const collectionIds=[...new Set(clamped.map(reference=>reference.collectionId))];

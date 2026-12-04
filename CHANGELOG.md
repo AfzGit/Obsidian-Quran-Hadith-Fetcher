@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.10
+
+- Renamed the unnumbered side-by-side Quran range mode to **Side-by-side using tables**. The two numbered variants keep their existing labels.
+- Reordered General settings so Offline databases, Command palette commands, provider health, Smart Download, and missing-book prompts come first; Debug mode now sits at the bottom after the fetch limits.
+- Reordered Provider settings into Quran, Tafsir, and Hadith sections with separators, and moved Quran link website below Quran translation.
+- Added a per-fetch **Debug text** output option that appears when global Debug mode is on. It can include or omit the debug callout for that fetch.
+- Removed image height attributes from README gallery images and aligned multi-image cell widths.
+
 ## 1.9.9
 
 - Side-by-side Quran tables now remove the translation or Arabic column when that output is disabled, instead of leaving an empty column.

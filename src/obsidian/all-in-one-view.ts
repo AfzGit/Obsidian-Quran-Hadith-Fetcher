@@ -45,6 +45,7 @@ export interface AllInOneViewHost {
   tafsirId():string;
   tafsirLanguage():string;
   quranFootnotesSupported():boolean;
+  debugMode():boolean;
   accessKeysEnabled():boolean;
   setQuranProvider(id:string):Promise<void>;
   setHadithProvider(id:string):Promise<void>;
@@ -249,13 +250,14 @@ export class AllInOneView extends ItemView {
       languageSelect.replaceChildren(new Option('Loading…',''));
     });
     void this.loadTafsirOptions(bookSelect,languageSelect);
+    if(this.host.debugMode()) this.toggle(this.quranPane,'Debug text',()=>this.quranOptions.debugText,value=>{this.quranOptions.debugText=value;},()=>this.saveQuranOptions());
     const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
     setSettingNameIcon(formattingSetting,'text');
     formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
         'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
         'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
-        'table-aligned':'Side-by-side','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
+        'table-aligned':'Side-by-side using tables','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
       })
       .setValue(this.quranOptions.quranRangeMode)
       .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];void this.saveQuranOptions();}));
@@ -313,6 +315,7 @@ export class AllInOneView extends ItemView {
     this.toggle(this.hadithPane,languageTextLabel(this.host.hadithLanguage()),()=>this.hadithOptions.english,value=>{this.hadithOptions.english=value;},()=>this.saveHadithOptions());
     if(capabilities.grading) this.toggle(this.hadithPane,'Grading',()=>this.hadithOptions.grading,value=>{this.hadithOptions.grading=value;},()=>this.saveHadithOptions());
     this.toggle(this.hadithPane,'Insert link',()=>this.hadithOptions.link,value=>{this.hadithOptions.link=value;},()=>this.saveHadithOptions());
+    if(this.host.debugMode()) this.toggle(this.hadithPane,'Debug text',()=>this.hadithOptions.debugText,value=>{this.hadithOptions.debugText=value;},()=>this.saveHadithOptions());
   }
 
   private syncProviderReferenceVisibility():void{

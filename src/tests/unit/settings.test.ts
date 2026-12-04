@@ -54,7 +54,9 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.tafsir,false);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.debugText,true);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
+  assert.equal(DEFAULT_SETTINGS.lastHadithOptions.debugText,true);
   assert.equal(DEFAULT_SETTINGS.tafsirProvider,'tafsir-spa5k');
   assert.equal(DEFAULT_SETTINGS.tafsirId,'en-tafisr-ibn-kathir');
   assert.equal(DEFAULT_SETTINGS.tafsirLanguage,'en');
@@ -79,6 +81,12 @@ test('migration preserves the Mushaf-like merged Quran range mode',()=>{
 test('migration keeps debug mode opt-in',()=>{
   assert.equal(migrateSettings({schemaVersion:15}).debugMode,false);
   assert.equal(migrateSettings({schemaVersion:15,debugMode:true} as never).debugMode,true);
+});
+
+test('migration preserves the per-fetch debug text preference',()=>{
+  const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,debugText:false},lastHadithOptions:{...DEFAULT_SETTINGS.lastHadithOptions,debugText:false}});
+  assert.equal(migrated.lastQuranOptions.debugText,false);
+  assert.equal(migrated.lastHadithOptions.debugText,false);
 });
 
 test('migration preserves the table-aligned Quran range modes',()=>{
