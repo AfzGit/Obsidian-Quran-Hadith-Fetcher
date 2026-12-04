@@ -6,7 +6,7 @@ Quran and Hadith Fetcher is an Obsidian plugin that fetches Quran Ayaat and Ahad
 
 | **Quran** | **Hadith** |
 |---|---|
-| <img width="1267" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
+| <img width="1252" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
 
 It supports multiple languages, translations, and Ahadith books (depending on the provider).
 
@@ -33,11 +33,11 @@ Run these commands in the command palette (`Ctrl-p`)
 
 | Commands | Provider Settings |
 |---|---|
-| <img width="714" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
+| <img width="350" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
 
 | Offline Databases Support | Offline Database Downloader |
 |---|---|
-| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="553" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
+| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="350" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
  |
 
 | Text Conversions | Auto-format
