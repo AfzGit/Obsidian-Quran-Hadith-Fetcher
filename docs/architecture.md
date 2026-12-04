@@ -73,7 +73,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 
 | Module | Responsibility |
 |---|---|
-| `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing |
+| `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing, and bounded 403 response bodies for provider-specific fallbacks |
 | `operation.ts` | Cancels the previous user operation when a new one starts; prevents stale results from updating the editor |
 | `cache.ts` | Bounded LRU memory cache, single-flight network de-duplication, persistent cache abstractions, cache-key generation |
 | `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
@@ -133,6 +133,8 @@ Parsing and validation are separate so modals can validate input and providers r
 - Hadith API (pages.dev)
 
 Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
+
+hadith-api normally reads per-Hadith editions from jsDelivr. A 403 whose body reports the 150 MB package-size limit is distinguishable from a real authorization failure, so the same `edition/number` path is retried through `github.com/.../raw/1/` and `raw.githubusercontent.com`. Other 401/403/429 responses keep the original fail-fast behavior.
 
 Quran Unlocked's legacy `?json` route has the same failure mode: it returns the reader HTML page. `QuranUnlockedProvider` uses the supported MCP `lookup_quran_ayah` and `lookup_quran_translation` tools instead. Arabic and default English come from one call, a non-default translation adds one call, and nearby ayahs are fetched concurrently and cached per ayah.
 
@@ -249,7 +251,7 @@ The entry generator and providers therefore never reconstruct a database by fetc
 
 The old `src/core/database-backup.ts` and `scripts/backup-databases.cjs` remain as legacy tooling for the historical dated `database-backup-*` release. The plugin runtime no longer reads that release.
 
-Before display, `core/offline-catalog.ts` normalizes language labels to full names and infers ISO codes from declared values or the trailing label, dropping unknown values. `core/offline-filter.ts` is the single type/language filter used by the manager: language matching is exact after normalization, a specific language never falls back to all languages, and `core/offline-filter.ts` derives the dropdown's options from the editions that survive the selected type filters. The manager's Language dropdown stores one selection in `offlineLanguageFilter` (`all` by default); a definition is visible when the selection is `all` or one of its languages matches. When an online Hadith fetch fails because of provider availability (network, timeout, retryable HTTP statuses), `main.ts` shows the underlying error and offers to download that collection from the data manifest. If `isInternetUnavailable()` reports a network-level failure, it shows a connection notification and skips the download prompt. Invalid references, missing Hadith numbers, numbers the selected provider does not carry, malformed responses, and validation errors do not offer a download. The prompt stores its enabled state in `promptHadithBookDownload`.
+Before display, `core/offline-catalog.ts` normalizes language labels to full names and infers ISO codes from declared values or the trailing label, dropping unknown values. `core/offline-filter.ts` is the single type/language filter used by the manager: language matching is exact after normalization, a specific language never falls back to all languages, and `core/offline-filter.ts` derives the dropdown's options from the editions that survive the selected type filters. The manager's Language dropdown stores one selection in `offlineLanguageFilter` (`all` by default); a definition is visible when the selection is `all` or one of its languages matches. When an online Hadith fetch fails because of provider availability (network, timeout, retryable HTTP statuses, 403/CDN refusals), `main.ts` shows the underlying error and offers to download that collection from the data manifest. If `isInternetUnavailable()` reports a network-level failure, it shows a connection notification and skips the download prompt. Invalid references, missing Hadith numbers, numbers the selected provider does not carry, malformed responses, and validation errors do not offer a download. The prompt stores its enabled state in `promptHadithBookDownload`.
 
 ## Caching
 
@@ -286,7 +288,7 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 - `access-keys.ts` - Alt/Option access-key controller for modals and the All-in-one view.
 - `icons.ts` - shared Obsidian icon helpers.
 
-The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
+The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. In the rendered view, right-clicking a link copies that link and right-clicking elsewhere copies all links from the preview; the raw view intercepts only a right-click that lands on a link, leaving its normal text context menu elsewhere. Raw Markdown discovery handles inline links, autolinks, and bare URLs with `core/preview-links.ts`. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
 Command dispatch suppresses duplicate in-flight executions of the same command, and command-owned modals are tracked by flow key so a new Quran, Hadith, All-in-one, settings, or offline-manager modal closes the previous modal in that flow instead of stacking.
 

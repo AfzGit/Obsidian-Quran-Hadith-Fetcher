@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.12
+
+- Retried hadith-api edition requests through GitHub raw when jsDelivr refuses the package for exceeding its 150 MB limit, preserving the edition and Hadith path. Normal 403 and rate-limit behavior is unchanged.
+- Offered the existing offline Hadith book download prompt after a 403 or CDN/provider failure, so a blocked online fetch can continue from local data.
+- Added preview right-click link copying: right-click a rendered link to copy it, or right-click elsewhere to copy every link in the preview. Plain-text previews use the same Markdown link discovery.
+
 ## 1.9.11
 
 - Moved debug output to the top of the preview as a top-level `> [!Bug] Debug` callout instead of appending a nested callout at the end.

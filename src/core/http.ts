@@ -222,9 +222,13 @@ export class ObsidianHttpClient implements HttpClient {
           return { status: response.status, value: extract(response), headers };
         }
         if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
-          throw new AppError(response.status === 429
+          const error=new AppError(response.status === 429
             ? `Rate limited by ${providerLabelForUrl(url)} (${url}).`
             : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`, 'http', response.status);
+          // Keep a bounded copy of the body: jsDelivr's package-size refusal is a
+          // plain 403 whose text identifies the one failure a GitHub mirror can fix.
+          if(response.status===403 && response.text) error.responseBody=response.text.slice(0,8000);
+          throw error;
         }
         const delay = retryAfterMs(headers) ?? backoffMs(attempt);
         await sleep(delay, signal);

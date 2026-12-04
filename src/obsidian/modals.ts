@@ -1,6 +1,6 @@
 import { formatScholarName } from '../core/names';
 import { SURAH_NAMES } from '../core/quran';
-import { Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
+import { Menu, Component, FuzzySuggestModal, MarkdownRenderer, Modal, Notice, Setting, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult, type ToggleComponent } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineCatalogInfo, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
@@ -15,6 +15,7 @@ import { parseHadithReferences, parseQuranReference } from '../parsing/reference
 import { setButtonIcon, setSettingNameIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 import { CoalescingRenderQueue } from './render-queue';
+import { findPreviewLinkAt, previewLinkMenuLabel, previewLinksCopyText, type PreviewLink } from '../core/preview-links';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
@@ -969,6 +970,69 @@ export class PreviewModal extends Modal implements PreviewTarget {
     if(this.goToInput) this.goToInput.value=this.currentReference;
     this.syncNavigation();
   }
+  /**
+   * In the rendered preview, right-clicking a link copies that link and
+   * right-clicking elsewhere offers a single "Copy links" action. If there are no
+   * links, the event is left alone so the normal context menu is unchanged.
+   */
+  private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
+    const links=this.previewContextLinks(event);
+    if(!links.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const menu=new Menu();
+    if(links.length===1){
+      const link=links[0]!;
+      menu.addItem(item=>item
+        .setTitle(previewLinkMenuLabel(link))
+        .setIcon('copy')
+        .onClick(()=>{void this.copyPreviewLinks([link]);}));
+    }else{
+      menu.addItem(item=>item
+        .setTitle(`Copy links (${links.length})`)
+        .setIcon('copy')
+        .onClick(()=>{void this.copyPreviewLinks(links);}));
+    }
+    menu.showAtMouseEvent(event);
+  };
+  private previewContextLinks(event:MouseEvent):PreviewLink[]{
+    if(this.renderedView && event.target instanceof Element){
+      const anchor=event.target.closest('a[href]');
+      const href=anchor?.getAttribute('href')?.trim();
+      if(anchor && href && href!=='#' && !href.toLowerCase().startsWith('javascript:')){
+        return [{label:anchor.textContent?.trim() || href,url:href}];
+      }
+      const anchors=this.renderedEl?.querySelectorAll<HTMLAnchorElement>('a[href]');
+      if(anchors?.length){
+        const links:PreviewLink[]=[];
+        const seen=new Set<string>();
+        for(const item of Array.from(anchors)){
+          const value=item.getAttribute('href')?.trim();
+          if(!value || value==='#' || value.toLowerCase().startsWith('javascript:') || seen.has(value)) continue;
+          seen.add(value);
+          links.push({label:item.textContent?.trim() || value,url:value});
+        }
+        if(links.length) return links;
+      }
+    }
+    // In the raw Markdown textarea only intercept a right-click that lands on a
+    // link, leaving the normal cut/copy/paste context menu available elsewhere.
+    const textarea=this.textarea;
+    if(textarea){
+      const link=findPreviewLinkAt(textarea.value,textarea.selectionStart);
+      return link ? [link] : [];
+    }
+    return [];
+  }
+  private async copyPreviewLinks(links:readonly PreviewLink[]):Promise<void>{
+    try{
+      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+      await navigator.clipboard.writeText(previewLinksCopyText(links));
+      new Notice(links.length===1?'Link copied to clipboard.':`${links.length} links copied to clipboard.`);
+    }catch{
+      new Notice(links.length===1?'Could not copy the link to clipboard.':'Could not copy links to clipboard.');
+    }
+  }
   private syncNavigation():void{
     this.previousButton?.toggleClass('qhf-hidden',!this.onPrevious);
     this.nextButton?.toggleClass('qhf-hidden',!this.onNext);
@@ -1003,6 +1067,8 @@ export class PreviewModal extends Modal implements PreviewTarget {
       if(this.renderedView) void this.renderQueue.request();
     });
     this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
+    this.textarea.addEventListener('contextmenu', this.handlePreviewContextMenu);
+    this.renderedEl.addEventListener('contextmenu', this.handlePreviewContextMenu);
     const controls=this.contentEl.createDiv({cls:'qhf-preview-controls'});
     this.goToRow=controls.createDiv({cls:'qhf-preview-goto'});
     this.goToRow.createSpan({text:'Go to:'});

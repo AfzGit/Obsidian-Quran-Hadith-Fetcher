@@ -14,6 +14,17 @@ const BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1';
 const EDITIONS_URL = `${BASE}/editions.min.json`;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * jsDelivr refuses packages over 150 MB with a 403. The body is the only way to
+ * distinguish that CDN limit from a genuine authorization failure, and it is the
+ * one 403 that a GitHub mirror can resolve.
+ */
+function isJsDelivrPackageSizeLimit(url:string,error:unknown):error is AppError {
+  if(!/^https?:\/\/cdn\.jsdelivr\.net(?:\/|$)/iu.test(url)) return false;
+  if(!(error instanceof AppError) || error.kind!=='http' || error.status!==403) return false;
+  return /package size exceeded|configured limit|150\s*mb/iu.test(error.responseBody ?? '');
+}
+
 
 function languageCode(value:string, fallback:string):string {
   const map:Record<string,string>={english:'en',bengali:'bn',french:'fr',indonesian:'id',russian:'ru',turkish:'tr',urdu:'ur',persian:'fa'};
@@ -238,17 +249,36 @@ export class HadithApiProvider implements HadithProvider {
    * the shared HTTP client has already honored Retry-After, and switching mirrors
    * would multiply load during an upstream rate-limit event. Authentication/
    * authorization failures likewise indicate that another mirror will not fix the
-   * request.
+   * request, except for jsDelivr's 150 MB package-size limit.
    */
   private async getEditionHadith(edition: string, hadithNumber: number | string, signal: AbortSignal) {
-    const urls = [
-      `${BASE}/editions/${edition}/${encodeURIComponent(String(hadithNumber))}.min.json`,
-      `${BASE}/editions/${edition}/${encodeURIComponent(String(hadithNumber))}.json`,
-      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${edition}/${encodeURIComponent(String(hadithNumber))}.min.json`,
-      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${edition}/${encodeURIComponent(String(hadithNumber))}.json`,
+    const resourcePath=`${edition}/${encodeURIComponent(String(hadithNumber))}`;
+    const cdnUrls = [
+      `${BASE}/editions/${resourcePath}.min.json`,
+      `${BASE}/editions/${resourcePath}.json`,
     ];
     let lastError: unknown;
-    for (const url of urls) {
+    for (const url of cdnUrls) {
+      if(signal.aborted) throw new DOMException('Aborted','AbortError');
+      try {
+        return await this.http.getJson<unknown>(url, signal);
+      } catch (error) {
+        lastError=error;
+        if(signal.aborted) throw new DOMException('Aborted','AbortError');
+        if(isJsDelivrPackageSizeLimit(url,error)){
+          return this.getEditionHadithFromGithubRaw(resourcePath,signal,error);
+        }
+        if(error instanceof AppError){
+          if(error.kind==='cancelled') throw error;
+          if(error.kind==='http' && [401,403,429].includes(error.status ?? 0)) throw error;
+        }
+      }
+    }
+    const mirrorUrls = [
+      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${resourcePath}.min.json`,
+      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${resourcePath}.json`,
+    ];
+    for (const url of mirrorUrls) {
       if(signal.aborted) throw new DOMException('Aborted','AbortError');
       try {
         return await this.http.getJson<unknown>(url, signal);
@@ -263,6 +293,37 @@ export class HadithApiProvider implements HadithProvider {
     }
     if(lastError) throw lastError instanceof Error ? lastError : new AppError('Hadith API could not return the requested Hadith.','network');
     throw new AppError('Hadith API could not return the requested Hadith.','network');
+  }
+
+  /**
+   * jsDelivr's package-size 403 is not an authorization problem: the same
+   * repository path is available from GitHub's raw endpoint. Try both raw hosts
+   * and both file variants before reporting a size-limit failure.
+   */
+  private async getEditionHadithFromGithubRaw(resourcePath:string,signal:AbortSignal,sizeLimitError:AppError) {
+    const urls = [
+      `https://github.com/fawazahmed0/hadith-api/raw/1/editions/${resourcePath}.min.json`,
+      `https://github.com/fawazahmed0/hadith-api/raw/1/editions/${resourcePath}.json`,
+      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${resourcePath}.min.json`,
+      `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${resourcePath}.json`,
+    ];
+    let lastError:unknown=sizeLimitError;
+    for(const url of urls){
+      if(signal.aborted) throw new DOMException('Aborted','AbortError');
+      try{
+        return await this.http.getJson<unknown>(url,signal);
+      }catch(error){
+        lastError=error;
+        if(signal.aborted) throw new DOMException('Aborted','AbortError');
+        if(error instanceof AppError && error.kind==='cancelled') throw error;
+      }
+    }
+    throw new AppError(
+      `hadith-api could not load ${resourcePath} because jsDelivr's 150 MB package limit blocked the CDN, and the GitHub raw mirrors did not have it.`,
+      'http',
+      403,
+      { cause: lastError },
+    );
   }
 
   async healthCheck(ctx: FetchContext): Promise<ProviderHealth> { const started = performance.now(); try { const r = await this.http.getJson<unknown>(`${BASE}/editions/eng-bukhari/1.min.json`, ctx.signal); return { providerId: this.metadata.id, ok: true, status: r.status, latencyMs: Math.round(performance.now()-started) }; } catch (e) { const err = e as AppError; return { providerId: this.metadata.id, ok:false, status:err.status, latencyMs:Math.round(performance.now()-started), errorKind: ['network','http','timeout','parse','unknown'].includes(err.kind) ? err.kind as 'network'|'http'|'timeout'|'parse'|'unknown' : 'unknown', message:err.userMessage }; } }

@@ -18,7 +18,9 @@ export function shouldOfferOfflineBookDownload(
   if (kind === 'network' || kind === 'timeout') return true;
   if (kind !== 'http') return false;
   if (status === undefined) return true;
-  return status === 408 || status === 425 || status === 429 || status >= 500;
+  // A 403 can come from a CDN package-size refusal or an upstream edge policy;
+  // the offline book is a useful way to continue when the provider blocks us.
+  return status === 403 || status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 /** Hostname shown in download notices; falls back to a generic label. */

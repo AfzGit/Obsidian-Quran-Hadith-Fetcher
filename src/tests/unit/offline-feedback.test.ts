@@ -53,6 +53,7 @@ test('only provider-availability failures offer a book download', () => {
   assert.equal(shouldOfferOfflineBookDownload('http', 500, true), true);
   assert.equal(shouldOfferOfflineBookDownload('http', 503, true), true);
   assert.equal(shouldOfferOfflineBookDownload('http', 408, true), true);
+  assert.equal(shouldOfferOfflineBookDownload('http', 403, true), true);
   assert.equal(shouldOfferOfflineBookDownload('http', undefined, true), true);
   assert.equal(shouldOfferOfflineBookDownload('http', 404, true), false);
   assert.equal(shouldOfferOfflineBookDownload('http', 400, true), false);
