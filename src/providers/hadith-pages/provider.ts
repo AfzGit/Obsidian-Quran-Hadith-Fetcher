@@ -1,6 +1,5 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
@@ -51,7 +50,6 @@ export class HadithPagesProvider implements HadithProvider {
     return COLLECTIONS.map(item=>normalizeHadithCollectionMetadata(item));
   }
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{ return [{...TRANSLATION}]; }
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
 
   /** Per-Hadith runtime cache hits need no network requests. */
   async isRangeCached(references:readonly HadithReference[],_translationId:string):Promise<boolean>{

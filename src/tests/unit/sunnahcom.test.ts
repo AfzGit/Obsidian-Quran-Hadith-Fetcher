@@ -70,13 +70,6 @@ test('Sunnah.com lists the complete offline snapshot and release assets',async()
   const collections=await provider.listCollections({signal:signal()});
   assert.equal(collections.length,17);
   assert.deepEqual(collections.slice(0,3).map(item=>item.id),['bukhari','muslim','nasai']);
-  const definitions=await provider.listOfflineDatabases({signal:signal()});
-  assert.equal(definitions.length,17);
-  const muslim=definitions.find(definition=>definition.id==='sunnahcom:muslim');
-  assert.ok(muslim);
-  assert.ok(muslim.parts[0]?.url.includes(`/download/sunnahcom-${SUNNAHCOM_DATASET_DATE}/`));
-  assert.ok(muslim.parts[0]?.url.endsWith('/muslim.json'));
-  assert.equal(muslim.parts[0]?.fileName,'book.json');
 });
 
 test('Sunnah.com parses tagged Arabic, paragraph English, grades, and a canonical link',async()=>{
@@ -201,8 +194,6 @@ test('Sunnah.com resolves the newest release snapshot for downloads',async()=>{
     },
   };
   const provider=new SunnahComProvider(new FakeOfflineStore(),http);
-  const definitions=await provider.listOfflineDatabases({signal:signal()});
-  assert.ok(definitions.every(definition=>definition.parts[0]?.url.includes('/sunnahcom-2026-12-15/')));
   await assert.rejects(
     () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()}),
     (error:unknown)=>error instanceof OfflineDatabaseRequiredError && error.snapshotDate==='2026-12-15' && error.snapshotTag==='sunnahcom-2026-12-15',

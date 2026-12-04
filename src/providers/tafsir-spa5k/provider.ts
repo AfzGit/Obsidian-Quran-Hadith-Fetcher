@@ -1,5 +1,5 @@
 import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -126,23 +126,6 @@ export class Spa5kTafsirProvider implements TafsirProvider {
       definitions.push({id:slug,name,author,language,providerId:this.metadata.id,groupId,groupName:name});
     }
     return definitions.sort((a,b)=>a.name.localeCompare(b.name)||a.language.localeCompare(b.language));
-  }
-
-  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
-    const tafsirs=await this.listTafsirs(ctx);
-    return tafsirs.map(tafsir=>({
-      id:`${this.metadata.id}:${tafsir.id}`,
-      providerId:this.metadata.id,
-      kind:'tafsir',
-      category:'tafsir',
-      label:`${tafsir.name} — ${languageName(tafsir.language)}`,
-      description:`Complete ${tafsir.name} tafsir for offline use.`,
-      languages:[tafsir.language],
-      parts:Array.from({length:TOTAL_SURAHS},(_,index)=>{
-        const surah=index+1;
-        return {id:`surah-${surah}`,label:`Surah ${surah}`,url:`${BASE}/${encodeURIComponent(tafsir.id)}/${surah}.json`,fileName:`surah-${surah}.json`};
-      }),
-    }));
   }
 
   /** True when the whole surah payload is already in the runtime cache. */

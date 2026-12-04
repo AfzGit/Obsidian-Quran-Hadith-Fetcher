@@ -167,11 +167,10 @@ Commit `.json.gz` dataset files under `data/` (or a dedicated data branch) befor
 Build a manifest locally:
 
 ```bash
-node scripts/prepare-data-assets.mjs --source Databases --out data
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 ```
 
-`prepare-data-assets.mjs` converts the legacy flat backup bundles into gzipped data-release files and a metadata map.
+Place your `.json.gz` datasets in `data/` and provide metadata manually before building the manifest.
 
 Upload only changed dataset files and the manifest:
 
@@ -188,10 +187,6 @@ Or run **Actions → Publish offline data** with one of these input patterns:
 - Preview only: keep `dry_run` enabled
 
 The workflow downloads the current manifest, validates all paths and IDs before processing, uploads only changed assets plus the manifest, and prints added/updated/unchanged/removed counts. Removed datasets remain as tombstones, so their historical assets are not deleted. Restoring one reuses or increments its version from the tombstone.
-
-### Legacy dated database backups
-
-The old `database-backup-YYYY-MM-DD` tooling remains available for the historical backup release but is no longer used by the plugin runtime. `scripts/backup-databases.cjs` still writes `Databases/index.json` and flat `<database-id>.json` bundles for those dated releases. Do not use it for new discovery; publish through the `data` manifest instead.
 
 ## Ongoing maintenance
 

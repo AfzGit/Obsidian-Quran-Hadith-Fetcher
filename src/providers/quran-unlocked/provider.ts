@@ -1,6 +1,5 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
@@ -51,7 +50,6 @@ export class QuranUnlockedProvider implements QuranProvider {
   private readonly rangeLoads = new SingleFlight<QuranResult>();
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true) {}
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
-  async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> { return []; }
 
   /** True when the whole surah or every requested ayah is already cached. */
   async isRangeCached(reference: QuranReference, translationId: string): Promise<boolean> {

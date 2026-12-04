@@ -1,6 +1,6 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
@@ -84,34 +84,6 @@ export class QuranApiProvider implements QuranProvider {
     this.translationsCache=unique;
     this.translationsCachedAt=Date.now();
     return unique.map(x=>({...x}));
-  }
-
-  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]> {
-    const translations=await this.listTranslations(ctx);
-    return [
-      {
-        id:'quran-api:arabic',
-        providerId:this.metadata.id,
-        kind:'quran',
-        category:'quran',
-        categories:['quran'],
-        label:'Quran Arabic — Quran Academy',
-        description:'Complete Arabic Quran edition for offline use; shared by all Quran API translations.',
-        languages:['ar'],
-        parts:[{id:'arabic',label:'Arabic Quran',url:`${BASE}/editions/${ARABIC_EDITION}.min.json`,fileName:'arabic.json'}],
-      },
-      ...translations.map(t=>({
-        id:`quran-api:${t.id}`,
-        providerId:this.metadata.id,
-        kind:'quran' as const,
-        category:'quran-translation' as const,
-        categories:['quran-translation'] as const,
-        label:`${t.author ?? t.name} — ${languageName(t.language)}`,
-        description:`Complete ${languageName(t.language)} translation for offline use.`,
-        languages:[t.language],
-        parts:[{id:'translation',label:`${t.author ?? t.name}`,url:`${BASE}/editions/${encodeURIComponent(t.id)}.min.json`,fileName:'translation.json'}],
-      })),
-    ];
   }
 
   /** True when every ayah in the range is already cached with Arabic and text. */

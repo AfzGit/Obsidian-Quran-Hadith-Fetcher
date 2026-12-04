@@ -1,6 +1,6 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithGrade, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
@@ -90,17 +90,6 @@ export class HadithDatasetsProvider implements HadithProvider {
     return COLLECTIONS.map(({id,name,providerId,author})=>normalizeHadithCollectionMetadata({id,name,providerId,author}));
   }
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{return [{...TRANSLATION}];}
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
-    return COLLECTIONS.map(collection=>({
-      id:`hadith-datasets:${collection.id}`,
-      providerId:this.metadata.id,
-      kind:'hadith',
-      label:collection.name,
-      description:`Arabic and English Hadith database for ${collection.name} from the pinned meeAtif/hadith_datasets snapshot.`,
-      languages:['ar','en'],
-      parts:[{id:'book',label:collection.name,url:this.bookUrl(collection.id),fileName:'book.json'}],
-    }));
-  }
 
   /** Whole-book cache hits (installed, memory, or persistent) never touch the network. */
   async isRangeCached(references:readonly HadithReference[],_translationId:string):Promise<boolean>{

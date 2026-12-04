@@ -1,17 +1,13 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { languageName, normalizeLanguageCode } from '../../core/languages';
-import { parseCsv } from '../../core/csv';
-import { querySqlite } from '../../core/sqlite';
+import { normalizeLanguageCode } from '../../core/languages';
 
 const BASE='https://quranenc.com/api/v1';
-const DOWNLOADS='https://quranenc.com/downloads';
 const CATALOG=`${BASE}/translations/list/`;
-const ARABIC_ZIP=`${DOWNLOADS}/assets/Hafs_20.zip`;
 const TRANSLATIONS:Array<{id:string;language:string;name:string}>=[
   {id:'english_hilali_khan',language:'en',name:'Hilali and Khan'},
   {id:'english_saheeh',language:'en',name:'Noor International Center'},
@@ -23,9 +19,6 @@ interface CatalogTranslation {
   key?:unknown;
   language_iso_code?:unknown;
   title?:unknown;
-  version?:unknown;
-  database_url?:unknown;
-  database_uncompressed_url?:unknown;
 }
 
 interface EncAyah { aya?:unknown; arabic_text?:unknown; translation?:unknown; footnotes?:unknown; }
@@ -53,16 +46,6 @@ interface OfflineTranslationRow {
 
 function isRecord(value:unknown):value is Record<string,unknown> {
   return typeof value==='object'&&value!==null&&!Array.isArray(value);
-}
-
-/** Installed bundles store JSON text even when the part was originally SQLite. */
-function isSqliteDatabase(bytes:Uint8Array):boolean {
-  const magic='SQLite format 3\0';
-  if(bytes.length<magic.length) return false;
-  for(let index=0;index<magic.length;index++){
-    if(bytes[index]!==magic.charCodeAt(index)) return false;
-  }
-  return true;
 }
 
 /** Read the rows array from a JSON mirror, accepting an optional format marker. */
@@ -105,35 +88,6 @@ export class QuranEncProvider implements QuranProvider {
       // Fall back to the built-in English catalog below.
     }
     return TRANSLATIONS.map(item=>({...item,providerId:this.metadata.id}));
-  }
-  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
-    const definitions:OfflineDatabaseDefinition[]=[{
-      id:'quranenc:arabic',providerId:this.metadata.id,kind:'quran',category:'quran',categories:['quran'],
-      label:'QuranEnc — Arabic Quran (Hafs)',description:'Official QuranEnc Hafs Arabic text and font package.',languages:['ar'],
-      parts:[{id:'archive',label:'Hafs_20.zip',url:ARABIC_ZIP,fileName:'Hafs_20.zip',format:'zip'}],
-    }];
-    let catalog:CatalogTranslation[]=[];
-    try{catalog=await this.loadCatalog(ctx);}catch{catalog=[];}
-    for(const item of catalog){
-      const key=typeof item.key==='string'?item.key:undefined;
-      const title=typeof item.title==='string'&&item.title.trim()?item.title.trim():key;
-      const language=normalizeLanguageCode(typeof item.language_iso_code==='string'?item.language_iso_code:'en');
-      const zip=typeof item.database_url==='string'?item.database_url:undefined;
-      const sqlite=typeof item.database_uncompressed_url==='string'?item.database_uncompressed_url:undefined;
-      if(!key||!title||(!zip&&!sqlite)) continue;
-      const entryName=sqlite ? decodeURIComponent(new URL(sqlite).pathname.split('/').pop() ?? `${key}.sqlite`) : `${key}.sqlite`;
-      const version=typeof item.version==='string'?item.version:undefined;
-      definitions.push({
-        id:`quranenc:${key}`,providerId:this.metadata.id,kind:'quran',category:'quran-translation',categories:['quran-translation'],
-        label:`${title} — ${languageName(language)}`,
-        description:`Official QuranEnc SQLite translation${version?` version ${version}`:''}.`,
-        languages:[language],
-        parts:[zip
-          ? {id:'database',label:title,url:zip,fileName:'database.sqlite',format:'zip',archiveEntry:entryName}
-          : {id:'database',label:title,url:sqlite!,fileName:'database.sqlite',format:'binary'}],
-      });
-    }
-    return definitions;
   }
 
   /** True when the cached surah response already covers the requested range. */
@@ -213,25 +167,9 @@ export class QuranEncProvider implements QuranProvider {
     };
   }
 
-  /** SQLite is the primary translation source; installed JSON mirrors are the fallback. */
+  /** Installed translation mirrors are JSON rows for the selected QuranEnc edition. */
   private async readOfflineTranslation(reference:QuranReference,translationId:string):Promise<Map<number,OfflineTranslationRow>|null>{
     const databaseId=`quranenc:${translationId}`;
-    const database=await this.offline?.getBinary?.(databaseId,'database').catch(()=>null);
-    if(database&&isSqliteDatabase(database)){
-      try{
-        const result=await querySqlite(database,`select sura,aya,translation,footnotes from translations where sura = ${Math.floor(reference.surah)} order by aya`);
-        const rows=new Map<number,OfflineTranslationRow>();
-        for(const row of result[0]?.values??[]){
-          const number=Number(row[1]);
-          if(!Number.isInteger(number)) continue;
-          const text=typeof row[2]==='string'?row[2]:undefined;
-          rows.set(number,{...(text?{text}:{}),...(row[3]!==undefined?{footnotes:row[3]}:{})});
-        }
-        if(rows.size) return rows;
-      }catch{
-        // A damaged or mislabeled SQLite part falls through to the JSON mirror.
-      }
-    }
     const raw=await this.offline?.getJson<unknown>(databaseId,'database').catch(()=>null);
     return this.parseOfflineTranslationJson(raw,reference);
   }
@@ -252,34 +190,10 @@ export class QuranEncProvider implements QuranProvider {
     return byAyah.size?byAyah:null;
   }
 
-  /** CSV is the primary Arabic source; the JSON mirror carries the same uthmani text. */
+  /** The installed Arabic mirror is the normal offline Arabic source. */
   private async readOfflineArabic():Promise<Map<string,string>|null>{
-    const bytes=await this.offline?.getBinary?.('quranenc:arabic','Quran_text.csv').catch(()=>null);
-    const csv=bytes?this.parseOfflineArabicCsv(bytes):null;
-    if(csv?.size) return csv;
     const raw=await this.offline?.getJson<unknown>('quranenc:arabic','Quran_text.csv').catch(()=>null);
     return this.parseOfflineArabicJson(raw);
-  }
-
-  private parseOfflineArabicCsv(bytes:Uint8Array):Map<string,string>|null{
-    let text:string;
-    try{text=new TextDecoder().decode(bytes);}catch{return null;}
-    const trimmed=text.trimStart();
-    if(!trimmed||trimmed.startsWith('{')||trimmed.startsWith('[')) return null;
-    const rows=parseCsv(trimmed);
-    const header=rows.shift()?.map(value=>value.trim().toLowerCase()) ?? [];
-    const suraIndex=header.indexOf('sura');
-    const ayaIndex=header.indexOf('aya');
-    const textIndex=header.indexOf('uthmani');
-    if(suraIndex<0||ayaIndex<0||textIndex<0) return null;
-    const arabic=new Map<string,string>();
-    for(const row of rows){
-      const sura=Number(row[suraIndex]);
-      const aya=Number(row[ayaIndex]);
-      const value=row[textIndex];
-      if(Number.isInteger(sura)&&Number.isInteger(aya)&&value) arabic.set(`${sura}:${aya}`,value);
-    }
-    return arabic.size?arabic:null;
   }
 
   private parseOfflineArabicJson(raw:unknown):Map<string,string>|null{

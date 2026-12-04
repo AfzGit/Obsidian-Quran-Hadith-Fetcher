@@ -1,5 +1,4 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -37,7 +36,6 @@ export class UmmahApiQuranProvider implements QuranProvider {
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{
     return TRANSLATIONS.map(item=>({...item,providerId:this.metadata.id}));
   }
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
 
   /** True when the cached surah response already covers the requested range. */
   async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{

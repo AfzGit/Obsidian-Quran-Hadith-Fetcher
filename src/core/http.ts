@@ -24,7 +24,7 @@ export interface HttpClient {
   getJson<T>(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; json: T; headers: Record<string, string> }>;
   /** JSON POST for JSON-RPC endpoints such as Hadith Unlocked's MCP server. */
   postJson?<T>(url: string, body: unknown, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; json: T; headers: Record<string, string> }>;
-  /** Binary download for ZIP/SQLite database parts. */
+  /** Binary download for gzipped offline dataset bundles. */
   getBytes?(url: string, signal: AbortSignal, options?: HttpRequestOptions): Promise<{ status: number; bytes: Uint8Array; headers: Record<string, string> }>;
 }
 

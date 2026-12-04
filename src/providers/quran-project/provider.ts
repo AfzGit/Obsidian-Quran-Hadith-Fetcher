@@ -1,6 +1,6 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
@@ -34,10 +34,6 @@ export class QuranProjectProvider implements QuranProvider {
   constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, offline?:OfflineDatabaseStore) { this.offline=offline; }
 
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
-
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]> {
-    return [{id:'quran-project:complete',providerId:this.metadata.id,kind:'quran',category:'quran',categories:['quran','quran-translation'],label:'Quran Project — Complete Quran',description:'Complete Arabic Quran plus English, Bengali and Urdu translations across all 114 Surahs.',languages:['ar','en','bn','ur'],parts:Array.from({length:114},(_,index)=>({id:String(index+1),label:`Surah ${index+1}`,url:`${BASE}/${index+1}.json`,fileName:`${index+1}.json`}))}];
-  }
 
   /** True when every ayah in the range is already cached with Arabic and text. */
   async isRangeCached(reference:QuranReference,translationId:string):Promise<boolean>{

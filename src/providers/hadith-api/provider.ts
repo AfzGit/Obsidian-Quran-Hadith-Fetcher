@@ -1,6 +1,6 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
@@ -24,7 +24,6 @@ function isJsDelivrPackageSizeLimit(url:string,error:unknown):error is AppError 
   if(!(error instanceof AppError) || error.kind!=='http' || error.status!==403) return false;
   return /package size exceeded|configured limit|150\s*mb/iu.test(error.responseBody ?? '');
 }
-
 
 function languageCode(value:string, fallback:string):string {
   const map:Record<string,string>={english:'en',bengali:'bn',french:'fr',indonesian:'id',russian:'ru',turkish:'tr',urdu:'ur',persian:'fa'};
@@ -99,10 +98,6 @@ export class HadithApiProvider implements HadithProvider {
     this.translationsCache=translations;
     this.translationsCachedAt=Date.now();
     return translations.map(x=>({...x}));
-  }
-
-  async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> {
-    return (await this.listCollections(_ctx)).filter(c=>c.arabicEdition&&c.englishEdition).map(c=>({id:`hadith-api:${c.id}:eng`,providerId:this.metadata.id,kind:'hadith',label:`${c.name} — English`,description:'Arabic and English full edition for offline use.',languages:['ar','en'],parts:[{id:'arabic',label:'Arabic',url:`${BASE}/editions/${c.arabicEdition}.min.json`,fileName:'arabic.json'},{id:'translation',label:'English',url:`${BASE}/editions/${c.englishEdition}.min.json`,fileName:'translation.json'}]}));
   }
 
   /** Per-Hadith runtime cache hits require no network requests. */

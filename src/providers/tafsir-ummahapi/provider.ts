@@ -1,5 +1,4 @@
 import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -26,7 +25,6 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
     if(!this.sources) this.sources=this.loadSources(ctx).catch(error=>{this.sources=null;throw error;});
     return (await this.sources).map(item=>({...item}));
   }
-  async listOfflineDatabases(_ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{ return []; }
 
   /** True when this exact surah/range is already in the runtime cache. */
   async isRangeCached(reference:QuranReference,tafsirId:string):Promise<boolean>{

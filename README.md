@@ -6,7 +6,7 @@ Quran and Hadith Fetcher is an Obsidian plugin that fetches Quran Ayaat and Ahad
 
 | **Quran** | **Hadith** |
 |---|---|
-| <img width="1267" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
+| <img width="1252" alt="image" src="https://github.com/user-attachments/assets/f69fd345-0de0-40a0-83fd-703fb97847b6" /> | <img width="1252" alt="image" src="https://github.com/user-attachments/assets/dc473118-7736-4662-bd4f-de1507981609" /> |
 
 It supports multiple languages, translations, and Ahadith books (depending on the provider).
 
@@ -33,11 +33,11 @@ Run these commands in the command palette (`Ctrl-p`)
 
 | Commands | Provider Settings |
 |---|---|
-| <img width="714" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
+| <img width="350" alt="image" src="https://github.com/user-attachments/assets/26721740-3e8c-429e-9da9-ea6504e1575e" />  | <img src="https://github.com/user-attachments/assets/171d7363-8480-4ef0-ba39-e6f44c3e1653" width="350" alt="Provider Settings"> |
 
 | Offline Databases Support | Offline Database Downloader |
 |---|---|
-| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="553" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
+| <img src="https://github.com/user-attachments/assets/b0f31583-5dff-4560-9b1b-58451768c5ef" width="350" alt="Offline Databases Support"> | <img width="350" alt="image" src="https://github.com/user-attachments/assets/54bf117a-e514-43a9-b114-c1ce1238fa7c" />
  |
 
 | Text Conversions | Auto-format
@@ -152,8 +152,8 @@ New installs use Al Quran Cloud and hadith-api. English is the default translati
 Open **Settings → Offline databases → Manage** or run **Manage offline databases** from the command palette to install or remove available datasets. The manager opens instantly with your installed databases and the catalog saved on disk; opening it does not contact GitHub. The saved catalog is reused for 30 days. A **Refresh Catalog** button fetches the newest list on demand and shows step-by-step progress inside the manager. If that request fails, the saved catalog is kept, not cleared. A catalog older than 30 days is shown immediately and refreshed in the background. If no catalog has ever been saved, installed databases are listed on their own so they remain usable. Text/JSON requests time out instead of waiting forever when the connection is unavailable. Search is fuzzy and order-independent, matching only the book label and provider/website text; descriptions are ignored. Each row shows a type icon and a `provider (Kind)` label such as `hadith-api (Hadith)`. Labels use full language names, and distinct editions that share a label include an edition identifier. A **Language** dropdown below the type filters lists only languages that have a usable edition for the selected types, shows English and native names, defaults to **All**, persists across sessions, and combines with the type filters. Language matching is exact after normalizing provider codes and full names; an edition with a missing or invalid language is omitted when a specific language is selected, and an empty result is reported explicitly instead of falling back to other languages. Offline databases are stored in the vault's Obsidian plugin data directory. Discovery uses the static `manifest.json` in the rolling GitHub **data** release (`https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data`); the plugin does not call the GitHub REST API for discovery. The data release covers all published offline dataset types—Quran, Quran translation, Hadith, and Tafsir—rather than a Hadith-only catalog. The manifest records each dataset's version, SHA-256, size, update time, and removal state. The manager shows whether a dataset is not installed, installed and up to date, has an update available, differs from the installed copy, or was removed upstream. If no catalog is available, installed databases remain usable and removable; pressing Refresh Catalog retries the network without affecting them. Offline installs use only the data release; the plugin never falls back to a provider URL. Downloads and removals show live progress notices with the source domain; successful downloads report the size and part count, and removals report the freed size. **Smart Download Databases** (on by default in **Settings → General → Offline databases**) intercepts book-oriented providers such as Hadith JSON and Hadith Datasets when a single Hadith would otherwise download the entire book over the network. It runs before the provider's generic book cache, so the download becomes a real installed database rather than a hidden cache entry. If the saved catalog has a published dataset for that book, the plugin installs it with the standard progress notice and serves the request locally; when no catalog has ever been saved, one manifest request is made and stored so later fetches stay offline. With the setting off, or when no published dataset is available, the provider keeps its normal online behavior. When a Hadith fetch fails because the online provider is unavailable-rate limits, outages, timeouts, retryable HTTP statuses, CDN refusals such as a 403, or a provider that cannot be reached-the plugin shows the error and then offers to download that book for offline use when the manifest provides it. The prompt shows the published download size. Invalid references, missing Hadith numbers, numbers the selected provider does not carry (such as `muslim:1` on a provider that lacks it), malformed responses, and client validation errors do not offer a download. If the device cannot reach the internet at all, it shows an “Internet is not reachable. Check your connection.” notification and does not offer a download. This prompt can be turned off and re-enabled in **Settings → General → Offline databases**. The available downloads are:
 
 - **Quran API:** a complete Arabic edition and separate downloadable translation editions.
-- **Quranpedia:** official `core-all.zip` and `complete-all.zip` dumps, plus individual manifest datasets, section archives, and translation-book datasets. Quranpedia archive entries are verified against the manifest SHA-256 values.
-- **QuranEnc:** the official Hafs Arabic ZIP (`Hafs_20.zip`) and every downloadable SQLite translation from the QuranEnc catalog. ZIPs are extracted and SQLite schemas are preserved. Published JSON mirror bundles are also read when a dataset provides `quranenc-rows-v1` translation parts and a `quranenc-csv-v1` Arabic part instead of SQLite/CSV binaries.
+- **Quranpedia:** published JSON mushaf and translation-book datasets from the data release.
+- **QuranEnc:** published JSON translation mirrors with footnotes and the JSON Arabic mirror from the data release.
 - **Quran Project API:** the complete Quran with Arabic plus English, Bengali, and Urdu translations, downloaded as 114 Surah files.
 - **Hadith Unlocked:** a complete JSON database for each supported collection.
 - **hadith-api:** paired Arabic and English editions for collections that provide both. These are complete edition JSON files, including book and chapter metadata, not individual Hadith records.
@@ -162,7 +162,7 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 - **Tafsir API (spa5k):** every available Tafsir edition, with one JSON file per Surah.
 - **Sunnah.com (December dataset):** 17 books from the newest published Sunnah.com snapshot. Smart Download installs a book automatically when it is fetched for the first time; if Smart Download is off, unavailable, or fails, the older download prompt offers just that book or all books. Choosing **No** only postpones the decision until another missing book is requested.
 
-Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON or binary data and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy. Downloaded ZIP archives are extracted, gzipped JSON files are decompressed, and SQLite database files are queried directly without rebuilding them from API responses.
+Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON data and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy. Gzipped JSON bundles are decompressed once during install.
 
 Most provider result caches are bounded, in-memory caches and can be disabled in settings. Hadith JSON and Hadith Datasets are book-oriented: their first online lookup for a book downloads the complete book, then keeps a bounded set in memory and a persistent copy on disk when caching is enabled. Installing that book as an offline database avoids the online download.
 
@@ -212,12 +212,9 @@ The optional `data/metadata.json` maps dataset IDs to display metadata:
 Build the manifest and upload only changed files manually:
 
 ```bash
-node scripts/prepare-data-assets.mjs --source Databases --out data
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
 ```
-
-`prepare-data-assets.mjs` converts the legacy flat backup bundles into the gzipped files and `metadata.json` expected by the data release. When starting from provider files instead, place your `.json.gz` datasets in `data/` and provide metadata manually.
 
 Use the **Publish offline data** workflow with these input examples:
 

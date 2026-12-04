@@ -1,6 +1,6 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithGrade, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import { OfflineDatabaseRequiredError } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
@@ -252,19 +252,6 @@ export class SunnahComProvider implements HadithProvider{
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     const languages=await this.availableLanguages(ctx);
     return languages.map(language=>({id:language.id,language:language.language,name:language.name,providerId:this.metadata.id}));
-  }
-
-  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
-    const snapshot=await resolveLatestSunnahSnapshot(this.http,ctx.signal);
-    return BOOKS.map(book=>({
-      id:this.databaseId(book.id),
-      providerId:this.metadata.id,
-      kind:'hadith',
-      label:book.name,
-      description:`Arabic and English Hadith database for ${book.name} from the Sunnah.com export dated ${snapshot.date}.`,
-      languages:['ar','en'],
-      parts:[{id:'book',label:book.name,url:assetUrl(book.file,snapshot.tag),fileName:'book.json'}],
-    }));
   }
 
   /** Published snapshot asset requested for this collection. */

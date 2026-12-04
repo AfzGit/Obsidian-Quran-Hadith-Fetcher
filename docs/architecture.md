@@ -84,8 +84,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
 | `data-manifest.ts` | Rolling `data` release manifest validation, definitions, asset URLs, caching, and update-state calculation |
-| `database-backup.ts` | Legacy dated database-backup release resolution and index conversion (not used by the runtime) |
-| `offline-bundle.ts` | Validation for bundled one-file database backups before the store splits them into parts |
+| `offline-bundle.ts` | Validation for bundled one-file database parts before the store splits them |
 | `offline-catalog.ts` | Offline label normalization, ISO language inference, duplicate removal, and edition disambiguation |
 | `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type |
 | `offline-search.ts` | Fuzzy, order-independent offline catalog search and `provider (Kind)` labels |
@@ -151,12 +150,8 @@ Each provider exposes:
 metadata: ProviderMetadata;
 capabilities: ProviderCapabilities;
 listTranslations(ctx);
-/** Publishing-only; runtime discovery uses the data manifest instead. */
-listOfflineDatabases(ctx);
 healthCheck(ctx);
 ```
-
-Offline installation is not provider-based. `listOfflineDatabases` remains on the provider contract only for the legacy backup publisher; the plugin runtime never calls it for discovery or installs.
 
 Quran providers additionally implement `fetchQuran`; Hadith providers implement `fetchHadith` and `fetchHadithRange`; Tafsir providers implement `listTafsirs` and `fetchTafsir`.
 
@@ -216,7 +211,7 @@ The All-in-one modal and workspace view reuse the same orchestration methods as 
 
 ## Offline database architecture
 
-Discovery is manifest-driven. `src/core/data-manifest.ts` fetches the static `manifest.json` from the rolling `data` release through `HttpClient` (`requestUrl`), validates it, caches it in memory for ten minutes, and converts entries into the existing `OfflineDatabaseDefinition` shape. The GitHub REST API is not used for discovery. `src/main.ts listOfflineDatabases()` applies the shared catalog preparation and returns the definitions; when no manifest is available, the manager lists installed databases from local metadata and disables install/update actions. `isPublishedOfflineDataset()` guards `installOfflineDatabase()` so a provider definition, legacy backup definition, or any non-data-release URL is rejected before the store is called. The missing-book prompts use the same manifest-only path and never call a provider's `listOfflineDatabases()`.
+Discovery is manifest-driven. `src/core/data-manifest.ts` fetches the static `manifest.json` from the rolling `data` release through `HttpClient` (`requestUrl`), validates it, caches it in memory for ten minutes, and converts entries into the existing `OfflineDatabaseDefinition` shape. The GitHub REST API is not used for discovery. `src/main.ts listOfflineDatabases()` applies the shared catalog preparation and returns the definitions; when no manifest is available, the manager lists installed databases from local metadata and disables install/update actions. `isPublishedOfflineDataset()` guards `installOfflineDatabase()` so any definition or URL outside the data release is rejected before the store is called. The missing-book prompts use the same manifest-only path.
 
 Installed manifests now also record `datasetVersion`, `datasetSha256`, and `datasetUpdatedAt`. The manager uses them to show not installed, up to date, update available, differs from installed, removed upstream, or legacy version unknown. A lower published version is never treated as an update; a changed hash is shown as “Differs from installed”.
 
@@ -235,12 +230,10 @@ Reads verify checksums lazily once per process. Corrupt or unreadable files rais
 
 Installed databases are authoritative over runtime and persistent caches.
 
-Provider databases can still be delivered as JSON, gzipped JSON, ZIP archives, or SQLite when a provider definition is used:
+Provider databases are delivered as one gzipped JSON bundle from the rolling `data` release:
 
-- ZIP parts are downloaded as bytes and extracted. Optional `entryHashes` verify each compressed entry against the provider manifest before extraction.
-- `.json.gz` entries are verified, decompressed, and stored as JSON parts.
-- SQLite and font/CSV parts are stored as binary files without rebuilding their schemas.
-- Quranpedia and QuranEnc database definitions use the providers' official dump URLs. Quranpedia entries are checked against `manifest.json`; QuranEnc SQLite translations are read with `sql.js` after installation, with a JSON mirror fallback for installations that carry `quranenc-rows-v1` / `quranenc-csv-v1` text parts instead of SQLite and CSV binaries.
+- `.json.gz` parts are verified, decompressed, and stored as JSON parts.
+- The bundle's parts object is split into text JSON files; no non-JSON payloads are installed.
 - Hadith API continues to install complete edition JSON files, not individual records.
 
 The entry generator and providers therefore never reconstruct a database by fetching individual verses or Hadith records.
@@ -248,8 +241,6 @@ The entry generator and providers therefore never reconstruct a database by fetc
 ### Manifest publishing
 
 `scripts/tools/data-manifest-builder.mjs` implements the versioning rules: new datasets start at version 1, unchanged hashes preserve version and per-dataset update time, changed hashes increment by one, removals stay as tombstones, and restorations preserve history. `scripts/tools/publish-inputs.mjs` validates paths and dataset IDs. `scripts/build-manifest.mjs` builds a deterministic manifest locally; `scripts/publish-data.mjs` downloads the current manifest, builds the next one, uploads only changed assets plus the manifest, and supports a dry run. The manual **Publish offline data** workflow calls the same script.
-
-The old `src/core/database-backup.ts` and `scripts/backup-databases.cjs` remain as legacy tooling for the historical dated `database-backup-*` release. The plugin runtime no longer reads that release.
 
 Before display, `core/offline-catalog.ts` normalizes language labels to full names and infers ISO codes from declared values or the trailing label, dropping unknown values. `core/offline-filter.ts` is the single type/language filter used by the manager: language matching is exact after normalization, a specific language never falls back to all languages, and `core/offline-filter.ts` derives the dropdown's options from the editions that survive the selected type filters. The manager's Language dropdown stores one selection in `offlineLanguageFilter` (`all` by default); a definition is visible when the selection is `all` or one of its languages matches. When an online Hadith fetch fails because of provider availability (network, timeout, retryable HTTP statuses, 403/CDN refusals), `main.ts` shows the underlying error and offers to download that collection from the data manifest. If `isInternetUnavailable()` reports a network-level failure, it shows a connection notification and skips the download prompt. Invalid references, missing Hadith numbers, numbers the selected provider does not carry, malformed responses, and validation errors do not offer a download. The prompt stores its enabled state in `promptHadithBookDownload`.
 
@@ -263,7 +254,7 @@ There are several deliberately separate cache layers:
 4. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
 5. **Single-flight guards** — prevent concurrent identical downloads.
 
-Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded timeout; binary database downloads do not, because large assets may legitimately take longer.
+Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded timeout; gzipped dataset downloads do not, because large assets may legitimately take longer.
 
 Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
 

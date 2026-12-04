@@ -1,6 +1,5 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
-import type { OfflineDatabaseDefinition } from '../../domain/offline';
 import { AppError } from '../../core/errors';
 import type { HttpClient } from '../../core/http';
 import { normalizeLanguageCode } from '../../core/languages';
@@ -52,8 +51,6 @@ export class AlQuranCloudProvider implements QuranProvider {
     this.translationsCache = translations;
     return translations.map(x => ({ ...x }));
   }
-
-  async listOfflineDatabases(_ctx: FetchContext): Promise<OfflineDatabaseDefinition[]> { return []; }
 
   /** True when every ayah in the range is already in the runtime cache. */
   async isRangeCached(reference: QuranReference, translationId: string): Promise<boolean> {

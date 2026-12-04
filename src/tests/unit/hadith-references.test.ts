@@ -33,7 +33,6 @@ function fakeProvider(options:FakeOptions={}):HadithProvider&{singleCalls:Hadith
     capabilities:{arabicText:true,englishTranslation:true,multipleTranslations:false,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:false,search:false},
     listCollections:async()=>[],
     listTranslations:async()=>[translation],
-    listOfflineDatabases:async()=>[],
     healthCheck:async()=>({providerId:'test',ok:true}),
     fetchHadith:async(reference)=>{
       singleCalls.push(reference);

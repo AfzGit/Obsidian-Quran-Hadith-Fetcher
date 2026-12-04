@@ -1,12 +1,12 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore } from '../../domain/offline';
+import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
-import { loadQuranpediaManifest, parseQuranpediaMushaf, parseQuranpediaTranslation, quranpediaOfflineDefinitions } from './offline';
+import { parseQuranpediaMushaf, parseQuranpediaTranslation } from './offline';
 
 const BASE='https://api.quranpedia.net/v1';
 const MUSHAF_ID=1;
@@ -146,13 +146,6 @@ export class QuranpediaProvider implements QuranProvider {
       const name=(separator>0?item.label.slice(0,separator):item.label).trim()||`Translation ${id}`;
       return [{id,language,name,providerId:this.metadata.id}];
     });
-  }
-  async listOfflineDatabases(ctx:FetchContext):Promise<OfflineDatabaseDefinition[]>{
-    try{
-      return quranpediaOfflineDefinitions(await loadQuranpediaManifest(this.http,ctx.signal));
-    }catch{
-      return [];
-    }
   }
 
   /** True when the cached surah response already covers the requested range. */

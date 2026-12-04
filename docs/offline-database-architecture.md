@@ -1,6 +1,6 @@
 # Offline database architecture
 
-This document describes the offline database system after the manifest-driven distribution change. The old dated `database-backup-*` release tooling remains in the repository as legacy publishing code, but the plugin runtime discovers data only from the rolling `data` release.
+This document describes the manifest-driven offline database system. The plugin discovers data only from the rolling `data` release.
 
 ## 1. Discovery and catalog cache
 
@@ -21,22 +21,22 @@ The network path is:
 - `loadDataManifest()` accepts `{ force, onProgress }`. `force` bypasses the short in-memory cache for a manual refresh and reports failures instead of silently reusing the in-memory copy. Non-forced loads still fall back to the in-memory/ETag copy when offline.
 - `parseDataManifest()` validates the schema version, update time, safe dataset IDs, safe `.json.gz` file names, integer versions, hex SHA-256 values, sizes, and removal flags.
 - `dataManifestDefinitions()` converts entries into the existing `OfflineDatabaseDefinition` shape. Each definition has one gzipped bundle part:
-  `{ format: 'binary', encoding: 'gzip', bundle: true, sha256 }`.
+  `{ encoding: 'gzip', bundle: true, sha256 }`.
 - `prepareOfflineDefinitions()` in `src/core/offline-catalog.ts` normalizes labels, infers languages, removes exact duplicate files, and disambiguates duplicate labels.
 
 Manifest keys use the existing database ID with `:` replaced by `__` (for example `hadith-api__bukhari__eng`), which is lossless because existing IDs never contain `__`. Optional display metadata (`providerId`, `kind`, `label`, `description`, categories, languages) keeps the catalog readable; the publisher fills defaults when it is absent.
 
-The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives catalog definitions, installed records, provider summaries, callbacks for refresh/install/remove, and the saved catalog's age. Its type/language filtering is shared in `src/core/offline-filter.ts`. Provider `listOfflineDatabases()` methods remain only for the legacy backup publisher; no runtime discovery path calls them.
+The manager UI is `OfflineDatabaseModal` in `src/obsidian/modals.ts`. It receives catalog definitions, installed records, provider summaries, callbacks for refresh/install/remove, and the saved catalog's age. Its type/language filtering is shared in `src/core/offline-filter.ts`.
 
 The manager places the four type filters directly below the catalog section, followed by the **Show only downloaded** toggle and language chooser, with search below. Rows keep only the label and provider/type line visible; description, version, size, and update state live in a hover/focus tooltip with an `(i)` affordance. Results sort Quran → Quran translation → Hadith → Tafsir, and long lists paginate with a **Load more** button.
 
 ## 2. Download
 
 - `OfflineDatabaseModal.install()` creates an `AbortController`, a progress notice, and calls `onInstall(definition, signal, onProgress)`.
-- `src/main.ts` `installOfflineDatabase()` first calls `isPublishedOfflineDataset()` and rejects provider definitions, legacy backup definitions, and any URL outside the data release. It then calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback and no provider-definition fallback.
+- `src/main.ts` `installOfflineDatabase()` first calls `isPublishedOfflineDataset()` and rejects definitions or URLs outside the data release. It then calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback and no provider-definition fallback.
 - `src/obsidian/offline-store.ts` performs the downloads.
   - JSON text parts use `HttpClient.getText()`.
-  - ZIP, SQLite/binary, and gzip parts use `HttpClient.getBytes()`.
+  - Gzipped bundle parts use `HttpClient.getBytes()`.
   - `src/core/http.ts` `ObsidianHttpClient` wraps Obsidian `requestUrl`, normalizes headers, retries retryable HTTP statuses, honors `Retry-After`, and handles cancellation through the supplied `AbortSignal`.
 - Progress is reported after each definition part as `{databaseId, completed, total, partLabel, url}`. The UI derives percent and shows the source domain through `src/core/offline-feedback.ts`.
 
@@ -93,7 +93,6 @@ interface OfflineManifest {
     fileName: string;
     bytes: number;
     sha256?: string;
-    binary?: boolean;
   }>;
 }
 ```
@@ -109,7 +108,7 @@ Installed manifests can also carry `datasetVersion`, `datasetSha256`, and `datas
 1. Deduplicates concurrent installs per database ID through `installLocks`.
 2. Validates that every part uses HTTP(S), has a unique part ID, and has a unique safe file name.
 3. Creates a fresh `.installing-*` directory.
-4. Downloads every part into the temporary directory and validates JSON, ZIP entries, gzip payloads, and optional SHA-256 values.
+4. Downloads every part into the temporary directory and validates JSON, gzip payloads, and optional SHA-256 values.
 5. Writes a complete `manifest.json` inside the temporary directory.
 6. If a previous copy exists, renames it to `.backup-*` using `renameWithRetry()` (retries transient Windows/OneDrive locks).
 7. Renames the temporary directory to the final directory.
@@ -125,7 +124,7 @@ On any failure, the temporary directory is removed best-effort and the backup is
 
 Providers decide between three sources in this order:
 
-1. Installed offline data through `OfflineDatabaseStore.getJson()` / `getBinary()`.
+1. Installed offline data through `OfflineDatabaseStore.getJson()`.
 2. The provider's runtime cache (`MemoryCacheStore` or a persistent JSON store).
 3. The network.
 
@@ -133,7 +132,7 @@ Examples:
 
 - `src/providers/quran-api/provider.ts` reads `quran-api:arabic` and `quran-api:<edition>` before cache/network.
 - `src/providers/quran-project/provider.ts` reads the installed complete database first.
-- `src/providers/quranenc/provider.ts` reads the installed SQLite translation and Hafs CSV first, then falls back to the generated JSON mirrors (`quranenc-rows-v1` and `quranenc-csv-v1`) when the binary parts are absent or are not SQLite/CSV. JSON bytes are detected before `querySqlite()` is called, so a mirror can never be passed to `sql.js`.
+- `src/providers/quranenc/provider.ts` reads the installed JSON translation mirror and JSON Arabic mirror.
 - `src/providers/quranpedia/provider.ts` reads the installed mushaf and the selected translation-book JSON independently. A complete installed translation is used even when the Arabic database is absent; when the translation is missing, the online translation completes the result and installed Arabic text is preserved. Installed translations are also merged into the translation catalog when the online catalog is unavailable.
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-json`, `hadith-datasets`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.
@@ -162,16 +161,15 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - Startup recovery for interrupted replacement.
 - Update, differs, removed, and legacy-unknown states. The manager opens without the manifest when needed and falls back to installed-only entries.
 - Catalog persistence, 30-day reuse, stale-while-refresh, and the manual Refresh Catalog action in `src/core/offline-catalog-cache.ts`, `src/obsidian/offline-catalog-store.ts`, and `OfflineDatabaseModal`.
-- `isPublishedOfflineDataset()` rejects provider, legacy backup, and non-data-release definitions before installation; missing-book prompts use the manifest-only lookup helper and never call a provider's `listOfflineDatabases()`.
+- `isPublishedOfflineDataset()` rejects definitions or URLs outside the data release before installation; missing-book prompts use the manifest-only lookup.
 - `scripts/build-manifest.mjs`, `scripts/publish-data.mjs`, and the manual **Publish offline data** workflow.
 - Installed-first lookup order and all per-provider parsers are unchanged.
-- The old `database-backup-*` tooling remains as a legacy publisher for the historical dated release; the plugin runtime no longer reads it.
 
 ## 9. Mobile considerations
 
-- All storage continues to use `Vault.adapter` operations (`write`, `writeBinary`, `read`, `readBinary`, `exists`, `remove`, `rename`, `mkdir`, `list`); no Node `fs` or `path` is used at runtime.
+- All storage continues to use `Vault.adapter` operations (`write`, `read`, `exists`, `remove`, `rename`, `mkdir`, `list`); no Node `fs` or `path` is used at runtime.
 - The existing install path already avoids assuming atomic renames: it uses a backup directory, retries, and restores on failure.
-- `DecompressionStream` is used when available; `src/core/zip.ts` falls back to the bundled MIT-licensed `fflate` implementation for gzip and raw DEFLATE (ZIP) on older WebViews.
+- `DecompressionStream` is used when available; `src/core/zip.ts` falls back to the bundled MIT-licensed `fflate` gzip implementation on older WebViews.
 - A full replacement temporarily needs space for both the old and new copy. Very large datasets such as the Quranpedia Complete dump can fail on low-storage mobile devices; failure must leave the old copy intact.
 
 ## 10. Optimization candidates and future risks
@@ -181,7 +179,7 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - **Manifest discovery is implemented.** The plugin reads the static `data` manifest instead of the GitHub REST API and keeps the long-lived copy on disk.
 - **Catalog refresh is user-driven.** The manager opens from disk, reuses a catalog for 30 days, refreshes stale copies in the background, and exposes a manual **Refresh Catalog** action with step-by-step progress. Provider translation catalogs still use their shorter in-memory TTLs.
 - **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 32 MB and 12 parts. A part larger than that is re-read from disk and re-parsed on every fetch.
-- **Avoid loading `sql.js` unless a SQLite database is actually used.** `sql.js` is bundled inline and is a large part of `main.js`; lazy loading would improve plugin startup, at the cost of a second distributable file.
+- **Keep the installed JSON bundle path lean.** Bundles are decoded once during install and reused from the vault.
 - **Manifest ETag is implemented.** `HttpClient` can send request headers, and the manifest loader sends `If-None-Match` and reuses the cached copy on HTTP 304.
 - **Bundle Quran Project’s 114 Surah files into one dataset** (Task 3) to reduce metadata and request overhead.
 - **Add byte-level progress for single large assets.** The current progress model counts parts, so a one-asset dataset jumps from 0% to 100%; `requestUrl` does not expose download progress, so this may require splitting large datasets into multiple assets or parts.
@@ -191,14 +189,10 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - **Large assets are fully buffered.** `requestUrl` returns the whole response, `gunzip()` returns the whole decompressed array, and `parseOfflineBundle()` builds every part in memory. The Quranpedia Complete dump can exceed 1 GB compressed. Peak memory is a real mobile risk; a streaming or chunked download path would be needed for very large datasets.
 - **No resumable downloads.** A failed multi-hundred-megabyte download restarts from zero.
 - **Read-time checksums are skipped when `crypto.subtle` is unavailable.** Installation now refuses to continue when a manifest checksum is present but cannot be verified. Lazy re-verification of already installed parts is best-effort on such platforms.
-- **`DecompressionStream` covers both gzip and ZIP deflate.** A gzip-only fallback would still leave ZIP extraction broken on older mobile WebViews. Any fallback must implement raw DEFLATE as well.
-- **Bundle assets currently carry text JSON only.** `parseOfflineBundle()` returns values that the store writes with `writeTextPart()`. SQLite and ZIP datasets need either a binary encoding (for example base64) or separate raw assets before they can live in one manifest release asset.
-- **Installed metadata is self-describing for updates.** It records per-part hashes plus dataset version, dataset hash, update time, and removal state, so the manager can distinguish “up to date” from “differs from installed”.
+- **Installed metadata is self-describing for updates.** It records per-part hashes plus dataset version, dataset hash, update time, and removal state, so the manager can distinguish "up to date" from "differs from installed".
 - **The catalog exposes update and removal state.** Tombstones are shown for installed copies and hidden for new installs.
 - **Downloaded Quranpedia Tafsir datasets are not consumed by a Tafsir provider.** Users can install them, but the Tafsir selector still uses spa5k. This is wasted storage and a confusing UI until a Tafsir provider is wired to them.
 - **Hadith Unlocked still has transient 503/429 failures.** Those books may fail to install until upstream recovers; there is no automatic provider fallback.
-- **Collision handling can produce a misleading extension.** `uniqueFileName()` only strips a `.json` suffix; a colliding `foo.sqlite` becomes `foo.sqlite-2.json`. The manifest's `binary` flag keeps reads correct, but the name is misleading and may confuse manual inspection.
 - **Long database IDs become long encoded directory names.** `safeDatabaseName()` uses `encodeURIComponent`, and some provider IDs are already long. Windows path-length limits and OneDrive synchronization can become a problem for deeply nested vaults.
 - **A single mutable `data` release needs publish discipline.** Two concurrent workflow runs can overwrite each other. The publishing workflow should use a concurrency group and upload the manifest last.
-- **Existing backup releases remain public.** Old `database-backup-*` assets stay available for historical reference and legacy publishers, but they are not an install or discovery path in the plugin runtime.
 

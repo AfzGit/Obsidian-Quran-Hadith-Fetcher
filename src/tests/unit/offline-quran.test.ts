@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import initSqlJs from 'sql.js/dist/sql-wasm-inline.js';
 import { QuranEncProvider } from '../../providers/quranenc/provider.js';
 import { QuranpediaProvider } from '../../providers/quranpedia/provider.js';
 import type { HttpClient } from '../../core/http.js';
@@ -11,21 +10,26 @@ const networkHttp: HttpClient = {
   getJson: async () => { throw new Error('network should not be used'); },
 };
 
-test('QuranEnc reads an installed SQLite translation and Hafs CSV offline', async () => {
-  const SQL = await initSqlJs();
-  const database = new SQL.Database();
-  database.run('create table translations (id integer, sura integer, aya integer, translation text, footnotes text)');
-  database.run("insert into translations values (1, 1, 1, 'Spanish one', '[1] Note'), (2, 1, 2, 'Spanish two', null)");
-  const sqlite = database.export();
-  database.close();
-  const csv = new TextEncoder().encode('"id","sura","aya","uthmani"\n"1","1","1","Arabic one"\n"2","1","2","Arabic two"');
+test('QuranEnc reads installed JSON translation and Arabic mirrors offline', async () => {
+  const translation = {
+    format: 'quranenc-rows-v1',
+    rows: [
+      { sura: 1, aya: 1, translation: 'Spanish one', footnotes: '[1] Note' },
+      { sura: 1, aya: 2, translation: 'Spanish two', footnotes: null },
+    ],
+  };
+  const arabic = {
+    format: 'quranenc-csv-v1',
+    rows: [
+      { id: 1, sura: 1, aya: 1, uthmani: 'Arabic one' },
+      { id: 2, sura: 1, aya: 2, uthmani: 'Arabic two' },
+    ],
+  };
   const store: OfflineDatabaseStore = {
     listInstalled: async () => [],
-    // SQLite/CSV must win even when a JSON mirror is also present.
-    getJson: async <T>() => ({ format: 'quranenc-rows-v1', rows: [{ sura: 1, aya: 1, translation: 'JSON should not win' }] }) as T,
-    getBinary: async (id, part) => {
-      if (id === 'quranenc:spanish_garcia' && part === 'database') return sqlite;
-      if (id === 'quranenc:arabic' && part === 'Quran_text.csv') return csv;
+    getJson: async <T>(id: string, part: string) => {
+      if (id === 'quranenc:spanish_garcia' && part === 'database') return translation as T;
+      if (id === 'quranenc:arabic' && part === 'Quran_text.csv') return arabic as T;
       return null;
     },
     install: async () => { throw new Error('not used'); },
@@ -42,7 +46,7 @@ test('QuranEnc reads an installed SQLite translation and Hafs CSV offline', asyn
   assert.deepEqual(result.ayahs[0]?.footnotes?.map(note => note.text), ['Note']);
 });
 
-test('QuranEnc reads installed JSON mirrors when SQLite and CSV are absent', async () => {
+test('QuranEnc reads installed JSON mirrors when CSV is absent', async () => {
   const translation = {
     format: 'quranenc-rows-v1',
     rows: [
@@ -65,8 +69,6 @@ test('QuranEnc reads installed JSON mirrors when SQLite and CSV are absent', asy
       if (id === 'quranenc:arabic' && part === 'Quran_text.csv') return arabic as T;
       return null;
     },
-    // JSON parts are stored as text, so getBinary returns JSON bytes rather than SQLite or CSV.
-    getBinary: async () => new TextEncoder().encode('{"format":"quranenc-rows-v1","rows":[]}'),
     install: async () => { throw new Error('not used'); },
     remove: async () => {},
   };
@@ -90,7 +92,6 @@ test('QuranEnc JSON fallback still returns translation-only results without Arab
       }
       return null;
     },
-    getBinary: async () => null,
     install: async () => { throw new Error('not used'); },
     remove: async () => {},
   };
@@ -120,7 +121,6 @@ test('QuranEnc corrupt JSON mirrors fall through to the network instead of throw
   const store: OfflineDatabaseStore = {
     listInstalled: async () => [],
     getJson: async () => { throw new Error('corrupt JSON'); },
-    getBinary: async () => new TextEncoder().encode('not sqlite or csv'),
     install: async () => { throw new Error('not used'); },
     remove: async () => {},
   };

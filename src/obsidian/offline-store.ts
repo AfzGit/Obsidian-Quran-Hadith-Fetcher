@@ -3,7 +3,7 @@ import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
 import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
 import { parseOfflineBundle } from '../core/offline-bundle';
-import { gunzip, unzip } from '../core/zip';
+import { gunzip } from '../core/zip';
 import { withAbort } from '../core/timeout';
 import type {
   InstalledOfflineDatabase,
@@ -31,7 +31,7 @@ interface OfflineManifest {
   description: string;
   installedAt: number;
   sizeBytes: number;
-  parts: Record<string, { fileName: string; bytes: number; sha256?: string; binary?: boolean }>;
+  parts: Record<string, { fileName: string; bytes: number; sha256?: string }>;
   datasetVersion?: number;
   datasetSha256?: string;
   datasetUpdatedAt?: string;
@@ -40,9 +40,7 @@ interface OfflineAdapter {
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
   read(path: string): Promise<string>;
-  readBinary(path: string): Promise<ArrayBuffer>;
   write(path: string, data: string): Promise<void>;
-  writeBinary(path: string, data: ArrayBuffer): Promise<void>;
   remove(path: string, recursive?: boolean): Promise<void>;
   rename(oldPath: string, newPath: string): Promise<void>;
 }
@@ -53,6 +51,11 @@ const DB_ROOT_NAME = 'offline';
 function safePartFileName(part: OfflineDatabasePart): string {
   const name = part.fileName.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '');
   return name || `${part.id}.json`;
+}
+
+/** Old binary/CSV parts are ignored instead of being parsed as JSON. */
+function isLegacyNonJsonFile(name: string): boolean {
+  return /\.(?:sqlite|csv|bin)$/iu.test(name);
 }
 
 function safeDatabaseName(id: string): string { return encodeURIComponent(id); }
@@ -176,7 +179,6 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         if(!partId || !value || typeof value!=='object') throw new Error('Invalid offline manifest part');
         const item=value as Record<string,unknown>;
         if(typeof item.fileName!=='string' || !item.fileName || typeof item.bytes!=='number' || !Number.isFinite(item.bytes) || item.bytes<0) throw new Error('Invalid offline manifest part');
-        if(item.binary!==undefined && typeof item.binary!=='boolean') throw new Error('Invalid offline manifest part');
         if(fileNames.has(item.fileName)) throw new Error('Duplicate offline manifest file');
         fileNames.add(item.fileName);
         if(item.sha256!==undefined && (typeof item.sha256!=='string' || !/^[0-9a-f]{64}$/iu.test(item.sha256))) throw new Error('Invalid offline manifest checksum');
@@ -439,7 +441,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     if (!manifest) return null;
     const part = manifest.parts[partId];
     if (!part) return null;
-    if (part.binary) throw new AppError('This offline database part is binary and cannot be read as JSON.', 'parse');
+    // Old manifests may still mark a part as binary; ignore it rather than
+    // attempting to parse user data installed by an older plugin version.
+    if ((part as { binary?: unknown }).binary === true || isLegacyNonJsonFile(part.fileName)) return null;
     const revision = ObsidianOfflineDatabaseStore.revisionOf(manifest);
     const cached = this.memory.getPart<T>(databaseId, partId, revision);
     if (cached !== undefined) return cached;
@@ -458,34 +462,6 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       }
       this.memory.setPart(databaseId, partId, revision, parsed, part.bytes);
       return parsed;
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      throw new AppError('The offline database could not be read. Please reinstall it.', 'parse', undefined, { cause: error });
-    }
-  }
-
-  /**
-   * Read an installed binary part such as a SQLite database. Checksums are
-   * verified once per process, matching the JSON part path.
-   */
-  async getBinary(databaseId: string, partId: string): Promise<Uint8Array | null> {
-    const manifest = await this.readManifest(databaseId);
-    if (!manifest) return null;
-    const part = manifest.parts[partId];
-    if (!part) return null;
-    const path = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}/${part.fileName}`);
-    try {
-      const bytes = new Uint8Array(await this.adapter.readBinary(path));
-      const key = `${databaseId}:${partId}`;
-      if (!this.verifiedParts.has(key) && part.sha256) {
-        const actual = await sha256Bytes(bytes);
-        if (actual && actual !== part.sha256) {
-          this.verifiedParts.delete(key);
-          throw new AppError('The offline database is corrupted. Please reinstall it.', 'parse');
-        }
-        this.verifiedParts.add(key);
-      }
-      return bytes;
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError('The offline database could not be read. Please reinstall it.', 'parse', undefined, { cause: error });
@@ -595,24 +571,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       manifestParts[partId] = { fileName, bytes, sha256: await sha256(jsonText) };
     };
 
-    const writeBinaryPart = async (partId: string, label: string, data: Uint8Array, baseName = `${partId}.bin`): Promise<void> => {
-      const fileName = uniqueFileName(safePartFileName({ id: partId, label, url: '', fileName: baseName }), writtenFileNames);
-      const path = normalizePath(`${tempDir}/${fileName}`);
-      const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-      await this.adapter.writeBinary(path, buffer);
-      const bytes = data.byteLength;
-      sizeBytes += bytes;
-      manifestParts[partId] = { fileName, bytes, sha256: await sha256Bytes(data), binary: true };
-    };
-
     const decodeText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-
-    const entryShape = (name: string): { id: string; text: boolean; gzip: boolean } => {
-      if (name.endsWith('.json.gz')) return { id: name.slice(0, -'.json.gz'.length), text: true, gzip: true };
-      if (name.endsWith('.json')) return { id: name.slice(0, -'.json'.length), text: true, gzip: false };
-      if (name.endsWith('.sqlite')) return { id: name.slice(0, -'.sqlite'.length), text: false, gzip: false };
-      return { id: name, text: false, gzip: false };
-    };
 
     try {
       for (let index = 0; index < definition.parts.length; index++) {
@@ -620,8 +579,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         const part = definition.parts[index]!;
         onProgress?.({ databaseId: definition.id, completed: index, total: definition.parts.length, partLabel: part.label, url: part.url });
 
-        if (part.format === 'zip' || part.format === 'binary' || part.encoding === 'gzip') {
-          if (!http.getBytes) throw new AppError('This build cannot download binary database files.', 'unknown');
+        if (part.encoding === 'gzip') {
+          if (!http.getBytes) throw new AppError('This build cannot download gzipped database files.', 'unknown');
           const raw = await http.getBytes(part.url, signal);
           if (!raw.bytes.length) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
           if (part.sha256) {
@@ -629,45 +588,17 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
             if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', raw.status);
             if (actual !== part.sha256) throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
           }
-          if (part.encoding === 'gzip') {
-            const text = decodeText(await gunzip(raw.bytes));
-            let parsed: unknown;
-            try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-            if (part.bundle) {
-              const bundleParts = parseOfflineBundle(parsed, definition.id);
-              for (const [partId, value] of Object.entries(bundleParts)) {
-                if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-                await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(value));
-              }
-            } else {
-              await writeTextPart(uniquePartId(part.id), part.label, text);
-            }
-          } else if (part.format === 'zip') {
-            const entries = await unzip(raw.bytes);
-            const selected = part.archiveEntry ? entries.filter(entry => entry.name === part.archiveEntry) : entries;
-            if (part.archiveEntry && !selected.length) throw new AppError(`The archive “${part.label}” does not contain ${part.archiveEntry}.`, 'parse', raw.status);
-            for (const entry of selected) {
+          const text = decodeText(await gunzip(raw.bytes));
+          let parsed: unknown;
+          try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
+          if (part.bundle) {
+            const bundleParts = parseOfflineBundle(parsed, definition.id);
+            for (const [partId, value] of Object.entries(bundleParts)) {
               if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-              const expected = part.entryHashes?.[entry.name];
-              if (expected) {
-                const actual = await sha256Bytes(entry.bytes);
-                if (!actual) throw new AppError(`This device cannot verify the checksum for archive entry “${entry.name}”.`, 'unknown', raw.status);
-                if (actual !== expected) throw new AppError(`Archive entry “${entry.name}” failed its checksum.`, 'parse', raw.status);
-              }
-              const shape = entryShape(entry.name);
-              if (shape.text) {
-                const bytes = shape.gzip ? await gunzip(entry.bytes) : entry.bytes;
-                const text = decodeText(bytes);
-                try { JSON.parse(text); } catch (error) { throw new AppError(`Archive entry “${entry.name}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-                const partId = part.archiveEntry ? part.id : shape.id;
-                await writeTextPart(uniquePartId(partId), part.label, text, `${shape.id}.json`);
-              } else {
-                const partId = part.archiveEntry ? part.id : shape.id;
-                await writeBinaryPart(uniquePartId(partId), part.label, entry.bytes, part.archiveEntry ? part.fileName : shape.id);
-              }
+              await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(value));
             }
           } else {
-            await writeBinaryPart(uniquePartId(part.id), part.label, raw.bytes, part.fileName);
+            await writeTextPart(uniquePartId(part.id), part.label, text);
           }
           onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label, url: part.url });
           continue;

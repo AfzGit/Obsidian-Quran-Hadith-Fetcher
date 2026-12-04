@@ -50,23 +50,9 @@ class FakeAdapter {
     return value;
   }
 
-  async readBinary(path: string): Promise<ArrayBuffer> {
-    this.check('readBinary', path);
-    const value = this.files.get(path);
-    if (!value) throw new Error(`missing file: ${path}`);
-    const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  }
-
   async write(path: string, data: string): Promise<void> {
     this.check('write', path);
     this.files.set(path, data);
-    this.ensureParent(path);
-  }
-
-  async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
-    this.check('writeBinary', path);
-    this.files.set(path, new Uint8Array(data));
     this.ensureParent(path);
   }
 
@@ -184,7 +170,6 @@ function datasetDefinition(bytes: Uint8Array, sha256?: string): OfflineDatabaseD
       label: 'Dataset',
       url: 'https://example.com/dataset.json.gz',
       fileName: 'dataset.json.gz',
-      format: 'binary',
       encoding: 'gzip',
       bundle: true,
       ...(sha256 ? { sha256 } : {}),
@@ -298,6 +283,26 @@ test('installed data remains readable without any catalog or manifest', async ()
   const restarted = store(adapter);
   assert.deepEqual(await restarted.getJson(ID, 'book'), { v: 1 });
   assert.equal((await restarted.listInstalled())[0]?.id, ID);
+});
+
+test('legacy binary parts are ignored without deleting the installed data', async () => {
+  const adapter = new FakeAdapter();
+  const manifest = {
+    version: 1,
+    id: ID,
+    providerId: 'test',
+    kind: 'hadith',
+    label: 'Test Book',
+    description: '',
+    installedAt: 1,
+    sizeBytes: 3,
+    parts: { book: { fileName: 'book.sqlite', bytes: 3, binary: true } },
+  };
+  adapter.files.set(`${ROOT}/${ENCODED}/manifest.json`, JSON.stringify(manifest));
+  adapter.files.set(`${ROOT}/${ENCODED}/book.sqlite`, new Uint8Array([1, 2, 3]));
+  const service = store(adapter);
+  assert.equal(await service.getJson(ID, 'book'), null);
+  assert.equal(adapter.has(`${ROOT}/${ENCODED}/book.sqlite`), true);
 });
 
 test('a corrupted gzip bundle fails cleanly and keeps the prior install', async () => {

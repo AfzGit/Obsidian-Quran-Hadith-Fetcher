@@ -76,7 +76,6 @@ test('manifest parsing accepts a complete entry and builds an installable defini
   assert.equal(entry.id, 'hadith-api:bukhari:eng');
   assert.equal(entry.kind, 'hadith');
   assert.equal(entry.dataset?.version, 3);
-  assert.equal(entry.parts[0]?.format, 'binary');
   assert.equal(entry.parts[0]?.encoding, 'gzip');
   assert.equal(entry.parts[0]?.bundle, true);
   assert.equal(entry.parts[0]?.sha256, SHA);
@@ -98,6 +97,9 @@ test('only published manifest definitions are installable', () => {
   const published = definition();
   assert.equal(isPublishedOfflineDataset(published), true);
   assert.match(published.parts[0]!.url, /^https:\/\/github\.com\/AfzGit\/Obsidian-Quran-Hadith-Fetcher\/releases\/download\/data\//u);
+  assert.equal(published.parts[0]?.encoding, 'gzip');
+  assert.equal(published.parts[0]?.bundle, true);
+  assert.equal(published.parts[0]?.sha256, SHA);
 
   const provider = definition({
     dataset: undefined,
@@ -106,12 +108,9 @@ test('only published manifest definitions are installable', () => {
   assert.equal(isPublishedOfflineDataset(provider), false);
 
   const disguised = definition({
-    parts: [{ id: 'dataset', label: 'Book', url: 'https://provider.example/book.json.gz', fileName: 'book.json.gz', format: 'binary', encoding: 'gzip', bundle: true }],
+    parts: [{ id: 'dataset', label: 'Book', url: 'https://provider.example/book.json.gz', fileName: 'book.json.gz', encoding: 'gzip', bundle: true }],
   });
   assert.equal(isPublishedOfflineDataset(disguised), false);
-
-  const legacyBackup = definition({ backup: { tag: 'database-backup-2026-12-02', file: 'book.json' } });
-  assert.equal(isPublishedOfflineDataset(legacyBackup), false);
 
   const removed = definition({ dataset: { ...published.dataset!, removed: true } });
   assert.equal(isPublishedOfflineDataset(removed), false);

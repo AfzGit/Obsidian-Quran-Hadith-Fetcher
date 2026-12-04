@@ -168,7 +168,6 @@ export function isPublishedOfflineDataset(definition: OfflineDatabaseDefinition)
   const part = definition.parts[0];
   return Boolean(definition.dataset
     && !definition.dataset.removed
-    && !definition.backup
     && definition.parts.length === 1
     && part?.id === 'dataset'
     && isSafeDataManifestFile(part.fileName)
@@ -202,7 +201,6 @@ export function dataManifestDefinitions(manifest: DataManifest): OfflineDatabase
         label,
         url: dataManifestAssetUrl(entry.file),
         fileName: entry.file,
-        format: 'binary',
         encoding: 'gzip',
         bundle: true,
         sha256: entry.sha256,

@@ -163,17 +163,6 @@ test('Hadith Datasets keeps the online range cap without an installed book',asyn
   );
 });
 
-test('Hadith Datasets exposes an offline database for every collection',async()=>{
-  const provider=new HadithDatasetsProvider(makeHttp([]),()=>false);
-  const definitions=await provider.listOfflineDatabases({signal:signal()});
-  assert.equal(definitions.length,6);
-  const bukhari=definitions.find(definition=>definition.id==='hadith-datasets:bukhari');
-  assert.ok(bukhari);
-  assert.equal(bukhari.parts.length,1);
-  assert.ok(bukhari.parts[0]?.url.includes('Sahih%20al-Bukhari.json'));
-  assert.equal(bukhari.parts[0]?.fileName,'book.json');
-});
-
 test('Hadith Datasets reports a missing reference clearly',async()=>{
   const provider=new HadithDatasetsProvider(makeHttp([row(1)]),()=>false);
   await assert.rejects(

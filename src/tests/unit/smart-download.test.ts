@@ -16,7 +16,7 @@ function published(overrides: Partial<OfflineDatabaseDefinition> = {}): OfflineD
     label:'Sahih Al-Bukhari',
     description:'',
     dataset:{key:'hadith-json__bukhari',version:1,sha256:SHA,size:1024,updatedAt:'2026-12-02T00:00:00Z',removed:false},
-    parts:[{id:'dataset',label:'Book',url:dataManifestAssetUrl(fileName),fileName,format:'binary',encoding:'gzip',bundle:true,sha256:SHA}],
+    parts:[{id:'dataset',label:'Book',url:dataManifestAssetUrl(fileName),fileName,encoding:'gzip',bundle:true,sha256:SHA}],
     ...overrides,
   };
 }
