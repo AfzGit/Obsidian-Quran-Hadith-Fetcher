@@ -261,13 +261,6 @@ The plugin uses Obsidian's APIs for HTTP and vault storage.
 
 - Newlines are sometimes removed without being replaced by a space in Hadith API/Bukhari texts (for example, "Ibn Abbas:The Prophet"). They should become a space in this context.
 
-# Roadmap
-
-- [ ] Add option to change provider in output options
-- [x] Make the search in Hadith list and Surah list more rigid. Searching `4` in the Surah list now preserves the list's numeric order (`004` before `040`).
-- [ ] BUG: HadithJSON does not properly map Sahih Muslim. for example, 2858 returns different hadith for the other two sources.
-- [ ] BUG: HadithJSON returns other hadith for bukhari:3098. Conclusion: mark HadithJSON unreliable to the end user.
-
 # License
 
 [MIT LICENSE](LICENSE)
