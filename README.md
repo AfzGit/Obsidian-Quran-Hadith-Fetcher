@@ -257,10 +257,6 @@ scripts/tools/ Publishing manifest builder and input validation
 
 The plugin uses Obsidian's APIs for HTTP and vault storage.
 
-# Known Bugs
-
-- Newlines are sometimes removed without being replaced by a space in Hadith API/Bukhari texts (for example, "Ibn Abbas:The Prophet"). They should become a space in this context.
-
 # License
 
 [MIT LICENSE](LICENSE)
