@@ -17,4 +17,5 @@ await build({
   outfile: 'main.js',
   sourcemap: false,
   legalComments: 'none',
+  minify: true,
 });

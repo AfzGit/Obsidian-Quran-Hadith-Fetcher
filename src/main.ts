@@ -6,7 +6,7 @@ import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
-import { debugSourceLines, prependDebugCallout as formatDebugCallout, type DebugSourceStatus } from './core/debug';
+import { debugLog, debugSourceLines, prependDebugCallout as formatDebugCallout, setDebugLoggingEnabled, type DebugSourceStatus } from './core/debug';
 import type { FetchSourceEvent } from './domain/provider';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
@@ -234,14 +234,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   override async onload():Promise<void> {
     this.pluginSettings = migrateSettings(await this.loadData());
-    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, this.manifest.id);
-    this.offlineCatalogStore = new ObsidianOfflineCatalogStore(this.app, this.manifest.id);
+    setDebugLoggingEnabled(this.pluginSettings.debugMode);
+    // Use the folder Obsidian assigned to this plugin rather than rebuilding it
+    // from the vault config directory and plugin id.
+    const pluginDir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, pluginDir);
+    this.offlineCatalogStore = new ObsidianOfflineCatalogStore(this.app, pluginDir);
     void this.offlineStore.recoverInterruptedInstalls().catch(error => {
       console.warn('[Quran Hadith Fetcher] Offline recovery failed; it will be retried when databases are listed.', error);
     });
     setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
-    this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-json');
-    this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, this.manifest.id, 'cache/hadith-datasets');
+    this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, pluginDir, 'cache/hadith-json');
+    this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, pluginDir, 'cache/hadith-datasets');
     this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new AlQuranCloudProvider(this.http, () => this.pluginSettings.cacheEnabled));
     this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
@@ -523,7 +527,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
    * true only when the database is ready to read locally.
    */
   private async smartDownloadDatabase(databaseId:string,signal:AbortSignal):Promise<boolean> {
-    const debug=(reason:string):void=>console.debug(`[Quran Hadith Fetcher] Smart Download skipped: reason=${reason} database=${databaseId}`);
+    const debug=(reason:string):void=>debugLog(`Smart Download skipped: reason=${reason} database=${databaseId}`);
     const settingEnabled=this.pluginSettings.smartDownloadDatabases!==false;
     if(!settingEnabled){ debug('setting-off'); return false; }
     if(signal.aborted) return false;

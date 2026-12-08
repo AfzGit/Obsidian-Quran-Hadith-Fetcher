@@ -118,9 +118,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private recoveryPromise: Promise<void> | null = null;
   private cleanupScheduled = false;
 
-  constructor(app: App, pluginId: string, private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000]) {
+  constructor(app: App, pluginDir: string, private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000]) {
     this.adapter = app.vault.adapter;
-    this.root = normalizePath(`${app.vault.configDir}/plugins/${pluginId}/${DB_ROOT_NAME}`);
+    this.root = normalizePath(`${pluginDir}/${DB_ROOT_NAME}`);
   }
 
   private static revisionOf(manifest: OfflineManifest): string {

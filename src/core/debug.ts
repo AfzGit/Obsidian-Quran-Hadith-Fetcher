@@ -48,3 +48,18 @@ function stripDebugBlocks(markdown: string): string {
   // Remove debug output produced by 1.9.8–1.9.10 at the end of the preview.
   return text.replace(/\n?>\n> > \[!Bug\] Debug[\s\S]*$/u, '').trimEnd();
 }
+
+let loggingEnabled = false;
+
+/** Enable or disable diagnostic logging for the current session. */
+export function setDebugLoggingEnabled(value: boolean): void {
+  loggingEnabled = value;
+}
+
+/** Write a diagnostic message only while Debug mode is enabled. */
+export function debugLog(message: string): void {
+  if (!loggingEnabled) return;
+  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
+    console.debug(`[quran-hadith-fetcher] ${message}`);
+  }
+}

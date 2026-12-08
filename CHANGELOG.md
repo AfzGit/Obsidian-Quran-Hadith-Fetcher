@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2
+
+- Minified the production bundle, shrinking `main.js` by roughly 41% for faster loading, especially on mobile.
+- Stored plugin data under the manifest-provided plugin directory instead of rebuilding the config path.
+- Routed diagnostic messages through Debug mode so routine use stays quiet.
+
 ## 2.0.1
 
 - Added per-ayah source reporting for Quran and Tafsir debug output. Each ayah now shows 🌐 online, 💾 offline with its installed database ID, or ⚡ cache, with ✅/❌ status and the existing `surah:ayah` reference labels. Missing ayahs are marked ❌ with their error detail, while single-ayah and mixed-source ranges remain accurate.

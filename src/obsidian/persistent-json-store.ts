@@ -20,9 +20,9 @@ export class ObsidianPersistentJsonStore implements PersistentJsonStore {
   private rootReady=false;
   // Concurrent writes must share mkdir work so Vault adapters do not race on folders.
   private rootPromise?:Promise<void>;
-  constructor(app:App,pluginId:string,subdir='provider-cache'){
+  constructor(app:App,pluginDir:string,subdir='provider-cache'){
     this.adapter=app.vault.adapter;
-    this.root=normalizePath(`${app.vault.configDir}/plugins/${pluginId}/${subdir}`);
+    this.root=normalizePath(`${pluginDir}/${subdir}`);
   }
   private async ensureRoot():Promise<void>{
     if(this.rootReady) return;

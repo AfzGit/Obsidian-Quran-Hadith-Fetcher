@@ -18,9 +18,9 @@ export class ObsidianOfflineCatalogStore {
   /** Last parsed catalog; `undefined` means it has not been read this session. */
   private cached: CachedOfflineCatalog | null | undefined;
 
-  constructor(app: App, pluginId: string) {
+  constructor(app: App, pluginDir: string) {
     this.adapter = app.vault.adapter;
-    this.path = normalizePath(`${app.vault.configDir}/plugins/${pluginId}/offline-catalog.json`);
+    this.path = normalizePath(`${pluginDir}/offline-catalog.json`);
   }
 
   async read(): Promise<CachedOfflineCatalog | null> {

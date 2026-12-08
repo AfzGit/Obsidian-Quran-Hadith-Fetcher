@@ -117,12 +117,12 @@ class FakeAdapter {
 
 function store(adapter: FakeAdapter): ObsidianOfflineDatabaseStore {
   const app = { vault: { configDir: '.obsidian', adapter } };
-  return new ObsidianOfflineDatabaseStore(app as never, PLUGIN_ID, [0]);
+  return new ObsidianOfflineDatabaseStore(app as never, `.obsidian/plugins/${PLUGIN_ID}`, [0]);
 }
 
 function storeWithRetries(adapter: FakeAdapter, retryDelays: number[]): ObsidianOfflineDatabaseStore {
   const app = { vault: { configDir: '.obsidian', adapter } };
-  return new ObsidianOfflineDatabaseStore(app as never, PLUGIN_ID, retryDelays);
+  return new ObsidianOfflineDatabaseStore(app as never, `.obsidian/plugins/${PLUGIN_ID}`, retryDelays);
 }
 
 function textHttp(text: string): HttpClient {

@@ -1,4 +1,5 @@
 import type { OfflineDatabaseDefinition } from '../domain/offline';
+import { debugLog } from './debug';
 import { languageName, sanitizeLanguageCode } from './languages';
 
 const HADITH_LANGUAGES = ['ar', 'en'];
@@ -10,9 +11,7 @@ function debugDroppedLanguage(definitionId: string, value: string): void {
   const key = `${definitionId}\u0000${value}`;
   if (loggedInvalidLanguages.has(key)) return;
   loggedInvalidLanguages.add(key);
-  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
-    console.debug(`[quran-hadith-fetcher] Ignoring invalid language "${value}" on offline database "${definitionId}".`);
-  }
+  debugLog(`Ignoring invalid language "${value}" on offline database "${definitionId}".`);
 }
 
 function uniqueLanguageCodes(values: readonly string[], definitionId: string): string[] {

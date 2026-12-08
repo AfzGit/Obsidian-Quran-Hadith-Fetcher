@@ -1,5 +1,6 @@
 import type { OfflineDatabaseCategory, OfflineDatabaseDefinition } from '../domain/offline';
 import type { DataManifestUpdateState } from './data-manifest';
+import { debugLog } from './debug';
 import { languageName, sanitizeLanguageCode } from './languages';
 
 export interface OfflineTypeFilters {
@@ -30,9 +31,7 @@ const loggedLanguageDrops = new Set<string>();
 function debugLanguageDrop(key: string, message: string): void {
   if (loggedLanguageDrops.has(key)) return;
   loggedLanguageDrops.add(key);
-  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
-    console.debug(`[quran-hadith-fetcher] ${message}`);
-  }
+  debugLog(message);
 }
 
 function offlineDefinitionCategories(definition: OfflineDatabaseDefinition): OfflineDatabaseCategory[] {

@@ -12,6 +12,7 @@ import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, ReplacementRuleModal } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon, setSettingNameIcon } from './icons';
+import { setDebugLoggingEnabled } from '../core/debug';
 
 const QURAN_PROVIDERS = {'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
 const HADITH_PROVIDERS = {'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (December dataset)'};
@@ -399,6 +400,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       .setDesc('Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.')
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.debugMode).onChange(async v=>{
         this.plugin.pluginSettings.debugMode=v;
+        setDebugLoggingEnabled(v);
         await this.plugin.saveSettings();
       }));
   }
