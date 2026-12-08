@@ -5,6 +5,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
+import { SURAH_NAMES } from '../../core/quran';
 import { assertRangeSize } from '../../core/fetch';
 import { parseQuranpediaMushaf, parseQuranpediaTranslation } from './offline';
 
@@ -237,7 +238,7 @@ export class QuranpediaProvider implements QuranProvider {
       }
       const result:QuranResult={
         kind:'quran',reference:{kind:'quran',surah:reference.surah,startAyah:1,endAyah:ayahs.length},
-        surahName:`Surah ${reference.surah}`,ayahs,
+        surahName:SURAH_NAMES[reference.surah-1] ?? `Surah ${reference.surah}`,ayahs,
         source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:translationRaw.json?`${BASE}/translation/${encodeURIComponent(translation.id)}/${reference.surah}`:`${BASE}/mushafs/${MUSHAF_ID}/${reference.surah}`,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
       };
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
@@ -305,7 +306,7 @@ export class QuranpediaProvider implements QuranProvider {
     }
     if(!ayahs.length) return null;
     return {
-      kind:'quran',reference,surahName:`Surah ${reference.surah}`,ayahs,
+      kind:'quran',reference,surahName:SURAH_NAMES[reference.surah-1] ?? `Surah ${reference.surah}`,ayahs,
       source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:'https://quranpedia.net',retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
     };
   }

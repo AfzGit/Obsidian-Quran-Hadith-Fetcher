@@ -5,6 +5,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
+import { SURAH_NAMES } from '../../core/quran';
 
 const BASE='https://quranenc.com/api/v1';
 const CATALOG=`${BASE}/translations/list/`;
@@ -138,7 +139,7 @@ export class QuranEncProvider implements QuranProvider {
       }
       if(!ayahs.length) throw new AppError(`Surah ${reference.surah} was not found in QuranEnc.`,'parse');
       const result:QuranResult={
-        kind:'quran',reference:{kind:'quran',surah:reference.surah,startAyah:1,endAyah:ayahs.length},surahName:`Surah ${reference.surah}`,ayahs,
+        kind:'quran',reference:{kind:'quran',surah:reference.surah,startAyah:1,endAyah:ayahs.length},surahName:SURAH_NAMES[reference.surah-1] ?? `Surah ${reference.surah}`,ayahs,
         source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:url,retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
       };
       if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:result});
@@ -171,7 +172,7 @@ export class QuranEncProvider implements QuranProvider {
     }
     if(!ayahs.length) return null;
     return {
-      kind:'quran',reference,surahName:`Surah ${reference.surah}`,ayahs,
+      kind:'quran',reference,surahName:SURAH_NAMES[reference.surah-1] ?? `Surah ${reference.surah}`,ayahs,
       source:{providerId:this.metadata.id,providerName:this.metadata.name,sourceUrl:'https://quranenc.com',retrievedAt:new Date().toISOString(),translationId:translation.id,translationName:translation.name},
     };
   }

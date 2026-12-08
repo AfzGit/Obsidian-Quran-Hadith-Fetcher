@@ -540,6 +540,7 @@ test('QuranEnc provider parses translation footnotes',async()=>{
   };
   const provider=new QuranEncProvider(http,()=>false);
   const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'english_hilali_khan',language:'en',name:'Hilali and Khan',providerId:'quranenc'},{signal:new AbortController().signal});
+  assert.equal(result.surahName,'Al-Fatihah');
   assert.equal(result.ayahs[0]?.translation?.text,'Text [1] [2]');
   assert.deepEqual(result.ayahs[0]?.footnotes?.map(note=>note.text),['First note.','Second note.']);
   assert.equal(provider.capabilities.quranFootnotes,true);
@@ -558,6 +559,7 @@ test('Quranpedia provider parses HTML footnotes',async()=>{
   };
   const provider=new QuranpediaProvider(http,()=>false);
   const result=await provider.fetchQuran({kind:'quran',surah:1,startAyah:1,endAyah:1},{id:'1948',language:'en',name:'Hilali-Khan',providerId:'quranpedia'},{signal:new AbortController().signal});
+  assert.equal(result.surahName,'Al-Fatihah');
   assert.equal(result.ayahs[0]?.translation?.text,'Text [1]');
   assert.deepEqual(result.ayahs[0]?.footnotes?.map(note=>note.text),['First note.']);
   assert.equal(provider.capabilities.quranFootnotes,true);

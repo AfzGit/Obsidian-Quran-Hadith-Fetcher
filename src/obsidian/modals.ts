@@ -274,7 +274,12 @@ export class OptionsModal extends Modal {
   constructor(
     app:App,
     private readonly initial:OutputOptions,
-    private readonly capabilities:{arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;traditionalHadithTerms?:boolean;translationLanguage?:string;debugMode?:boolean},
+    private readonly capabilities:{
+      arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;
+      traditionalHadithTerms?:boolean;translationLanguage?:string;debugMode?:boolean;
+      selectedTranslation?:()=>string|undefined|Promise<string|undefined>;
+      selectedTafsir?:()=>string|undefined|Promise<string|undefined>;
+    },
     private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
     private readonly onBack?:()=>void,
   ){super(app);}
@@ -289,18 +294,36 @@ export class OptionsModal extends Modal {
       if(description) setting.setDesc(description);
       if(!enabled) { setting.setDisabled(true); opts[name]=false; }
       setting.addToggle(t=>t.setValue(enabled && opts[name]).onChange(v=>{opts[name]=v;}));
+      return setting;
+    };
+    const showSelection=(setting:Setting,label:string,resolve?:()=>string|undefined|Promise<string|undefined>,prefix='')=>{
+      if(!resolve) return;
+      const render=(value:string|undefined)=>{
+        const selected=value?.trim() || 'Not selected';
+        setting.setDesc(`${prefix}${label}: ${selected}`);
+      };
+      render('Loading…');
+      void Promise.resolve().then(resolve).then(value=>{
+        if(setting.settingEl.isConnected) render(value);
+      }).catch(()=>{
+        if(setting.settingEl.isConnected) setting.setDesc(`${prefix}${label}: Unavailable`);
+      });
     };
 
     if(this.capabilities.arabic) make('arabic','Arabic text',true);
     else opts.arabic=false;
-    make('english',languageTextLabel(this.capabilities.translationLanguage ?? 'en'),this.capabilities.english);
+    const translationSetting=make('english',languageTextLabel(this.capabilities.translationLanguage ?? 'en'),this.capabilities.english);
+    showSelection(translationSetting,'Selected translation',this.capabilities.selectedTranslation);
     if(this.capabilities.grading && !this.capabilities.quran) make('grading','Grading',true);
     make('link','Insert link',true);
 
     if(this.capabilities.quran){
       if(this.capabilities.quranFootnotes) make('quranFootnotes','Footnotes',true);
       else opts.quranFootnotes=false;
-      if(this.capabilities.tafsir) make('tafsir','Tafsir',true,'Include the Tafsir configured in settings.');
+      if(this.capabilities.tafsir){
+        const tafsirSetting=make('tafsir','Tafsir',true);
+        showSelection(tafsirSetting,'Selected tafsir',this.capabilities.selectedTafsir,'Include the Tafsir configured in settings. ');
+      }
       new Setting(this.contentEl)
         .setName('Ayah formatting')
         .setDesc('Choose how a Quran range is arranged.')

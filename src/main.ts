@@ -53,7 +53,7 @@ import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
-import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TranslationDefinition } from './domain/models';
+import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 
@@ -170,6 +170,11 @@ function shiftHadithSelection(references:readonly HadithReference[],direction:-1
     }
     return shifted;
   });
+}
+
+function translationDisplayLabel(translation:TranslationDefinition|undefined,fallbackId:string):string {
+  if(!translation) return fallbackId;
+  return translation.author ? `${translation.name} — ${translation.author}` : translation.name;
 }
 
 function applyDefaultHadithGrading(result:HadithResult):HadithResult {
@@ -323,6 +328,62 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   async listTafsirs(providerId:string, signal?:AbortSignal) {
     return this.registry.getTafsir(providerId).listTafsirs({signal:signal ?? this.ambientController.signal});
+  }
+
+  /** Resolve the translation fetch will use, so UI labels and fetching agree. */
+  private selectQuranTranslation(translations:readonly TranslationDefinition[]):TranslationDefinition|undefined {
+    const storedLanguage=sanitizeLanguageCode(this.pluginSettings.quranLanguage);
+    return translations.find(t => t.id === this.pluginSettings.quranTranslation && sanitizeLanguageCode(t.language) === storedLanguage)
+      ?? translations.find(t => t.id === this.pluginSettings.quranTranslation)
+      ?? translations.find(t => t.id === 'hilali-khan')
+      ?? translations.find(t => t.id === 'en.hilali')
+      ?? translations.find(t => sanitizeLanguageCode(t.language) === 'en')
+      ?? translations[0];
+  }
+
+  private selectHadithTranslation(translations:readonly TranslationDefinition[]):TranslationDefinition|undefined {
+    const language=this.pluginSettings.hadithLanguage.toLowerCase();
+    return translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === language)
+      ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation)
+      ?? translations.find(t => t.language.toLowerCase() === language)
+      ?? translations.find(t => t.id === 'eng')
+      ?? translations[0];
+  }
+
+  private selectTafsir(tafsirs:readonly TafsirDefinition[]):TafsirDefinition|undefined {
+    const storedLanguage=sanitizeLanguageCode(this.pluginSettings.tafsirLanguage);
+    return tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && sanitizeLanguageCode(item.language)===storedLanguage)
+      ?? tafsirs.find(item=>item.id===this.pluginSettings.tafsirId)
+      ?? tafsirs.find(item=>item.groupId===this.pluginSettings.tafsirId)
+      ?? preferredTafsirDefinition(tafsirs);
+  }
+
+  private async selectedQuranTranslationLabel(signal?:AbortSignal):Promise<string> {
+    try {
+      const translations=await this.listQuranTranslations(this.pluginSettings.quranProvider,signal);
+      return translationDisplayLabel(this.selectQuranTranslation(translations),this.pluginSettings.quranTranslation);
+    } catch {
+      return this.pluginSettings.quranTranslation;
+    }
+  }
+
+  private async selectedHadithTranslationLabel(signal?:AbortSignal):Promise<string> {
+    try {
+      const translations=await this.listHadithTranslations(this.pluginSettings.hadithProvider,signal);
+      return translationDisplayLabel(this.selectHadithTranslation(translations),this.pluginSettings.hadithTranslation);
+    } catch {
+      return this.pluginSettings.hadithTranslation;
+    }
+  }
+
+  private async selectedTafsirLabel(signal?:AbortSignal):Promise<string> {
+    try {
+      const tafsirs=await this.listTafsirs(this.pluginSettings.tafsirProvider,signal);
+      const chosen=this.selectTafsir(tafsirs);
+      return chosen ? (chosen.author ? `${chosen.name} — ${chosen.author}` : chosen.name) : this.pluginSettings.tafsirId;
+    } catch {
+      return this.pluginSettings.tafsirId;
+    }
   }
 
   getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[]{ return this.registry.listQuran().map(p=>({id:p.metadata.id,name:p.metadata.name,url:p.metadata.projectUrl,kind:'quran'})); }
@@ -596,7 +657,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         name:command.name,
         checkCallback:(checking:boolean)=>{
           if(!this.isCommandVisible(command.id)) return false;
-          const editorCommands = new Set<CommandId>(['fetch-quran','fetch-hadith','all-in-one','normalize-salutations','convert-ra']);
+          // Fetch commands stay visible when no note is focused; execution uses the
+          // last note or any open note so the palette is not tied to the active leaf.
+          const editorCommands = new Set<CommandId>(['all-in-one','normalize-salutations','convert-ra']);
           if(editorCommands.has(command.id) && !this.getActiveEditor()) return false;
           if(checking) return true;
           void this.executeCommand(command.id);
@@ -639,8 +702,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async executeCommandUnlocked(id:CommandId):Promise<void> {
     switch(id){
-      case 'fetch-quran': { const editor=this.getActiveEditor(); if(editor) await this.insertQuran(editor); return; }
-      case 'fetch-hadith': { const editor=this.getActiveEditor(); if(editor) await this.insertHadith(editor); return; }
+      case 'fetch-quran': {
+        const editor=this.getInsertionEditor();
+        if(editor) await this.insertQuran(editor);
+        else new Notice('Open a note to fetch Quran.');
+        return;
+      }
+      case 'fetch-hadith': {
+        const editor=this.getInsertionEditor();
+        if(editor) await this.insertHadith(editor);
+        else new Notice('Open a note to fetch Hadith.');
+        return;
+      }
       case 'all-in-one': { const editor=this.getActiveEditor(); if(editor) await this.openAllInOne(editor); return; }
       case 'all-in-one-tab': return this.openAllInOneTab();
       case 'set-quran-provider': return this.pickQuranProvider();
@@ -1086,7 +1159,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.openCommandModal('quran-flow', new OptionsModal(
       this.app,
       initialOptions,
-      {arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true, tafsir:true, translationLanguage:this.pluginSettings.quranLanguage, debugMode:this.pluginSettings.debugMode},
+      {
+        arabic:true, english:true, grading:false, quran:true, quranFootnotes:provider.capabilities.quranFootnotes===true,
+        tafsir:true, translationLanguage:this.pluginSettings.quranLanguage, debugMode:this.pluginSettings.debugMode,
+        selectedTranslation:()=>this.selectedQuranTranslationLabel(),
+        selectedTafsir:()=>this.selectedTafsirLabel(),
+      },
       async (options,progress) => {
         await this.saveLastOptions('quran', options);
         await this.fetchAndInsertQuran(editor, ref, id, signal, options, undefined, undefined, progress);
@@ -1119,13 +1197,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const provider = this.registry.getQuran(this.pluginSettings.quranProvider);
       if(opts.quranFootnotes && provider.capabilities.quranFootnotes!==true) opts={...opts,quranFootnotes:false};
       const translations = await provider.listTranslations({signal});
-      const storedQuranLanguage=sanitizeLanguageCode(this.pluginSettings.quranLanguage);
-      const translation = translations.find(t => t.id === this.pluginSettings.quranTranslation && sanitizeLanguageCode(t.language) === storedQuranLanguage)
-        ?? translations.find(t => t.id === this.pluginSettings.quranTranslation)
-        ?? translations.find(t => t.id === 'hilali-khan')
-        ?? translations.find(t => t.id === 'en.hilali')
-        ?? translations.find(t => sanitizeLanguageCode(t.language) === 'en')
-        ?? translations[0];
+      const translation = this.selectQuranTranslation(translations);
       if (!translation && opts.english) throw new AppError('No English translation is configured for this provider.', 'validation');
       if (!translation) throw new AppError('No Quran translation is available for this provider.', 'validation');
       const local=await this.quranRequestIsLocal(provider,ref,translation.id);
@@ -1158,11 +1230,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider);
         const tafsirDebugStart=this.debugRequestStart();
         const tafsirs=await tafsirProvider.listTafsirs({signal});
-        const storedTafsirLanguage=sanitizeLanguageCode(this.pluginSettings.tafsirLanguage);
-        const chosen=tafsirs.find(item=>item.id===this.pluginSettings.tafsirId && sanitizeLanguageCode(item.language)===storedTafsirLanguage)
-          ?? tafsirs.find(item=>item.id===this.pluginSettings.tafsirId)
-          ?? tafsirs.find(item=>item.groupId===this.pluginSettings.tafsirId)
-          ?? preferredTafsirDefinition(tafsirs);
+        const chosen=this.selectTafsir(tafsirs);
         if(!chosen) throw new AppError('No Tafsir is configured for this provider.','validation');
         const tafsirOffline=await this.tafsirRequestIsLocal(tafsirProvider,chosen,ref);
         if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
@@ -1524,6 +1592,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         traditionalHadithTerms:this.pluginSettings.formatting.traditionalHadithTerms,
         translationLanguage:this.pluginSettings.hadithLanguage,
         debugMode:this.pluginSettings.debugMode,
+        selectedTranslation:()=>this.selectedHadithTranslationLabel(),
       },
       async (options,progress) => { await this.saveLastOptions('hadith', options); await this.fetchAndInsertHadith(editor, refs, id, signal, options, collections, undefined, undefined, progress); },
       collection ? () => this.chooseHadithReference(editor,collection,collections,id,signal,initialValue,initialProviderReference) : undefined,
@@ -1687,7 +1756,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(!isCurrent()) return;
 
       const translations = await provider.listTranslations({signal});
-      const translation = translations.find(t => t.id === this.pluginSettings.hadithTranslation && t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === this.pluginSettings.hadithTranslation) ?? translations.find(t => t.language.toLowerCase() === this.pluginSettings.hadithLanguage.toLowerCase()) ?? translations.find(t => t.id === 'eng') ?? translations[0];
+      const translation = this.selectHadithTranslation(translations);
       if(!translation) throw new AppError('No Hadith translation is configured for this provider.','validation');
       if(!isCurrent()) return;
 
