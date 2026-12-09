@@ -6,6 +6,8 @@ release/
 .DS_Store
 check-test-build-copy*
 tmp/
+todo.md
+.verify-artifacts/
 SunnahCom-*/
 release-sunnahcom/
 Databases/
