@@ -19,41 +19,17 @@ It updates `manifest.json`, `package.json`, `package-lock.json` (both version fi
 
 Note the printed old and new versions; the changelog heading must use the new one exactly.
 
-## 2. Gather what changed
+## 2. Add the changelog section
 
-Use the previous release as the starting point:
+Follow [../references/changelog.md](../references/changelog.md). It covers every notable change since the previous release, including committed but unreleased work and the current uncommitted changes.
 
-```bash
-git describe --tags --abbrev=0
-git log --oneline <previous-tag>..HEAD
-git status --short
-git diff CHANGELOG.md
-```
+Key points:
 
-- If there is no previous tag, use the full log instead of a range.
-- Include uncommitted work from `git status`; it is part of this version.
-- If the user described the change in the request, prefer their wording.
-
-## 3. Add the changelog section
-
-Insert immediately under `# Changelog`, above the newest existing section, matching the file's style:
-
-```markdown
-## <new-version>
-
-- <user-facing change>
-- <user-facing change>
-```
-
-Rules:
-
-- Write what changed for users, not commit subjects or file names.
-- Keep bullets short and specific; group related fixes.
-- Cover every user-visible change in the range. Skip internal refactors with no user impact.
-- If the user supplied notes, use them as the section body.
-- A maintenance-only version still needs one short bullet; never leave the section empty, because the release workflow extracts it by exact heading.
-
-Do not renumber or rewrite older changelog sections.
+- Range starts at the previous version tag (`git describe --tags --abbrev=0 --match "*.*.*"`), not at the last commit or version bump.
+- Include uncommitted work from `git status`, `git diff --cached`, and `git diff`.
+- If `CHANGELOG.md` has an `## Unreleased` section, fold it into the new version section.
+- Insert `## <new-version>` immediately under `# Changelog`, using the exact version from step 1.
+- A maintenance-only release still needs one short bullet; never leave the section empty.
 
 ## 4. Verify
 

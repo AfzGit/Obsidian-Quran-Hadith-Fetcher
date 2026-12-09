@@ -328,10 +328,11 @@ function replaceCustomLiteral(text: string, source: string, replacement: string,
   return output + text.slice(cursor);
 }
 
-
+// Arabic combining marks inherit their script, so include them after the base letter.
+const ARABIC_RUN = /(\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)/u;
 
 /** Convert English/transliterated text to plain ASCII-style Roman English.
- * Arabic script is never passed here; this helper only normalizes Latin text.
+ * Arabic runs pass through unchanged so embedded Arabic keeps its marks.
  */
 export function convertToRomanEnglish(text: string): string {
   // ﷺ is a compatibility ligature whose NFKD decomposition expands into
@@ -339,6 +340,14 @@ export function convertToRomanEnglish(text: string): string {
   // affects the surrounding Latin/typographic English text.
   const protectedValue = protectExistingBlessings(text);
   const converted = protectedValue.text
+    .split(ARABIC_RUN)
+    .map((segment) => ARABIC_RUN.test(segment) ? segment : romanizeLatinSegment(segment))
+    .join('');
+  return restoreBlessings(converted, protectedValue.tokens);
+}
+
+function romanizeLatinSegment(text: string): string {
+  return text
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')
     .replace(/[‘’‚‛ʻʼ]/gu, "'")
@@ -359,7 +368,6 @@ export function convertToRomanEnglish(text: string): string {
     .replace(/[Ŧŧ]/gu, (c) => c === 'Ŧ' ? 'T' : 't')
     .replace(/[Əə]/gu, (c) => c === 'Ə' ? 'E' : 'e')
     .replace(/ß/gu, 'ss');
-  return restoreBlessings(converted, protectedValue.tokens);
 }
 
 // RA CONVERSION CATALOG — document each accepted source form and its output so

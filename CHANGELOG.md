@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.4
+
+- Preserved Arabic diacritics in tafsir that is labelled in another language, such as Arabic quotations inside English Ibn Kathir. Embedded Arabic now passes through unchanged while English text keeps its existing accent handling.
+
 ## 2.0.2
 
 - Minified the production bundle, shrinking `main.js` by roughly 41% for faster loading, especially on mobile.

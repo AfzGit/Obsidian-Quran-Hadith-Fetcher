@@ -125,6 +125,28 @@ test('Roman English conversion uses standard Latin letters',()=>{
   assert.equal(convertToRomanEnglish('Ayâtan'),'Ayatan');
 });
 
+test('Roman English conversion keeps Arabic marks in mixed text',()=>{
+  const arabic='بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
+  assert.equal(convertToRomanEnglish(`Ayât: ${arabic}`),`Ayat: ${arabic}`);
+  assert.equal(convertToRomanEnglish(arabic),arabic);
+  const hamza='إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ';
+  assert.equal(convertToRomanEnglish(hamza),hamza);
+  assert.equal(convertToRomanEnglish('آية'),'آية');
+});
+
+test('fetched English text keeps Arabic marks while romanizing Latin',()=>{
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: false,
+    romanEnglish: true,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  const arabic='قَالَ رَسُولُ اللَّهِ';
+  assert.equal(transformFetchedEnglishText(`Ṣaḥīḥ ${arabic}`,options),`Sahih ${arabic}`);
+});
+
 test('standalone RA normalization works across punctuation and line boundaries',()=>{
   assert.equal(normalizeStandaloneRa('Start,R.A. (R.A.)\nR A end'), 'Start,رَضِيَ ٱللَّٰهُ عَنْهُ (رَضِيَ ٱللَّٰهُ عَنْهُ)\nR A end');
 });

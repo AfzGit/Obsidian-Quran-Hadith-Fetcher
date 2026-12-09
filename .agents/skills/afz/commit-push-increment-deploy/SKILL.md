@@ -28,20 +28,14 @@ It updates `manifest.json`, `package.json`, `package-lock.json` (both version fi
 
 ## 2. Add the changelog section
 
-The release workflow extracts notes from `CHANGELOG.md` and fails when no section matches the tag, so this is required for publishing.
+Follow [../references/changelog.md](../references/changelog.md). The release workflow extracts notes from `CHANGELOG.md` and fails when no section matches the tag, so this is required for publishing.
 
-- Find the previous release: `git describe --tags --abbrev=0` (ignore failure when there are no tags).
-- Review what changed: `git log --oneline <previous-tag>..HEAD`.
-- Add a section immediately under `# Changelog`, matching the existing style:
+Key points:
 
-```markdown
-## <new-version>
-
-- <user-facing change>
-- <user-facing change>
-```
-
-Write bullets for users, not commit subjects. If the user supplied release notes, use them. If the release is maintenance only, keep a single short bullet; the section must not be empty.
+- Range starts at the previous version tag (`git describe --tags --abbrev=0 --match "*.*.*"`), not at the last commit or version bump.
+- Include committed but unreleased work and the current uncommitted changes.
+- If `CHANGELOG.md` has an `## Unreleased` section, fold it into the new version section.
+- Write bullets for users; keep a single short bullet if the release is maintenance only, but never leave the section empty.
 
 ## 3. Run the full release check
 
