@@ -38,3 +38,7 @@ Quran ranges are constrained to a single surah; cross-surah fetching is not mode
 
 - `verify-quran-hadith-fetcher` — doctor, live provider probe (`scripts/run-probe.mjs`, needs network), and vault deploy. Its feature map records what is UI-only and therefore not drivable here.
 - `verify-quran-reference-integrity` — exhaustive check that `validateQuranReference` accepts exactly the real domain and that labels round-trip through `parseQuranReference`.
+
+## Git
+
+`origin` is GitHub; `forgejo` is the self-hosted mirror. `main` tracks `forgejo/main`, so a bare `git push` skips GitHub. When the user asks to push, push to both `origin` and `forgejo` (branches and tags) unless they specify otherwise.
