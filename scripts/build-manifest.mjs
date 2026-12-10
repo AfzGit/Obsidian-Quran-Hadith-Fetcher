@@ -6,9 +6,9 @@
  *   node scripts/build-manifest.mjs --files data --previous manifest.json --out manifest.json
  *   node scripts/build-manifest.mjs --files a.json.gz,b.json.gz --remove old__dataset --dry-run
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildDataManifest, formatDataManifest } from './tools/data-manifest-builder.mjs';
+import { buildDataManifest, formatDataManifest, assertNoOverlappingDatasets, isPlainObject, readJsonObjectFile } from './tools/data-manifest-builder.mjs';
 import { keyForDatasetFile, validatePublishInputs } from './tools/publish-inputs.mjs';
 import { parseDataManifest } from '../dist-test/core/data-manifest.js';
 
@@ -29,13 +29,12 @@ const now = arg('now', undefined);
 const dryRun = has('dry-run');
 
 const inputs = validatePublishInputs(root, arg('files', ''), arg('remove', ''));
-const previous = previousPath && existsSync(previousPath)
-  ? parseDataManifest(JSON.parse(readFileSync(previousPath, 'utf8')))
+assertNoOverlappingDatasets(inputs.files.map(file => keyForDatasetFile(file)), inputs.removed);
+// An explicitly supplied path must exist; only an omitted `--previous` is optional.
+const previous = previousPath
+  ? parseDataManifest(readJsonObjectFile(previousPath, 'previous manifest'))
   : undefined;
-const metadata = metadataPath && existsSync(metadataPath)
-  ? JSON.parse(readFileSync(metadataPath, 'utf8'))
-  : {};
-if (metadata && typeof metadata !== 'object') throw new Error('Metadata must be a JSON object keyed by dataset ID.');
+const metadata = metadataPath ? readJsonObjectFile(metadataPath, 'metadata') : {};
 
 const files = inputs.files.map(file => {
   const key = keyForDatasetFile(file);
@@ -43,7 +42,7 @@ const files = inputs.files.map(file => {
   return {
     key,
     data: new Uint8Array(readFileSync(file)),
-    ...(supplied && typeof supplied === 'object' ? { metadata: supplied } : {}),
+    ...(isPlainObject(supplied) ? { metadata: supplied } : {}),
   };
 });
 

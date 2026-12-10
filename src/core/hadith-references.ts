@@ -145,6 +145,16 @@ export function countHadithReferences(references: readonly HadithReference[]): n
 }
 
 /**
+ * Reject an oversized request before it is expanded into one reference and one
+ * rendered callout per number. Callers that build a preview must check this
+ * first; otherwise a range such as 1-999999 allocates and renders a million
+ * entries before the fetch layer ever sees the limit.
+ */
+export function assertHadithFetchLimit(references: readonly HadithReference[], maximum: number): void {
+  if (countHadithReferences(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
+}
+
+/**
  * Run one job and keep a genuine not-found from discarding the rest of a range.
  * A batch range fails as a unit, so retry its numbers individually only after a
  * miss; this preserves the fast path while still returning every found Hadith.
@@ -186,7 +196,7 @@ export async function fetchHadithReferencesWithMisses(
   provider: HadithProvider, references: readonly HadithReference[], translation: TranslationDefinition,
   ctx: FetchContext, maximum: number,
 ): Promise<HadithFetchOutcome> {
-  if (countHadithReferences(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
+  assertHadithFetchLimit(references, maximum);
 
   const jobs: ReferenceJob[] = [];
   for (const reference of references) {

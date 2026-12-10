@@ -178,11 +178,16 @@ export function findHadithOfflineDefinition(
   providerId: string,
   collectionId: string,
 ): OfflineDatabaseDefinition | undefined {
-  return definitions.find(definition => !definition.dataset?.removed
-    && definition.providerId === providerId
-    && (definition.id === `${providerId}:${collectionId}`
-      || definition.id === `${providerId}:${collectionId}:eng`
-      || definition.id.startsWith(`${providerId}:${collectionId}:`)));
+  const available = definitions.filter(definition => !definition.dataset?.removed
+    && definition.providerId === providerId);
+  const exactId = `${providerId}:${collectionId}`;
+  const englishId = `${exactId}:eng`;
+  // Prefer an exact match, then the canonical English edition, and only then a
+  // language-prefixed edition. Checking each tier across the whole catalog keeps
+  // a label-sorted `:ara` entry from winning over the requested `:eng` edition.
+  return available.find(definition => definition.id === exactId)
+    ?? available.find(definition => definition.id === englishId)
+    ?? available.find(definition => definition.id.startsWith(`${exactId}:`));
 }
 
 export type OfflineInstallAction = 'install' | 'update' | 'reinstall' | 'none';

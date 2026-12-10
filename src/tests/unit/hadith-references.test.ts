@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchHadithReferences, fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferenceNumbers, expandHadithReferences } from '../../core/hadith-references.js';
+import { fetchHadithReferences, fetchHadithReferencesWithMisses, countHadithReferences, expandHadithReferenceNumbers, expandHadithReferences, assertHadithFetchLimit } from '../../core/hadith-references.js';
 import { AppError } from '../../core/errors.js';
 import type { FetchContext, HadithProvider } from '../../domain/provider.js';
 import type { HadithReference, HadithResult, TranslationDefinition } from '../../domain/models.js';
@@ -127,6 +127,14 @@ test('the fetch limit is enforced before any provider call',async()=>{
   );
   assert.equal(provider.rangeCalls.length,0);
   assert.equal(provider.singleCalls.length,0);
+});
+
+test('the fetch limit guard rejects an oversized range without expanding it',()=>{
+  assert.doesNotThrow(()=>assertHadithFetchLimit([{kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:3}],3));
+  assert.throws(
+    () => assertHadithFetchLimit([{kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:999_999}],500),
+    error=>error instanceof AppError && error.kind==='validation' && /Hadith fetch limit is 500/u.test(error.message),
+  );
 });
 
 test('reference numbers expand for cache checks',()=>{

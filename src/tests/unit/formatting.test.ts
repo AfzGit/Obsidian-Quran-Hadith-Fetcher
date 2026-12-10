@@ -36,6 +36,16 @@ test('Quran Tafsir preserves paragraph breaks inside callouts',()=>{
   assert.match(out,/>> First paragraph\.\n>>\n>> Second paragraph\./);
 });
 
+test('Quran Tafsir keeps every ayah when callouts are disabled',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Second explanation.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  assert.match(out,/Tafsir Ibn Kathir, 2:255\nFirst explanation\./);
+  assert.match(out,/Tafsir Ibn Kathir, 2:256\nSecond explanation\./);
+});
+
 test('Quran footnotes use the configured callout style',()=>{
   const result:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Note.'}]}]};
   const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});
@@ -190,6 +200,16 @@ test('Quran table cells escape pipes and replace line breaks',()=>{
   }]};
   const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
   assert.ok(out.includes('| Line one \\| pipe<br>line two | AR\\|X |'));
+});
+
+test('Quran table cells do not double-escape an already escaped pipe',()=>{
+  const result:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[{
+    reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+    arabic:'AR\\|X',
+    translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'a \\| b',providerId:'quran-unlocked'},
+  }]};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  assert.ok(out.includes('| a \\| b | AR\\|X |'),out);
 });
 
 test('Quran table rows handle translation-only and Arabic-only ayahs',()=>{

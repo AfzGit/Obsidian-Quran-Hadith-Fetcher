@@ -1,7 +1,38 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 
 export const DATA_MANIFEST_SCHEMA_VERSION = 1;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/** True only for a JSON-style object: not null, not an array. */
+export function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Read a JSON input file for the publish CLIs. An explicitly supplied path must
+ * exist and must contain an object; silently falling back to `{}` hides typos.
+ */
+export function readJsonObjectFile(filePath, label) {
+  if (!existsSync(filePath)) throw new Error(`The ${label} file does not exist: ${filePath}`);
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`The ${label} file is not valid JSON: ${filePath} (${detail})`);
+  }
+  if (!isPlainObject(parsed)) throw new Error(`The ${label} file must contain a JSON object keyed by dataset ID: ${filePath}`);
+  return parsed;
+}
+
+/** Reject the same dataset being uploaded and removed in one publish run. */
+export function assertNoOverlappingDatasets(datasetKeys, removedKeys) {
+  const removed = new Set(removedKeys ?? []);
+  for (const key of datasetKeys) {
+    assert(!removed.has(key), `Dataset ${key} cannot be both uploaded (--files) and removed (--remove): the inputs contradict each other.`);
+  }
+}
 
 function isSafeKey(value) {
   return SAFE_NAME.test(value) && !value.includes('..');
@@ -113,9 +144,12 @@ export function buildDataManifest(options) {
 
   for (const key of [...(options.removed ?? [])].sort()) {
     assert(isSafeKey(key), `Invalid removed dataset ID: ${key}`);
-    const previousEntry = previous?.datasets[key];
-    assert(previousEntry, `Cannot remove dataset ${key}: it is not in the previous manifest.`);
-    if (!previousEntry.removed) next[key] = { ...previousEntry, removed: true };
+    // A key can also be uploaded in the same run (the publish CLIs reject that, but the
+    // builder stays correct on its own). Prefer the entry already written to `next` so a
+    // tombstone keeps the freshly computed sha/version instead of the stale record.
+    const entry = next[key] ?? previous?.datasets[key];
+    assert(entry, `Cannot remove dataset ${key}: it is not in the previous manifest.`);
+    next[key] = { ...entry, removed: true };
   }
 
   const datasets = sortedDatasets(next);

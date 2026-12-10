@@ -11,6 +11,12 @@ test('Quran references parse spaced ranges',()=>{
   assert.equal(parseQuranReference('hello'),null);
 });
 
+test('Quran references accept en and em dash range separators',()=>{
+  assert.deepEqual(parseQuranReference('2:1–10'),{kind:'quran',surah:2,startAyah:1,endAyah:10});
+  assert.deepEqual(parseQuranReference('2:1 — 10'),{kind:'quran',surah:2,startAyah:1,endAyah:10});
+  assert.deepEqual(parseQuranReference('2:255—257'),{kind:'quran',surah:2,startAyah:255,endAyah:257});
+});
+
 test('Quran references parse',()=>{assert.deepEqual(parseQuranReference('114:1'),{kind:'quran',surah:114,startAyah:1,endAyah:1});assert.deepEqual(parseQuranReference('2:255'),{kind:'quran',surah:2,startAyah:255,endAyah:255});assert.deepEqual(parseQuranReference('2:255-257'),{kind:'quran',surah:2,startAyah:255,endAyah:257});});
 test('Hadith references parse',()=>{assert.equal(parseHadithReference('Bukhari:1')?.collectionId,'bukhari');assert.equal(parseHadithReference('Bukhari:2856')?.hadithNumber,2856);assert.deepEqual(parseHadithReference('Sahih Al-Bukhari:2856'),{kind:'hadith',collectionId:'bukhari',hadithNumber:2856});assert.deepEqual(parseHadithReference('Bukhari:1-5'),{kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:5});assert.deepEqual(parseHadithReference('Bukhari:1 - 5'),{kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:5});assert.deepEqual(parseHadithReference('Muwatta Malik:1-2'),{kind:'hadith',collectionId:'malik',hadithNumber:1,endHadithNumber:2});assert.deepEqual(parseHadithReference('malik:1-2'),{kind:'hadith',collectionId:'malik',hadithNumber:1,endHadithNumber:2});});
 test('Hadith JSON collection IDs parse as numeric references',()=>{
@@ -43,6 +49,18 @@ test('Muslim validation accepts alphabetic suffixes but rejects them elsewhere',
   assert.match(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'202a',endHadithNumber:'203a'},collections) ?? '',/Alphabetic Hadith ranges are not supported/);
 });
 
+
+test('Hadith validation rejects zero-valued string references',()=>{
+  const collections=[{id:'muslim',name:'Muslim',providerId:'hadith-unlocked'},{id:'bukhari',name:'Bukhari',providerId:'sunnahcom'}];
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'0a'},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'00a'},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:'a0'},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:'0'},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:0},collections),'Invalid Hadith reference.');
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'202a'},collections),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:'introduction8'},collections),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'202',endHadithNumber:'0a'},collections),'Invalid Hadith range.');
+});
 
 test('Hadith validation rejects impossible numbers before any provider request',()=>{
   const collections=[{id:'bukhari',name:'Bukhari',providerId:'hadith-api'}];

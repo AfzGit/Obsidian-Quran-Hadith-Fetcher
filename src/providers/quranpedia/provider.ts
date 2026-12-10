@@ -7,6 +7,7 @@ import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from
 import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { SURAH_NAMES } from '../../core/quran';
 import { assertRangeSize } from '../../core/fetch';
+import { decodeHtmlEntities } from '../../core/html-entities';
 import { parseQuranpediaMushaf, parseQuranpediaTranslation } from './offline';
 
 const BASE='https://api.quranpedia.net/v1';
@@ -38,9 +39,11 @@ interface OfflineQuranData {
 
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
 function cleanTranslation(value:string):string {
-  return value
+  // Strip markup before decoding so escaped text such as `&lt;b&gt;` survives as
+  // literal characters instead of turning into a tag that the next pass removes.
+  return decodeHtmlEntities(value
     .replace(/<br\s*\/?>/giu,' ')
-    .replace(/<[^>]+>/gu,' ')
+    .replace(/<[^>]+>/gu,' '))
     .replace(/\s+/gu,' ')
     .trim();
 }
@@ -52,10 +55,12 @@ function cleanFootnoteText(value:string):string {
     .replace(/^[-–—:]\s*/u,'')
     .replace(/^[::]\s*/u,'')
     .replace(/\s+/gu,' ')
-    .trim();
+    .trim()
+    .replace(/^[_\s]+/u,'')
+    .replace(/[_\s]+$/u,'');
 }
 function parseFootnotes(value:string,fallbackNumbers:readonly number[]=[]):QuranFootnote[] {
-  const text=value.replace(/<br\s*\/?>/giu,'\n').replace(/<[^>]+>/gu,' ').replace(/[ \t]+/gu,' ');
+  const text=decodeHtmlEntities(value.replace(/<br\s*\/?>/giu,'\n').replace(/<[^>]+>/gu,' ')).replace(/[ \t]+/gu,' ');
   const notes:QuranFootnote[]=[];
   for(const match of text.matchAll(/\[(\d+)\]\s*([\s\S]*?)(?=\n?\s*\[\d+\]|$)/gu)){
     const number=Number(match[1]);
@@ -195,6 +200,11 @@ export class QuranpediaProvider implements QuranProvider {
       const online=await this.fetchOnline(reference,translation,ctx);
       return this.mergeOffline(online.result,reference,translation,offline,online.source,ctx);
     }catch(error){
+      // A cancellation is not a provider outage; never turn it into an offline
+      // fallback that the user did not ask for.
+      if(error instanceof AppError&&error.kind==='cancelled') throw error;
+      if(ctx.signal.aborted) throw error;
+      if(typeof error==='object'&&error!==null&&'name' in error&&(error as {name?:unknown}).name==='AbortError') throw error;
       const fallback=this.buildResult(reference,translation,offline.arabic,offline.translations);
       if(fallback) {
         for(const ayah of fallback.ayahs) ctx.reportSource?.({kind:'quran',surah:reference.surah,ayah:ayah.reference.startAyah,source:'offline',databaseId:`quranpedia:translation-${translation.id}`});
@@ -223,11 +233,18 @@ export class QuranpediaProvider implements QuranProvider {
         const raw=str(item.translation_text);
         if(Number.isInteger(number)&&raw) translationByAyah.set(number,parseTranslation(raw,number));
       }
-      const ayahs:Ayah[]=[];
+      const arabicByAyah=new Map<number,string>();
       for(const item of arabic){
         const number=typeof item.number==='number'?item.number:Number(item.number);
-        if(!Number.isInteger(number)) continue;
         const arabicText=str(item.text);
+        if(Number.isInteger(number)&&arabicText) arabicByAyah.set(number,arabicText);
+      }
+      // Build the Ayah set from Arabic and translation together: a missing or
+      // partial Arabic array must not drop the translations that did arrive.
+      const numbers=new Set<number>([...arabicByAyah.keys(),...translationByAyah.keys()]);
+      const ayahs:Ayah[]=[];
+      for(const number of [...numbers].sort((a,b)=>a-b)){
+        const arabicText=arabicByAyah.get(number);
         const parsed=translationByAyah.get(number);
         ayahs.push({
           reference:{kind:'quran',surah:reference.surah,startAyah:number,endAyah:number},

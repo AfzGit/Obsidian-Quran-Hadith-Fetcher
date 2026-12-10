@@ -21,7 +21,7 @@ CI order: `check` → `test` → `build` → `release:check`. Run that before ha
 - Runtime code must not import `node:*` or `electron`, and must not use regex lookbehind. `src/tests/unit/mobile-compatibility.test.ts` enforces both because the manifest advertises mobile support.
 - Outside `src/obsidian/` and `src/main.ts`, only `src/core/http.ts` imports from `obsidian`. Tests run in plain Node with no `obsidian` module; they inject fake `HttpClient`s and in-memory stores.
 - Provider code uses `HttpClient` (never `requestUrl` directly), returns domain models only, and never formats Markdown, mutates settings, or touches the editor. Providers are registered explicitly in `src/main.ts`; there is no auto-discovery.
-- `main.js` must not contain a Node `fs` require; `scripts/check-release.mjs` fails the release on it.
+- `main.js` must be present and must not access the Node filesystem; `scripts/check-release.mjs` fails the release when the bundle is missing or contains `fs`/`fs/promises` via require, import, or dynamic import.
 - Version bumps touch four files: `manifest.json`, `package.json`, `package-lock.json` (both `version` and `packages[""].version`), and `versions.json` (`version` → `minAppVersion`). `release:check` enforces all of them, and a release tag must equal the version.
 - Persisted settings need a default, validation, and a `migrateSettings()` path when renamed or repurposed. Migration is a pure transform: no network, no filesystem.
 - Offline database installs are transactional; never write over an installed database or bypass `recoverInterruptedInstalls()`.

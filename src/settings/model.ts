@@ -1,6 +1,6 @@
 import { DEFAULT_FORMATTING, type FormattingConfig } from '../core/formatting';
 import { DEFAULT_REPLACEMENT_RULES, type ReplacementRule } from '../core/normalization';
-import type { HadithLinkDestination, QuranWebsite } from '../core/url';
+import { QURAN_WEBSITES, type HadithLinkDestination, type QuranWebsite } from '../core/url';
 import type { OutputOptions, QuranRangeMode } from '../domain/models';
 import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
 
@@ -122,7 +122,20 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
 
 // Fetch limits only control how much text a single command may insert. Bound
 // them so malformed or hand-edited settings cannot request an unbounded payload.
-const MAX_FETCH_LIMIT = 500;
+// The settings UI imports this value so its input cap can never drift from migration.
+export const MAX_FETCH_LIMIT = 500;
+
+const QURAN_WEBSITE_IDS = new Set<string>([...Object.keys(QURAN_WEBSITES), 'custom']);
+
+function normalizeQuranWebsite(value: unknown): QuranWebsite {
+  return typeof value === 'string' && QURAN_WEBSITE_IDS.has(value)
+    ? value as QuranWebsite
+    : DEFAULT_SETTINGS.quranWebsite;
+}
+
+function normalizeCustomQuranUrl(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value : DEFAULT_SETTINGS.customQuranUrl;
+}
 
 function normalizeFetchLimit(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
@@ -138,6 +151,7 @@ function normalizeFormatting(raw: FormattingConfig): FormattingConfig {
   return {
     ...raw,
     callout,
+    codeSyntaxMode:raw.codeSyntaxMode === 'remove' || raw.codeSyntaxMode === 'none' ? raw.codeSyntaxMode : DEFAULT_FORMATTING.codeSyntaxMode,
     customCalloutType:typeof raw.customCalloutType === 'string' ? raw.customCalloutType : '',
     footnoteCallout,
     footnoteCustomCalloutType:typeof raw.footnoteCustomCalloutType === 'string' ? raw.footnoteCustomCalloutType : '',
@@ -199,6 +213,8 @@ export function migrateSettings(raw:unknown):Settings {
   }
   return {
     ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:19, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
+    quranWebsite:normalizeQuranWebsite(source.quranWebsite),
+    customQuranUrl:normalizeCustomQuranUrl(source.customQuranUrl),
     hadithProvider:removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : (typeof source.hadithProvider==='string' && source.hadithProvider.trim() ? source.hadithProvider : DEFAULT_SETTINGS.hadithProvider),
     hadithLinkDestination:source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion),
@@ -210,10 +226,12 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : (typeof source.tafsirProvider==='string'&&source.tafsirProvider.trim()?source.tafsirProvider:DEFAULT_SETTINGS.tafsirProvider),
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : (typeof source.tafsirId==='string'&&source.tafsirId.trim()?source.tafsirId:DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : (typeof source.tafsirLanguage==='string'&&source.tafsirLanguage.trim()?source.tafsirLanguage:DEFAULT_SETTINGS.tafsirLanguage),
-    accessKeysEnabled:source.accessKeysEnabled !== false,
+    accessKeysEnabled:typeof source.accessKeysEnabled === 'boolean' ? source.accessKeysEnabled : DEFAULT_SETTINGS.accessKeysEnabled,
     debugMode:source.debugMode === true,
-    promptHadithBookDownload:source.promptHadithBookDownload !== false,
-    smartDownloadDatabases:source.smartDownloadDatabases !== false,
+    cacheEnabled:typeof source.cacheEnabled === 'boolean' ? source.cacheEnabled : DEFAULT_SETTINGS.cacheEnabled,
+    blessingNormalization:typeof source.blessingNormalization === 'boolean' ? source.blessingNormalization : DEFAULT_SETTINGS.blessingNormalization,
+    promptHadithBookDownload:typeof source.promptHadithBookDownload === 'boolean' ? source.promptHadithBookDownload : DEFAULT_SETTINGS.promptHadithBookDownload,
+    smartDownloadDatabases:typeof source.smartDownloadDatabases === 'boolean' ? source.smartDownloadDatabases : DEFAULT_SETTINGS.smartDownloadDatabases,
     offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim()
       ? source.offlineLanguageFilter.trim()
       : 'all',

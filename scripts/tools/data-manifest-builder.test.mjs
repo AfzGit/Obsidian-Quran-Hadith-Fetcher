@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { buildDataManifest, formatDataManifest } from './data-manifest-builder.mjs';
+import { buildDataManifest, formatDataManifest, assertNoOverlappingDatasets, isPlainObject, readJsonObjectFile } from './data-manifest-builder.mjs';
 import { keyForDatasetFile, splitInputList, validatePublishInputs } from './publish-inputs.mjs';
 
 const NOW = '2026-12-02T10:00:00.000Z';
@@ -73,6 +73,45 @@ test('invalid keys, files, duplicate inputs, and unknown removals fail loudly', 
   assert.throws(() => buildDataManifest({ files: [], previous: undefined, removed: ['a__x'], now: NOW }), /not in the previous manifest/u);
 });
 
+test('a dataset uploaded and removed in one run keeps its freshly computed entry', () => {
+  const first = buildDataManifest({ files: [file('a__x', 'a')], now: NOW });
+  const overlap = buildDataManifest({ files: [file('a__x', 'b')], previous: first, removed: ['a__x'], now: LATER });
+  const entry = overlap.datasets['a__x'];
+  assert.equal(entry.removed, true);
+  assert.equal(entry.version, 2);
+  assert.equal(entry.size, 1);
+  assert.equal(entry.updatedAt, LATER);
+  assert.notEqual(entry.sha256, first.datasets['a__x']?.sha256);
+
+  const fresh = buildDataManifest({ files: [file('new__x', 'c')], removed: ['new__x'], now: NOW });
+  assert.equal(fresh.datasets['new__x']?.removed, true);
+  assert.equal(fresh.datasets['new__x']?.version, 1);
+});
+
+test('publish input validation rejects a dataset that is both uploaded and removed', () => {
+  assert.doesNotThrow(() => assertNoOverlappingDatasets(['a__x'], ['b__x']));
+  assert.doesNotThrow(() => assertNoOverlappingDatasets(['a__x'], undefined));
+  assert.throws(() => assertNoOverlappingDatasets(['a__x'], ['a__x']), /both uploaded/u);
+});
+
+test('metadata files must exist and contain a plain JSON object', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'qhf-metadata-'));
+  const write = (name, text) => {
+    const target = path.join(root, name);
+    writeFileSync(target, text);
+    return target;
+  };
+
+  assert.throws(() => readJsonObjectFile(path.join(root, 'missing.json'), 'metadata'), /does not exist/u);
+  assert.throws(() => readJsonObjectFile(write('array.json', '[]'), 'metadata'), /JSON object/u);
+  assert.throws(() => readJsonObjectFile(write('null.json', 'null'), 'metadata'), /JSON object/u);
+  assert.throws(() => readJsonObjectFile(write('broken.json', '{'), 'metadata'), /not valid JSON/u);
+  assert.deepEqual(readJsonObjectFile(write('ok.json', '{"a__x":{"label":"A"}}'), 'metadata'), { a__x: { label: 'A' } });
+  assert.equal(isPlainObject({}), true);
+  assert.equal(isPlainObject([]), false);
+  assert.equal(isPlainObject(null), false);
+});
+
 test('publish input validation rejects unsafe, missing, and duplicate paths', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'qhf-publish-'));
   mkdirSync(path.join(root, 'data', 'valid'), { recursive: true });
@@ -85,6 +124,8 @@ test('publish input validation rejects unsafe, missing, and duplicate paths', ()
   assert.throws(() => validatePublishInputs(root, 'data/valid/a__x.json.gz,data/valid/a__x.json.gz', undefined), /Duplicate dataset file/u);
   assert.throws(() => validatePublishInputs(root, 'data/bad name.json.gz', undefined), /invalid dataset ID/u);
   assert.throws(() => validatePublishInputs(root, undefined, '../bad'), /Invalid dataset ID to remove/u);
-  assert.deepEqual(validatePublishInputs(root, 'data/valid', 'a__x').removed, ['a__x']);
+  // `data/valid` contains a__x.json.gz, so removing a__x would overlap with the upload;
+  // the publish CLIs reject that combination before building the manifest.
+  assert.deepEqual(validatePublishInputs(root, 'data/valid', 'old__x').removed, ['old__x']);
   assert.deepEqual(splitInputList(' a , b\nc '), ['a', 'b', 'c']);
 });

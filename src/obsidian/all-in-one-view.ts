@@ -98,6 +98,8 @@ export class AllInOneView extends ItemView {
     error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),
   );
   private renderGeneration=0;
+  private fetchGeneration=0;
+  private closed=false;
   private markdown='';
   private previewNavigation:PreviewNavigation={};
   private goToRow?:HTMLElement;
@@ -111,7 +113,6 @@ export class AllInOneView extends ItemView {
   private copyButton?:HTMLButtonElement;
   private insertButton?:HTMLButtonElement;
   private destroyAccessKeys?:()=>void;
-  private readonly target:PreviewTarget;
 
   constructor(leaf:WorkspaceLeaf, private readonly host:AllInOneViewHost){
     super(leaf);
@@ -119,10 +120,6 @@ export class AllInOneView extends ItemView {
     this.tab=this.initialState.tab;
     this.quranOptions={...host.quranOptions()};
     this.hadithOptions={...host.hadithOptions()};
-    this.target={
-      setMarkdown:markdown=>this.applyMarkdown(markdown),
-      setNavigation:navigation=>this.applyNavigation(navigation),
-    };
   }
 
   override getViewType():string { return ALL_IN_ONE_VIEW_TYPE; }
@@ -130,6 +127,7 @@ export class AllInOneView extends ItemView {
   override getIcon(){ return 'book-open'; }
 
   protected override async onOpen():Promise<void>{
+    this.closed=false;
     this.renderComponent.load();
     this.contentEl.empty();
     this.contentEl.addClass('qhf-aio-view');
@@ -142,6 +140,11 @@ export class AllInOneView extends ItemView {
   }
 
   protected override async onClose():Promise<void>{
+    // Invalidate in-flight fetches and renders before tearing down so their
+    // late results cannot write into this (now detached) DOM.
+    this.closed=true;
+    this.fetchGeneration++;
+    this.renderGeneration++;
     this.destroyAccessKeys?.();
     this.destroyAccessKeys=undefined;
     this.collectionsAbort?.abort();
@@ -175,6 +178,8 @@ export class AllInOneView extends ItemView {
     quranTab.onclick=()=>{
       if(this.tab==='quran')return;
       this.tab='quran';
+      this.fetchGeneration++;
+      this.setBusy(false);
       syncTabs();
       this.clearPreview();
       void this.persistState();
@@ -182,6 +187,8 @@ export class AllInOneView extends ItemView {
     hadithTab.onclick=()=>{
       if(this.tab==='hadith')return;
       this.tab='hadith';
+      this.fetchGeneration++;
+      this.setBusy(false);
       syncTabs();
       this.clearPreview();
       void this.persistState();
@@ -275,6 +282,12 @@ export class AllInOneView extends ItemView {
       dropdown.setValue(this.host.hadithProviderId()).onChange(value=>{void this.changeProvider('hadith',value);});
     });
     if(!this.collections.length){
+      // No provider reference toggle can be shown, so a value left over from a
+      // previous provider must not be used to flag references.
+      this.providerReferenceToggle=false;
+      this.providerReferenceToggleComponent=undefined;
+      this.providerReferenceSetting=undefined;
+      this.providerReferenceUserChanged=false;
       this.hadithPane.createDiv({
         cls:'qhf-aio-empty',
         text:this.collectionsLoaded ? 'No Hadith books are available for the current provider.' : 'Loading Hadith books…',
@@ -309,6 +322,13 @@ export class AllInOneView extends ItemView {
       const select=this.collectionSelect;
       if(select) select.onchange=()=>this.syncProviderReferenceVisibility();
       this.syncProviderReferenceVisibility();
+    }else{
+      // The toggle is gone for this provider, so its state must not survive and
+      // re-flag references with referenceSystem:'provider'.
+      this.providerReferenceToggle=false;
+      this.providerReferenceToggleComponent=undefined;
+      this.providerReferenceSetting=undefined;
+      this.providerReferenceUserChanged=false;
     }
     if(capabilities.arabic) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;},()=>this.saveHadithOptions());
     else this.hadithOptions.arabic=false;
@@ -526,7 +546,7 @@ export class AllInOneView extends ItemView {
   }
 
   private applyMarkdown(markdown:string):void{
-    if(markdown===this.markdown) return;
+    if(this.closed || markdown===this.markdown) return;
     this.markdown=markdown;
     if(this.previewText){
       this.previewText.value=markdown;
@@ -537,6 +557,7 @@ export class AllInOneView extends ItemView {
   }
 
   private applyNavigation(navigation:PreviewNavigation):void{
+    if(this.closed) return;
     this.previewNavigation=navigation;
     if(this.goToInput) this.goToInput.value=navigation.currentReference ?? '';
     this.syncNavigation();
@@ -559,6 +580,8 @@ export class AllInOneView extends ItemView {
   }
 
   private clearPreview():void{
+    // Any render already in flight belongs to the cleared content.
+    this.renderGeneration++;
     this.markdown='';
     if(this.previewText) this.previewText.value='';
     if(this.goToInput) this.goToInput.value='';
@@ -578,19 +601,29 @@ export class AllInOneView extends ItemView {
   }
 
   private async renderRendered():Promise<void>{
-    if(!this.renderedEl) return;
+    // After close the queue may still drain; never create or load a Component or
+    // write Markdown into the detached view.
+    if(this.closed || !this.renderedEl) return;
     // Direct edits with Rendered view off must be visible when it is turned on.
     if(this.previewText) this.markdown=this.previewText.value;
     const markdown=this.markdown;
     const generation=++this.renderGeneration;
-    this.renderedEl.empty();
+    const container=this.renderedEl;
+    container.empty();
     // Rotate the component so repeated previews do not accumulate Markdown children.
     const previous=this.renderComponent;
-    this.renderComponent=new Component();
-    this.renderComponent.load();
-    await MarkdownRenderer.render(this.app,markdown,this.renderedEl,'',this.renderComponent);
-    previous.unload();
-    if(generation!==this.renderGeneration) return;
+    const component=new Component();
+    this.renderComponent=component;
+    component.load();
+    try{
+      await MarkdownRenderer.render(this.app,markdown,container,'',component);
+    }finally{
+      previous.unload();
+    }
+    if(generation!==this.renderGeneration){
+      // Cleared or superseded while the renderer worked: drop the late output.
+      if(this.renderComponent===component) container.empty();
+    }
   }
 
   private async copyMarkdown():Promise<void>{
@@ -604,8 +637,12 @@ export class AllInOneView extends ItemView {
   }
 
   private async fetchCurrent():Promise<void>{
-    if(!this.errorEl) return;
+    if(this.closed || !this.errorEl) return;
     this.errorEl.empty();
+    // A tab switch or a newer fetch invalidates this one; its results must never
+    // reach the shared preview.
+    const generation=++this.fetchGeneration;
+    const isCurrent=()=>!this.closed && generation===this.fetchGeneration;
     if(this.tab==='quran'){
       if(!this.surahSelect||!this.ayahInput) return;
       const reference=parseQuranReference(`${this.surahSelect.value}:${normalizeRange(this.ayahInput.value)}`);
@@ -613,9 +650,10 @@ export class AllInOneView extends ItemView {
       this.setBusy(true);
       try{
         await this.persistState();
-        await this.host.fetchQuran(reference,{...this.quranOptions},this.target,()=>this.clearPreview());
+        if(!isCurrent()) return;
+        await this.host.fetchQuran(reference,{...this.quranOptions},this.fetchTarget(generation),()=>{if(isCurrent()) this.clearPreview();});
       }finally{
-        this.setBusy(false);
+        if(isCurrent()) this.setBusy(false);
       }
       return;
     }
@@ -630,10 +668,20 @@ export class AllInOneView extends ItemView {
     this.setBusy(true);
     try{
       await this.persistState();
-      await this.host.fetchHadith(collection,references,this.collections,options,this.target,()=>this.clearPreview());
+      if(!isCurrent()) return;
+      await this.host.fetchHadith(collection,references,this.collections,options,this.fetchTarget(generation),()=>{if(isCurrent()) this.clearPreview();});
     }finally{
-      this.setBusy(false);
+      if(isCurrent()) this.setBusy(false);
     }
+  }
+
+  /** Preview target for one fetch; stale generations are silently ignored. */
+  private fetchTarget(generation:number):PreviewTarget{
+    const isCurrent=()=>!this.closed && generation===this.fetchGeneration;
+    return {
+      setMarkdown:markdown=>{if(isCurrent()) this.applyMarkdown(markdown);},
+      setNavigation:navigation=>{if(isCurrent()) this.applyNavigation(navigation);},
+    };
   }
 
   private setBusy(busy:boolean):void{

@@ -103,6 +103,8 @@ function byteLength(text: string): number {
 export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   private readonly verifiedParts = new Set<string>();
   private readonly installLocks = new Map<string, Promise<InstalledOfflineDatabase>>();
+  /** IDs whose manifest could not be read during the last listing pass. */
+  private readonly corruptIds = new Set<string>();
   private readonly adapter: OfflineAdapter;
   private readonly root: string;
   /**
@@ -136,6 +138,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     this.memory.invalidate(databaseId);
     this.installedCache = null;
     this.installedIdsCache = null;
+    if (databaseId === undefined) this.corruptIds.clear();
+    else this.corruptIds.delete(databaseId);
   }
 
   private copyInstalled(database: InstalledOfflineDatabase): InstalledOfflineDatabase {
@@ -305,6 +309,10 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     for (const [encodedId, group] of groups) {
       let databaseId = encodedId;
       try { databaseId = decodeURIComponent(encodedId); } catch { /* keep encoded */ }
+      // Never touch a database whose install is in flight: recovery could
+      // otherwise promote or delete the `.installing-*` folder that install is
+      // still writing to. install() runs recovery before it claims the lock.
+      if (this.installLocks.has(databaseId) || this.installLocks.has(encodedId)) continue;
       const primary = normalizePath(`${this.root}/${encodedId}`);
       const primaryValid = await this.isUsableFolder(primary, databaseId);
       const backup = [];
@@ -346,19 +354,27 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     this.invalidate();
   }
 
+  /**
+   * Run recovery at most once per successful pass. A transient failure is
+   * retried on the next call and never blocks the caller: the install path never
+   * writes over a healthy primary, so proceeding without recovery is safe.
+   */
+  private async ensureRecovery(): Promise<void> {
+    if (this.recovered) return;
+    try {
+      await this.recoverInterruptedInstalls();
+      this.recovered = true;
+    } catch {
+      // Leave `recovered` false so a transient adapter failure is retried on the
+      // next call instead of leaving stale install folders for the whole session.
+    }
+  }
+
   async listInstalled(): Promise<InstalledOfflineDatabase[]> {
     // Only trust the cached listing once recovery has completed. If recovery
     // failed, a cached result would hide the retry path for the rest of the session.
     if (this.installedCache && this.recovered) return this.installedCache.map(database => this.copyInstalled(database));
-    if (!this.recovered) {
-      try {
-        await this.recoverInterruptedInstalls();
-        this.recovered = true;
-      } catch {
-        // Leave `recovered` false so a transient adapter failure is retried on the
-        // next call instead of leaving stale install folders for the whole session.
-      }
-    }
+    await this.ensureRecovery();
     this.scheduleRemovingCleanup();
     if (!(await this.adapter.exists(this.root))) {
       this.installedCache = [];
@@ -372,10 +388,20 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         const encoded = this.childFolderName(folder);
         try { return decodeURIComponent(encoded); } catch { return encoded; }
       });
-    const manifests = await Promise.all(ids.map(id => this.readManifest(id)));
+    const results = await Promise.allSettled(ids.map(id => this.readManifest(id)));
     const installed: InstalledOfflineDatabase[] = [];
-    for (const manifest of manifests) {
-      if (!manifest) continue;
+    results.forEach((result, index) => {
+      const databaseId = ids[index]!;
+      if (result.status === 'rejected') {
+        // A single corrupt manifest must not reject the whole listing and hide
+        // every healthy database (or block Remove for them). Remember the ID so
+        // a caller can warn about it, and keep listing the rest.
+        this.corruptIds.add(databaseId);
+        return;
+      }
+      this.corruptIds.delete(databaseId);
+      const manifest = result.value;
+      if (!manifest) return;
       installed.push({
         id: manifest.id,
         providerId: manifest.providerId,
@@ -391,11 +417,20 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         ...(manifest.datasetSha256 ? { sha256: manifest.datasetSha256 } : {}),
         ...(manifest.datasetUpdatedAt ? { updatedAt: manifest.datasetUpdatedAt } : {}),
       });
-    }
+    });
     installed.sort((a, b) => a.label.localeCompare(b.label));
     this.installedCache = installed;
     this.installedIdsCache = new Set(installed.map(database => database.id));
     return installed.map(database => this.copyInstalled(database));
+  }
+
+  /**
+   * Installed folder IDs whose manifest could not be read during the last
+   * listing pass. They are skipped from `listInstalled()` so callers can report
+   * them and offer a reinstall instead of hiding the other databases.
+   */
+  corruptManifestIds(): ReadonlySet<string> {
+    return new Set(this.corruptIds);
   }
 
   /**
@@ -424,6 +459,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
 
   /** Remove every installed database and forget cached parsed data. */
   async clear(): Promise<void> {
+    // Let in-flight installs settle first so clearing cannot delete a folder
+    // that is still being published underneath us.
+    await Promise.allSettled([...this.installLocks.values()]);
     try {
       if (await this.adapter.exists(this.root)) await this.adapter.remove(this.root, true);
     } finally {
@@ -495,6 +533,16 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     const existing = this.installLocks.get(definition.id);
     if (existing) return this.waitForSharedInstall(existing, signal);
 
+    // Settle an interrupted earlier install before staging the new copy. It has
+    // to run before this install claims the lock, because recovery deliberately
+    // skips databases with a live install lock.
+    await this.ensureRecovery();
+
+    // Recovery can take a while; another caller may have claimed the lock in the
+    // meantime. Join it instead of staging a second competing copy.
+    const joined = this.installLocks.get(definition.id);
+    if (joined) return this.waitForSharedInstall(joined, signal);
+
     const promise = this.installUnlocked(definition, http, signal, onProgress);
     this.installLocks.set(definition.id, promise);
     try {
@@ -504,6 +552,23 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
       // Successful or not, the folder layout may have changed (including a
       // restored backup), so never keep the previous manifest/data caches.
       this.invalidate(definition.id);
+    }
+  }
+
+  /**
+   * Wait for an in-flight install of this database to settle. Removal uses this
+   * so a user clicking Remove mid-install is not silently undone when the
+   * install publishes its folder a moment later.
+   */
+  private async settleInstall(databaseId: string): Promise<void> {
+    for (;;) {
+      const pending = this.installLocks.get(databaseId);
+      if (!pending) return;
+      try {
+        await pending;
+      } catch {
+        // A failed install cleans up its own temporary copy; nothing to undo.
+      }
     }
   }
 
@@ -667,7 +732,10 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
           try { await this.adapter.rename(backupDir,cleanupPath); void this.tryRemovePath(cleanupPath); } catch { /* stale backup cleanup is non-fatal */ }
         }
       }
-      for (const part of definition.parts) this.verifiedParts.delete(`${definition.id}:${part.id}`);
+      // Bundle installs expand into part IDs that are not in `definition.parts`
+      // (for bundles that is just 'dataset'), so clear every key for this
+      // database instead of only the declared parts.
+      for (const key of [...this.verifiedParts]) if (key.startsWith(`${definition.id}:`)) this.verifiedParts.delete(key);
       return {
         id: manifest.id,
         providerId: manifest.providerId,
@@ -692,6 +760,9 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
   }
 
   async remove(databaseId: string): Promise<void> {
+    // Coordinate with an in-flight install of the same database so the rename
+    // below happens after it has published (or failed), not before it does.
+    await this.settleInstall(databaseId);
     const finalDir = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}`);
     try {
       if (!(await this.adapter.exists(finalDir))) return;

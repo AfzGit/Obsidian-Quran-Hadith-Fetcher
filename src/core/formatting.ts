@@ -1,5 +1,6 @@
 import type { HadithResult, QuranRangeMode, QuranResult } from '../domain/models';
 import { formatScholarName } from './names';
+import { decodeHtmlEntities } from './html-entities';
 
 export type CalloutStyle = 'none'|'quote'|'note'|'abstract'|'info'|'todo'|'tip'|'success'|'question'|'warning'|'failure'|'danger'|'bug'|'example'|'cite'|'custom';
 export interface FormattingConfig {
@@ -108,7 +109,7 @@ function tableCellText(value: string | undefined): string {
   return value
     .replace(/\r\n?/gu, '\n')
     .replace(/\n+/gu, '<br>')
-    .replace(/(?<!\\)\|/gu, '\\|')
+    .replace(/\\*\|/gu, match => (match.length - 1) % 2 === 1 ? match : `\\${match}`)
     .trim();
 }
 
@@ -118,16 +119,6 @@ function tableRow(cells: readonly string[]): string {
 
 function tableSeparator(alignments: readonly TableAlignment[]): string {
   return tableRow(alignments.map(alignment => alignment === 'left' ? ':---' : '---:'));
-}
-function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi, "'")
-    .replace(/&quot;|&#x22;/gi, '"')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
 }
 
 function quranTranslationText(
@@ -312,9 +303,17 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       });
     };
     if(cfg.callout==='none'){
-      lines.push('');
-      lines.push(title);
-      addText(withText[0]!.text,'');
+      if(withText.length===1 || withText.every(ayah=>ayah.text===withText[0]!.text)){
+        lines.push('');
+        lines.push(title);
+        addText(withText[0]!.text,'');
+      } else {
+        for(const ayah of withText){
+          lines.push('');
+          lines.push(`${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`);
+          addText(ayah.text,'');
+        }
+      }
     } else if(withText.length===1 || withText.every(ayah=>ayah.text===withText[0]!.text)){
       lines.push(separator);
       lines.push(nestedCalloutLine(cfg.tafsirCallout,cfg.tafsirCustomCalloutType,title,'>> '));

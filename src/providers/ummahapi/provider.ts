@@ -24,6 +24,7 @@ interface UmmahVerse { ayah?:unknown; arabic?:unknown; translation?:unknown; }
 interface UmmahSurahResponse { data?: { surah?: { name_english?:unknown }; verses?:unknown }; }
 
 function str(value:unknown):string|undefined { return typeof value==='string' && value.trim() ? value.trim() : undefined; }
+function isRecord(value:unknown):value is Record<string,unknown> { return typeof value==='object' && value!==null && !Array.isArray(value); }
 
 export class UmmahApiQuranProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'ummahapi',name:'UmmahAPI',kind:'quran',baseUrl:BASE,projectUrl:'https://ummahapi.com/api/docs'};
@@ -62,7 +63,9 @@ export class UmmahApiQuranProvider implements QuranProvider {
         }
       }
       const url=`${BASE}/surah/${reference.surah}?translation=${encodeURIComponent(translation.id)}`;
-      const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as UmmahSurahResponse;
+      const json=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+      if(!isRecord(json)) throw new AppError(`UmmahAPI returned an unexpected response for surah ${reference.surah}.`,'parse');
+      const raw=json as UmmahSurahResponse;
       const verses=Array.isArray(raw.data?.verses) ? raw.data.verses as UmmahVerse[] : [];
       if(!verses.length) throw new AppError(`Surah ${reference.surah} was not found in UmmahAPI.`,'parse');
       const ayahs:Ayah[]=[];

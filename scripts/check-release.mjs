@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 
 const readJson = async (path) => JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), 'utf8'));
 const [manifest, packageJson, lockfile, versions] = await Promise.all([
@@ -25,9 +25,14 @@ if (isTag && tagName && tagName !== manifest.version) {
   throw new Error(`Release tag ${process.env.GITHUB_REF_NAME} must match manifest version ${manifest.version}`);
 }
 
-const bundle = await readFile(new URL('../main.js', import.meta.url), 'utf8').catch(() => '');
-if (/require\(["'](?:node:)?fs["']\)/u.test(bundle)) {
-  throw new Error('main.js must not contain a Node fs import; Obsidian community review flags direct filesystem access.');
+const bundleUrl = new URL('../main.js', import.meta.url);
+await stat(bundleUrl).catch(() => {
+  throw new Error('main.js is missing; build the bundle before checking the release.');
+});
+const bundle = await readFile(bundleUrl, 'utf8');
+const filesystemAccess = /(?:require\(\s*["'](?:node:)?fs(?:\/promises)?["']\s*\)|from\s*["'](?:node:)?fs(?:\/promises)?["']|import\(\s*["'](?:node:)?fs(?:\/promises)?["']\s*\))/u;
+if (filesystemAccess.test(bundle)) {
+  throw new Error('main.js must not access the Node filesystem; Obsidian community review flags direct filesystem access.');
 }
 
 console.log(`Release metadata is consistent for ${manifest.id} ${manifest.version}.`);

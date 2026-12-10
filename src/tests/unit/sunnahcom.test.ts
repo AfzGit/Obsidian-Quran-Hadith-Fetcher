@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from '../../providers/sunnahcom/provider.js';
+import { SunnahComProvider } from '../../providers/sunnahcom/provider.js';
 import { parseHadithReference } from '../../parsing/references.js';
 import { validateHadithReference } from '../../parsing/validation.js';
 import { OfflineDatabaseRequiredError } from '../../domain/offline.js';

@@ -502,6 +502,18 @@ test('Quran Project parser maps Arabic and supported translations by ayah',async
   assert.equal(result.translations.get('ur')?.get(1),'UR1');
 });
 
+test('Quran Project parser keeps ayah numbers when an entry is blank',async()=>{
+  const { parseQuranProjectChapter } = await import('../../providers/quran-project/parser.js');
+  const result=parseQuranProjectChapter({
+    arabic1:['AR1','',null,'AR4'],
+    english:['EN1',null,'EN3'],
+  },{kind:'quran',surah:1,startAyah:1,endAyah:4});
+  assert.equal(result.arabic.get(1),'AR1');
+  assert.equal(result.arabic.has(2),false);
+  assert.equal(result.arabic.get(4),'AR4');
+  assert.equal(result.translations.get('en')?.get(3),'EN3');
+});
+
 test('Hadith API pages provider reads English text and narrator header',async()=>{
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),

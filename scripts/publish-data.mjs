@@ -8,9 +8,9 @@
  *   node scripts/publish-data.mjs --remove hadith-api__old__eng
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildDataManifest, formatDataManifest } from './tools/data-manifest-builder.mjs';
+import { buildDataManifest, formatDataManifest, assertNoOverlappingDatasets, isPlainObject, readJsonObjectFile } from './tools/data-manifest-builder.mjs';
 import { keyForDatasetFile, validatePublishInputs } from './tools/publish-inputs.mjs';
 import { parseDataManifest } from '../dist-test/core/data-manifest.js';
 
@@ -52,19 +52,19 @@ function ensureRelease() {
 }
 
 const inputs = validatePublishInputs(root, arg('files', ''), arg('remove', ''));
+assertNoOverlappingDatasets(inputs.files.map(file => keyForDatasetFile(file)), inputs.removed);
+// Validate local inputs before the manifest download so a typo fails without network work.
+const metadata = metadataPath ? readJsonObjectFile(metadataPath, 'metadata') : {};
 const previous = await loadPrevious();
-const metadata = metadataPath && existsSync(metadataPath)
-  ? JSON.parse(readFileSync(metadataPath, 'utf8'))
-  : {};
-if (metadata && typeof metadata !== 'object') throw new Error('Metadata must be a JSON object keyed by dataset ID.');
 
 const datasetFiles = inputs.files.map(file => {
   const key = keyForDatasetFile(file);
+  const supplied = metadata[key];
   return {
     key,
     file,
     data: new Uint8Array(readFileSync(file)),
-    ...(metadata[key] && typeof metadata[key] === 'object' ? { metadata: metadata[key] } : {}),
+    ...(isPlainObject(supplied) ? { metadata: supplied } : {}),
   };
 });
 const next = buildDataManifest({ files: datasetFiles, previous, removed: inputs.removed, now });

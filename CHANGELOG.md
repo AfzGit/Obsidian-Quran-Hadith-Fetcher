@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.5
+
+- Fixed a crash on mobile devices that stopped the plugin from loading.
+- Refused extremely large Hadith ranges up front instead of freezing Obsidian while expanding them. Local and offline hadith fetches now also count toward the fetch limit, and the limit is capped at 500.
+- Showed every verse of a multi-verse tafsir entry instead of only the first, and kept the tafsir heading when callouts are turned off.
+- Kept Arabic vowel marks and the ﷺ blessing intact in English text, including blessings written with vowel marks or tatweel.
+- Recovered offline databases after an interrupted install or download: one damaged database no longer hides the others, and installing or removing a database no longer races with another operation.
+- Stopped removed Sunnah.com books from still being shown from memory; they now report "not found".
+- Kept translations when a Quranpedia verse has no Arabic, stripped leftover `_____` separators, and decoded `&amp;`-style entities in footnotes, grades and translations without turning escaped text into live HTML.
+- Fixed Quran and Hadith ranges skipping or mis-numbering verses when a provider returned a blank entry, and kept provider numbering in Hadith JSON ranges.
+- Fixed Quran Unlocked footnotes and JSON-RPC errors; hadith-api's Sahih Muslim reference index now rebuilds after a failed lookup instead of failing for the rest of the session.
+- Reported cancellation as cancellation instead of a missing catalog, and stopped offline fallbacks from hiding it.
+- Fixed preview windows writing into a closed view, mixed-up provider and tab switches, a reference-type toggle that did not reset, and Enter triggering Fetch from Back/Cancel.
+- Made settings tabs reachable with the keyboard, kept the install dialog disabled while it works, and no longer reported a deliberately closed dialog as a failure.
+- Left a clear error callout instead of "Fetching…" when a fetch fails, stopped a closed note from receiving inserted text, and kept Quran preview buttons working after another command.
+- Fixed `İ` characters corrupting custom replacements, debug logs dropping entries after 500 requests, and en/em dash ranges not being recognised.
+- Validated saved settings: an unknown Quran website, boolean flag, custom URL or code-syntax mode now falls back to its default instead of breaking the plugin. A custom Quran URL must now contain `$surah`.
+- The release check now requires a built `main.js` and fails if the bundle tries to use the Node filesystem.
+
 ## 2.0.4
 
 - Preserved Arabic diacritics in tafsir that is labelled in another language, such as Arabic quotations inside English Ibn Kathir. Embedded Arabic now passes through unchanged while English text keeps its existing accent handling.

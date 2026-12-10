@@ -4,7 +4,7 @@ import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { languageName, normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
+import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { parseQuranApiEdition } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
@@ -49,6 +49,8 @@ export class QuranApiProvider implements QuranProvider {
     try {
       raw=await this.http.getJson<unknown>(EDITIONS_URL,ctx.signal);
     } catch (error) {
+      if(error instanceof AppError && error.kind==='cancelled') throw error;
+      if(ctx.signal.aborted) throw error;
       const installed=await this.offline?.listInstalled() ?? [];
       const installedTranslations=installed
         .filter(item=>item.providerId===this.metadata.id && item.id.startsWith('quran-api:') && item.id!=='quran-api:arabic')
@@ -131,15 +133,29 @@ export class QuranApiProvider implements QuranProvider {
     const stillMissing=numbers.filter(number=>{const ayah=cached.get(number)?.ayah;return !ayah?.arabic||!ayah.translation;});
 
     if(stillMissing.length&&shouldFetchWholeQuranSurah(reference,stillMissing.length,2,2,4)){
-      const [arabicRaw,translationRaw]=await Promise.all([this.loadChapter(ARABIC_EDITION,reference,ctx),this.loadChapter(translation.id,reference,ctx)]);
-      const allNumbers=new Set<number>([...arabicRaw.verses.keys(),...translationRaw.verses.keys(),...stillMissing]);
+      // Mirror the targeted path: any half already covered by offline data must
+      // not be downloaded again, or offline Arabic would be replaced by 'online'.
+      const needsArabic=stillMissing.some(number=>!cached.get(number)?.ayah.arabic);
+      const needsTranslation=stillMissing.some(number=>!cached.get(number)?.ayah.translation?.text);
+      const [arabicRaw,translationRaw]=await Promise.all([
+        needsArabic?this.loadChapter(ARABIC_EDITION,reference,ctx):Promise.resolve(null),
+        needsTranslation?this.loadChapter(translation.id,reference,ctx):Promise.resolve(null),
+      ]);
+      const missing=new Set<number>(stillMissing);
+      const allNumbers=new Set<number>([...(arabicRaw?.verses.keys() ?? []),...(translationRaw?.verses.keys() ?? []),...stillMissing]);
       for(const number of allNumbers){
-        const arabic=arabicRaw.verses.get(number);const text=translationRaw.verses.get(number);
+        const arabic=arabicRaw?.verses.get(number);const text=translationRaw?.verses.get(number);
         if(!arabic&&!text) continue;
-        const value=this.makeCachedAyah(reference,number,translation,arabic,text,arabicRaw.surahName);
-        cached.set(number,mergeCached(cached.get(number),value));
-        sources.set(number,{source:'online'});
-        if(this.cacheEnabled()) await setCacheBestEffort(this.cache, {version:1,key:this.cacheKey(reference.surah,number,translation.id),storedAt:Date.now(),value:cached.get(number)!});
+        const value=this.makeCachedAyah(reference,number,translation,arabic,text,arabicRaw?.surahName);
+        const merged=mergeCached(cached.get(number),value);
+        // Only ayahs that actually needed online text are reported as online;
+        // ayahs resolved from offline data keep their recorded source.
+        const downloaded=missing.has(number);
+        if(downloaded) {
+          cached.set(number,merged);
+          if(arabic||text) sources.set(number,{source:'online'});
+        }
+        if(this.cacheEnabled()) await setCacheBestEffort(this.cache, {version:1,key:this.cacheKey(reference.surah,number,translation.id),storedAt:Date.now(),value:merged});
       }
     } else if(stillMissing.length){
       const hadTranslation=new Map(stillMissing.map(number=>[number,Boolean(cached.get(number)?.ayah.translation?.text)]));

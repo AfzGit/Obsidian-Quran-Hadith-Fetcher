@@ -222,6 +222,38 @@ test('manifest loading reports an unreachable internet connection clearly', asyn
   );
 });
 
+test('manifest loading propagates cancellation instead of the cached copy', async () => {
+  resetDataManifestCache();
+  const signal = new AbortController().signal;
+  const ok: HttpClient = {
+    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await loadDataManifest(ok, signal, 1_000);
+
+  const cancelled = new AppError('Operation cancelled.', 'cancelled');
+  const cancelledHttp: HttpClient = {
+    getText: async () => { throw cancelled; },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await assert.rejects(
+    () => loadDataManifest(cancelledHttp, signal, 1_000_000),
+    (error: unknown) => error === cancelled,
+  );
+
+  const abortError = new Error('The operation was aborted.');
+  abortError.name = 'AbortError';
+  const abortedHttp: HttpClient = {
+    getText: async () => { throw abortError; },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  await assert.rejects(
+    () => loadDataManifest(abortedHttp, signal, 1_000_001),
+    (error: unknown) => error === abortError,
+  );
+  resetDataManifestCache();
+});
+
 test('an unsupported manifest is reported as a manifest error, not a network error', async () => {
   resetDataManifestCache();
   const http: HttpClient = {

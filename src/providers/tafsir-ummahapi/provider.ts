@@ -10,6 +10,7 @@ const BASE='https://ummahapi.com/api/tafsir';
 
 interface SourceRecord { key?:unknown; name?:unknown; language?:unknown; author?:unknown; }
 function str(value:unknown):string|undefined { return typeof value==='string'&&value.trim()?value.trim():undefined; }
+function isRecord(value:unknown):value is Record<string,unknown> { return typeof value==='object'&&value!==null&&!Array.isArray(value); }
 function cleanTafsirText(value:string):string { return value.replace(/\r\n?/gu,'\n').trim(); }
 
 export class UmmahApiTafsirProvider implements TafsirProvider {
@@ -34,7 +35,9 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
   }
 
   private async loadSources(ctx:FetchContext):Promise<TafsirDefinition[]>{
-    const raw=(await this.http.getJson<unknown>(BASE,ctx.signal)).json as {data?:{tafasir?:unknown[]}};
+    const json=(await this.http.getJson<unknown>(BASE,ctx.signal)).json;
+    if(!isRecord(json)) throw new AppError('UmmahAPI Tafsir returned an unexpected source list.','parse');
+    const raw=json as {data?:{tafasir?:unknown[]}};
     const list=Array.isArray(raw.data?.tafasir)?raw.data.tafasir:[];
     return list.flatMap(value=>{
       if(!value||typeof value!=='object') return [];
@@ -62,9 +65,12 @@ export class UmmahApiTafsirProvider implements TafsirProvider {
         }
       }
       if(raw===undefined){
-        raw=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+        const json=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+        if(!isRecord(json)) throw new AppError(`UmmahAPI Tafsir returned an unexpected response for surah ${reference.surah}.`,'parse');
+        raw=json;
         if(this.cacheEnabled()) await setCacheBestEffort(this.cache,{version:1,key,storedAt:Date.now(),value:raw});
       }
+      if(!isRecord(raw)) throw new AppError(`UmmahAPI Tafsir returned an unexpected response for surah ${reference.surah}.`,'parse');
       const data=(raw as {data?:{verses?:unknown[]}}).data;
       const verses=Array.isArray(data?.verses)?data.verses:[];
       const ayahs:TafsirResult['ayahs']=[];

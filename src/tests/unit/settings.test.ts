@@ -1,7 +1,8 @@
 import { languageName } from '../../core/languages';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_SETTINGS, migrateSettings } from '../../settings/model';
+import { DEFAULT_SETTINGS, MAX_FETCH_LIMIT, migrateSettings } from '../../settings/model';
+import { QURAN_WEBSITES } from '../../core/url';
 import { COMMAND_DEFINITIONS } from '../../core/commands';
 
 
@@ -324,6 +325,57 @@ test('fetch limits above the cap are clamped',()=>{
   assert.equal(migrated.quranFetchLimit,500);
   assert.equal(migrated.hadithFetchLimit,500);
   assert.equal(migrated.tafsirFetchLimit,500);
+});
+
+test('the fetch limit cap is exported for the settings UI',()=>{
+  assert.equal(MAX_FETCH_LIMIT,500);
+  assert.equal(migrateSettings({schemaVersion:19,quranFetchLimit:MAX_FETCH_LIMIT}).quranFetchLimit,MAX_FETCH_LIMIT);
+  assert.equal(migrateSettings({schemaVersion:19,quranFetchLimit:MAX_FETCH_LIMIT+1}).quranFetchLimit,MAX_FETCH_LIMIT);
+});
+
+test('invalid Quran website values fall back to the default',()=>{
+  assert.equal(DEFAULT_SETTINGS.quranWebsite,'quran-unlocked');
+  for(const id of [...Object.keys(QURAN_WEBSITES),'custom']){
+    assert.equal(migrateSettings({schemaVersion:19,quranWebsite:id}).quranWebsite,id,id);
+  }
+  for(const value of ['not-a-website','QURAN-COM','',null,42,{},['quran-com']]){
+    assert.equal(migrateSettings({schemaVersion:19,quranWebsite:value}).quranWebsite,DEFAULT_SETTINGS.quranWebsite,JSON.stringify(value));
+  }
+});
+
+test('non-string or blank custom Quran templates reset to the default',()=>{
+  for(const value of [null,42,{},['https://example.com/$surah/$ayah'],'','   ']){
+    assert.equal(migrateSettings({schemaVersion:19,quranWebsite:'custom',customQuranUrl:value}).customQuranUrl,DEFAULT_SETTINGS.customQuranUrl,JSON.stringify(value));
+  }
+  const custom='https://example.com/$surah/$ayah';
+  const migrated=migrateSettings({schemaVersion:19,quranWebsite:'custom',customQuranUrl:custom});
+  assert.equal(migrated.quranWebsite,'custom');
+  assert.equal(migrated.customQuranUrl,custom);
+});
+
+test('non-boolean persisted flags fall back to their defaults',()=>{
+  const migrated=migrateSettings({
+    schemaVersion:19,
+    cacheEnabled:'false',
+    blessingNormalization:'false',
+    accessKeysEnabled:'false',
+    promptHadithBookDownload:'no',
+    smartDownloadDatabases:1,
+  });
+  assert.equal(migrated.cacheEnabled,DEFAULT_SETTINGS.cacheEnabled);
+  assert.equal(migrated.blessingNormalization,DEFAULT_SETTINGS.blessingNormalization);
+  assert.equal(migrated.accessKeysEnabled,DEFAULT_SETTINGS.accessKeysEnabled);
+  assert.equal(migrated.promptHadithBookDownload,DEFAULT_SETTINGS.promptHadithBookDownload);
+  assert.equal(migrated.smartDownloadDatabases,DEFAULT_SETTINGS.smartDownloadDatabases);
+  const off=migrateSettings({schemaVersion:19,cacheEnabled:false,blessingNormalization:false});
+  assert.equal(off.cacheEnabled,false);
+  assert.equal(off.blessingNormalization,false);
+});
+
+test('unknown code syntax modes fall back to the default',()=>{
+  assert.equal(migrateSettings({schemaVersion:19,formatting:{codeSyntaxMode:'remove'}}).formatting.codeSyntaxMode,'remove');
+  assert.equal(migrateSettings({schemaVersion:19,formatting:{codeSyntaxMode:'none'}}).formatting.codeSyntaxMode,'none');
+  assert.equal(migrateSettings({schemaVersion:19,formatting:{codeSyntaxMode:'bogus'}}).formatting.codeSyntaxMode,'replace');
 });
 
 test('an empty persisted object receives every current default',()=>{

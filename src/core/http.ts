@@ -9,6 +9,8 @@ export interface HttpRequestOptions {
 }
 
 export interface HttpRequestLogEntry {
+  /** Monotonic sequence number; never reused or renumbered when the log is trimmed. */
+  seq: number;
   url: string;
   method: 'GET' | 'POST' | 'BYTES';
 }
@@ -153,18 +155,23 @@ export class ObsidianHttpClient implements HttpClient {
   private readonly scheduler = new RequestScheduler();
   private readonly requestLog: HttpRequestLogEntry[] = [];
   private readonly maxRequestLog = 500;
+  private nextRequestSeq = 0;
 
-  /** Request-log cursor used to report exact fetch URLs while debug mode is on. */
+  /**
+   * Request-log cursor used to report exact fetch URLs while debug mode is on.
+   * This is the next sequence number, not the retained log length, so trimming
+   * old entries can never make a later `getDebugRequestsSince` miss requests.
+   */
   getDebugRequestCount(): number {
-    return this.requestLog.length;
+    return this.nextRequestSeq;
   }
 
   getDebugRequestsSince(index: number): readonly HttpRequestLogEntry[] {
-    return this.requestLog.slice(Math.max(0, index));
+    return this.requestLog.filter((entry) => entry.seq >= Math.max(0, index));
   }
 
   private recordRequest(url: string, method: HttpRequestLogEntry['method']): void {
-    this.requestLog.push({ url, method });
+    this.requestLog.push({ seq: this.nextRequestSeq++, url, method });
     if (this.requestLog.length > this.maxRequestLog) {
       this.requestLog.splice(0, this.requestLog.length - this.maxRequestLog);
     }

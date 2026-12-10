@@ -30,7 +30,14 @@ test('runtime source does not import Node or Electron modules',()=>{
 
 test('runtime source does not use JavaScript regex lookbehind',()=>{
   const root=resolve(process.cwd(),'src');
-  const lookbehind=/\(\?<=[=!]/u;
+  const lookbehind=/\(\?<[=!]/u;
   const offenders=runtimeSourceFiles(root).filter(file=>lookbehind.test(readFileSync(file,'utf8')));
   assert.deepEqual(offenders,[],`Regex lookbehind found in: ${offenders.join(', ')}`);
+});
+
+test('the lookbehind guardrail matches real lookbehind syntax',()=>{
+  const lookbehind=/\(\?<[=!]/u;
+  assert.equal(lookbehind.test('x(?<=y)'),true);
+  assert.equal(lookbehind.test('x(?<!y)'),true);
+  assert.equal(lookbehind.test('x(?<name>y)'),false);
 });

@@ -86,3 +86,38 @@ test('legacy nested debug output is removed', () => {
 test('debug output leaves markdown unchanged without lines', () => {
   assert.equal(prependDebugCallout('> [!Quote] Title', []), '> [!Quote] Title');
 });
+
+test('http debug request cursor stays monotonic after the log is trimmed', async () => {
+  // `obsidian` is not installed for Node tests. Patch the CommonJS loader just
+  // long enough to load the HTTP facade with a deterministic requestUrl stub.
+  const nodeModule = require('node:module') as {
+    _load(request: string, parent: unknown, isMain: boolean): unknown;
+  };
+  const originalLoad = nodeModule._load;
+  const requestUrl = async () => ({ status: 200, text: '', headers: {}, arrayBuffer: new ArrayBuffer(0) });
+  nodeModule._load = (request, parent, isMain) => {
+    if (request === 'obsidian') return { requestUrl };
+    return originalLoad(request, parent, isMain);
+  };
+  const globalScope = globalThis as unknown as { window?: unknown };
+  const previousWindow = globalScope.window;
+  globalScope.window = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  try {
+    const { ObsidianHttpClient } = require('../../core/http.js') as typeof import('../../core/http.js');
+    const client = new ObsidianHttpClient();
+    const signal = new AbortController().signal;
+    for (let index = 0; index < 500; index++) {
+      await client.getText(`https://example.com/${index}`, signal);
+    }
+    const cursor = client.getDebugRequestCount();
+    assert.equal(cursor, 500);
+    await client.getText('https://example.com/last', signal);
+    assert.deepEqual(client.getDebugRequestsSince(cursor).map(entry => entry.url), ['https://example.com/last']);
+    assert.equal(client.getDebugRequestCount(), 501);
+    assert.equal(client.getDebugRequestsSince(0).length, 500);
+    assert.equal(client.getDebugRequestsSince(501).length, 0);
+  } finally {
+    nodeModule._load = originalLoad;
+    globalScope.window = previousWindow;
+  }
+});

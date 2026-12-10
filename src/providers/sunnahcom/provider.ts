@@ -6,6 +6,7 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import type { SmartDownloadHandler } from '../../core/smart-download';
+import { decodeHtmlEntities } from '../../core/html-entities';
 import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE, SUNNAHCOM_FALLBACK_TAG } from './release';
 
 /** Fallback snapshot date; downloads resolve the newest published `sunnahcom-*` release. */
@@ -95,26 +96,18 @@ const BOOKS:readonly SunnahBook[]=[
 
 function asRecord(value:unknown):Record<string,unknown>|undefined{return typeof value==='object'&&value!==null?value as Record<string,unknown>:undefined;}
 function str(value:unknown):string|undefined{return typeof value==='string'&&value.trim()?value.trim():undefined;}
-function decodeHtmlEntities(value:string):string{
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi,"'")
-    .replace(/&quot;|&#x22;/gi,'"')
-    .replace(/&amp;/gi,'&')
-    .replace(/&lt;/gi,'<')
-    .replace(/&gt;/gi,'>')
-    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16)));
-}
 
 /**
  * Sunnah.com's export keeps Arabic narrators inside tagged segments and uses
  * simple paragraph tags in English. Preserve the actual narration while removing
- * markup that would otherwise appear in an Obsidian note.
+ * markup that would otherwise appear in an Obsidian note. Markup is stripped
+ * before entity decoding so escaped text such as `&lt;p&gt;` stays literal
+ * instead of being deleted as a tag.
  */
 function cleanText(value:unknown):string|undefined{
   const raw=str(value);
   if(!raw)return undefined;
-  const text=decodeHtmlEntities(raw)
+  const stripped=raw
     .replace(/\[\/?prematn\]/giu,' ')
     .replace(/\[\/?matn\]/giu,' ')
     .replace(/\[\/?narrator[^\]]*\]/giu,' ')
@@ -122,7 +115,8 @@ function cleanText(value:unknown):string|undefined{
     .replace(/<\/?p[^>]*>/giu,' ')
     .replace(/<[^>]+>/gu,' ')
     .replace(/\\n/gu,' ')
-    .replace(/\r?\n/gu,' ')
+    .replace(/\r?\n/gu,' ');
+  const text=decodeHtmlEntities(stripped)
     .replace(/\s+/gu,' ')
     .trim();
   return text||undefined;
@@ -183,6 +177,10 @@ function parsePlainGrade(value:string):HadithGrade|undefined{
 function parseGrades(value:unknown):HadithGrade[]{
   const raw=str(value);
   if(!raw)return [];
+  const decoded=(candidate:unknown):string|undefined=>{
+    const text=str(candidate);
+    return text?decodeHtmlEntities(text):undefined;
+  };
   const grades:HadithGrade[]=[];
   const add=(grade:HadithGrade)=>{
     if(grades.some(existing=>existing.id===grade.id))return;
@@ -194,9 +192,9 @@ function parseGrades(value:unknown):HadithGrade[]{
       if(Array.isArray(parsed)){
         for(const item of parsed){
           const record=asRecord(item);
-          const grade=str(record?.grade);
+          const grade=decoded(record?.grade);
           if(!grade)continue;
-          const author=str(record?.graded_by);
+          const author=decoded(record?.graded_by);
           add({id:`${grade}\u0000${author??''}`.toLowerCase(),text:grade,...(author?{author}:{})});
         }
         return grades;
@@ -205,7 +203,7 @@ function parseGrades(value:unknown):HadithGrade[]{
       // Fall through to the plain-text parser for malformed metadata.
     }
   }
-  const grade=parsePlainGrade(raw);
+  const grade=parsePlainGrade(decodeHtmlEntities(raw));
   if(grade)add(grade);
   return grades;
 }
@@ -234,7 +232,7 @@ function assetUrl(file:string,tag:string):string{
 export class SunnahComProvider implements HadithProvider{
   readonly metadata:ProviderMetadata={id:'sunnahcom',name:'Sunnah.com (December dataset)',kind:'hadith',baseUrl:'https://sunnah.com',projectUrl:'https://sunnah.com'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:true,rangeRetrieval:true,grading:true,metadata:true,directSourceUrls:true,search:false,wholeBookDownload:true};
-  private readonly books=new Map<string,{revision:string|null;data:unknown}>();
+  private readonly books=new Map<string,{revision:string|null|undefined;data:unknown}>();
   private readonly indexes=new Map<string,{source:unknown;index:Map<string,unknown>}>();
   private readonly loads=new Map<string,Promise<unknown>>();
   /** Languages discovered in this session's installed data. English is always available. */
@@ -360,7 +358,7 @@ export class SunnahComProvider implements HadithProvider{
     return language;
   }
 
-  private rememberBook(collectionId:string,revision:string|null,data:unknown):void{
+  private rememberBook(collectionId:string,revision:string|null|undefined,data:unknown):void{
     this.books.delete(collectionId);
     this.books.set(collectionId,{revision,data});
     while(this.books.size>this.maxMemoryBooks){
@@ -412,18 +410,26 @@ export class SunnahComProvider implements HadithProvider{
     return data ?? undefined;
   }
 
-  private async installedRevision(databaseId:string):Promise<string|null>{
-    return this.offline.revision ? this.offline.revision(databaseId).catch(()=>null) : null;
+  private async installedRevision(databaseId:string):Promise<string|null|undefined>{
+    // `undefined` means the store cannot report a revision, so the session cache
+    // stays valid. `null` means the installed database is gone.
+    return this.offline.revision ? this.offline.revision(databaseId).catch(()=>null) : undefined;
   }
 
   private async loadBook(book:SunnahBook,ctx:FetchContext):Promise<unknown>{
     const databaseId=this.databaseId(book.id);
     const revision=await this.installedRevision(databaseId);
     const cached=this.books.get(book.id);
-    if(cached&&(revision===null||revision===cached.revision)){
+    if(cached&&(revision===undefined||(revision!==null&&revision===cached.revision))){
       this.books.delete(book.id);
       this.books.set(book.id,cached);
       return cached.data;
+    }
+    if(cached&&revision===null){
+      // The book was removed after it was cached. Never serve the stale copy.
+      this.books.delete(book.id);
+      this.indexes.delete(book.id);
+      return null;
     }
 
     const existingLoad=this.loads.get(book.id);

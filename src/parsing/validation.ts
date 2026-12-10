@@ -36,8 +36,13 @@ function hadithNumberValue(value: HadithReference['hadithNumber']): number | nul
 
 function isValidHadithNumber(value: HadithReference['hadithNumber'], allowAlphabetic: boolean, allowExtended=false): boolean {
   if (typeof value === 'number') return Number.isInteger(value) && value > 0 && value <= 999_999;
-  if (allowExtended) return /^(?:[a-z]+)?\d{1,6}[a-z]{0,2}$/iu.test(value);
-  return allowAlphabetic ? /^\d{1,6}[a-z]?$/iu.test(value) : /^\d{1,6}$/u.test(value);
+  // Every accepted shape must also carry a positive numeric part, so forms such
+  // as `0a` and `a0` never pass as real references.
+  const pattern = allowExtended
+    ? /^(?:[a-z]+)?(\d{1,6})[a-z]{0,2}$/iu
+    : allowAlphabetic ? /^(\d{1,6})[a-z]?$/iu : /^(\d{1,6})$/u;
+  const match = pattern.exec(value);
+  return match !== null && Number(match[1]) > 0;
 }
 
 export function validateHadithReference(reference: HadithReference, collections: CollectionDefinition[], maxRange?: number): string | null {

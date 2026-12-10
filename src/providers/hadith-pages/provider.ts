@@ -28,6 +28,7 @@ interface PagesRecord {
   chapterName?: unknown;
 }
 function str(value:unknown):string|undefined { return typeof value==='string' && value.trim() ? value.trim() : undefined; }
+function isRecord(value:unknown):value is Record<string,unknown> { return typeof value==='object' && value!==null && !Array.isArray(value); }
 function clean(value:unknown):string|undefined {
   const text=str(value);
   return text ? text.replace(/\s+/gu,' ').trim() : undefined;
@@ -92,7 +93,9 @@ export class HadithPagesProvider implements HadithProvider {
 
   private async fetchNasaiFallback(reference:HadithReference,ctx:FetchContext):Promise<HadithResult>{
     const url=`https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/eng-nasai/${encodeURIComponent(String(reference.hadithNumber))}.min.json`;
-    const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as {hadiths?:unknown[]};
+    const json=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+    if(!isRecord(json)) throw new AppError(`Hadith ${reference.hadithNumber} was not found in Sunan An-Nasa'i.`,'parse');
+    const raw=json as {hadiths?:unknown[]};
     const target=String(reference.hadithNumber).trim().toLowerCase();
     const item=(raw.hadiths ?? []).find(value=>{
       if(!value||typeof value!=='object') return false;

@@ -125,7 +125,7 @@ export class HadithJsonProvider implements HadithProvider{
     const data=await this.loadBook(collection.id,ctx);
     const results:HadithResult[]=[];
     for(let number=reference.hadithNumber;number<=end;number++){
-      const item={kind:'hadith',collectionId:collection.id,hadithNumber:number} as HadithReference;
+      const item:HadithReference={kind:'hadith',collectionId:collection.id,hadithNumber:number,...(reference.referenceSystem?{referenceSystem:reference.referenceSystem}:{})};
       const providerNumber=await this.resolveProviderReference(item,data,ctx);
       results.push(this.parseFromBook(item,collection,translation,data,providerNumber));
     }

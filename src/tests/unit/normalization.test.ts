@@ -26,6 +26,9 @@ test('Arabic normalizer preserves existing blessing forms',()=>{
 test('Arabic normalizer converts Arabic blessing phrase without adding parentheses',()=>{
   assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم'),'ﷺ');
   assert.equal(normalizeArabicBlessing('قال رسول الله صلى الله عليه وسلم'),'قال رسول الله ﷺ');
+  assert.equal(normalizeArabicBlessing('صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ'),'ﷺ');
+  assert.equal(normalizeArabicBlessing('صلّى الله عليه وسلم'),'ﷺ');
+  assert.equal(normalizeArabicBlessing('صلـى الله عليه وسلم'),'ﷺ');
 });
 
 test('blessing normalization is idempotent',()=>{
@@ -229,6 +232,17 @@ test('default conversions keep only the requested rules enabled',()=>{
 test('b. converts to Ibn as a whole word',()=>{
   assert.equal(applyEnglishReplacements('Muhammad b. Ismail and ʿAbd b. ʿUmar',DEFAULT_REPLACEMENT_RULES),'Muhammad Ibn Ismail and ʿAbd Ibn ʿUmar');
   assert.equal(applyEnglishReplacements('b. and B.',DEFAULT_REPLACEMENT_RULES),'Ibn and Ibn');
+});
+
+test('custom conversions keep offsets after length-changing lowercase mappings', () => {
+  // `İ`.toLocaleLowerCase('en-US') is `i` + a combining dot, so a haystack index
+  // no longer equals the original text offset. The apostrophe must be removed
+  // and the trailing punctuation retained.
+  const rules=[
+    {id:'custom-ubaid',language:'en' as const,title:'Custom',description:'',from:"'Ubaid",to:'Ubaid',enabled:true,caseSensitive:false},
+  ];
+  assert.equal(applyEnglishReplacements("İ 'Ubaid!",rules),'İ Ubaid!');
+  assert.equal(applyEnglishReplacements("İİ 'Ubaid, İ 'Ubaid.",rules),'İİ Ubaid, İ Ubaid.');
 });
 
 test('custom conversions export and import through JSON',()=>{

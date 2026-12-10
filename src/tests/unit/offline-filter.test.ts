@@ -184,6 +184,45 @@ test('Hadith lookup only searches the supplied published catalog', () => {
   assert.equal(findHadithOfflineDefinition([removed], 'hadith-api', 'bukhari'), undefined);
 });
 
+test('Hadith lookup prefers exact, then English, then any prefix regardless of catalog order', () => {
+  const arabic = definition({
+    id: 'hadith-api:bukhari:ara',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    categories: ['hadith'],
+    label: 'Sahih Al-Bukhari — Arabic',
+  });
+  const english = definition({
+    id: 'hadith-api:bukhari:eng',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    categories: ['hadith'],
+    label: 'Sahih Al-Bukhari — English',
+  });
+  const urdu = definition({
+    id: 'hadith-api:bukhari:urd',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    categories: ['hadith'],
+    label: 'Sahih Al-Bukhari — Urdu',
+  });
+  assert.equal(findHadithOfflineDefinition([arabic, english, urdu], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari:eng');
+  assert.equal(findHadithOfflineDefinition([arabic, urdu], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari:ara');
+  const exact = definition({
+    id: 'hadith-api:bukhari',
+    providerId: 'hadith-api',
+    kind: 'hadith',
+    categories: ['hadith'],
+    label: 'Sahih Al-Bukhari',
+  });
+  assert.equal(findHadithOfflineDefinition([arabic, english, exact], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari');
+  const removedEnglish = {
+    ...english,
+    dataset: { key: 'hadith-api__bukhari__eng', version: 1, sha256: 'a'.repeat(64), size: 1, updatedAt: '2026-12-02T00:00:00Z', removed: true },
+  };
+  assert.equal(findHadithOfflineDefinition([arabic, removedEnglish], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari:ara');
+});
+
 test('install and update actions are disabled without usable parts', () => {
   assert.equal(offlineInstallAction('not-installed', true), 'install');
   assert.equal(offlineInstallAction('update-available', true), 'update');

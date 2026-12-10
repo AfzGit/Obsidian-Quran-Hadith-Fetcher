@@ -2,7 +2,7 @@ import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import type { IconName, SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import { formatHealthReport } from '../core/health';
-import type { Settings } from '../settings/model';
+import { MAX_FETCH_LIMIT, type Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
@@ -163,17 +163,32 @@ export class FetcherSettingTab extends PluginSettingTab {
 
   private renderSettingsTabs(containerEl:HTMLElement):void {
     const tabs=containerEl.createDiv({cls:'qhf-settings-tabs',attr:{role:'tablist','aria-label':'Settings sections'}});
+    const buttons:HTMLButtonElement[]=[];
     for(const tab of SETTINGS_TABS){
       const active=tab.id===this.activeTab;
       const button=tabs.createEl('button',{
         text:tab.label,
         cls:'qhf-settings-tab',
-        attr:{type:'button',role:'tab','aria-selected':String(active),tabindex:active?'0':'-1'},
+        // Every tab stays in the keyboard tab order; a roving tabindex would leave the
+        // inactive sections unreachable for users who do not know the arrow-key shortcut.
+        attr:{type:'button',role:'tab','aria-selected':String(active),tabindex:'0'},
       });
       button.toggleClass('qhf-settings-tab-active',active);
       setButtonIcon(button,tab.icon);
       button.onclick=()=>this.switchSettingsTab(tab.id);
+      buttons.push(button);
     }
+    // Arrow keys move focus between sections without changing the displayed section.
+    buttons.forEach((button,index)=>{
+      button.addEventListener('keydown',event=>{
+        const step=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;
+        if(!step) return;
+        event.preventDefault();
+        const target=index+step;
+        const next=buttons[(target+buttons.length)%buttons.length];
+        next?.focus();
+      });
+    });
   }
 
   private renderActiveTab(containerEl:HTMLElement,token:number):void {
@@ -248,16 +263,28 @@ export class FetcherSettingTab extends PluginSettingTab {
     if(this.plugin.pluginSettings.quranWebsite==='custom'){
       new Setting(containerEl)
         .setName('Custom Quran link template')
-        .setDesc('Use $surah, $ayah, and $ayahlast in the URL template.')
+        .setDesc('Use $surah, $ayah, and $ayahlast in the URL template. The template must contain $surah.')
         .addTextArea(t=>{
           t.setValue(this.plugin.pluginSettings.customQuranUrl);
           t.inputEl.rows=4;
           t.inputEl.addClass('qhf-url-template');
+          // Surface the same invalid state as the command palette: unknown placeholders or a
+          // missing $surah. Only a valid template is written to settings and saved.
+          const markInvalid=(v:string):boolean=>{
+            const unknown=validateTemplate(v);
+            const problem=unknown.length
+              ? `Unknown URL placeholder(s): ${unknown.join(', ')}`
+              : v.includes('$surah') ? '' : 'URL template must contain $surah.';
+            t.inputEl.toggleClass('qhf-invalid',Boolean(problem));
+            t.inputEl.setAttribute('aria-invalid',String(Boolean(problem)));
+            t.inputEl.setAttribute('title',problem);
+            return Boolean(problem);
+          };
+          markInvalid(this.plugin.pluginSettings.customQuranUrl);
           t.onChange(async v=>{
+            if(markInvalid(v)) return;
             this.plugin.pluginSettings.customQuranUrl=v;
-            const bad=validateTemplate(v);
-            t.inputEl.toggleClass('qhf-invalid',bad.length>0);
-            if(!bad.length) await this.plugin.saveSettings();
+            await this.plugin.saveSettings();
           });
         });
     }
@@ -413,11 +440,12 @@ export class FetcherSettingTab extends PluginSettingTab {
         t.setValue(String(this.plugin.pluginSettings[key]));
         t.inputEl.type='number';
         t.inputEl.min='1';
-        t.inputEl.max='1000';
+        // Keep the UI cap identical to the migration clamp in settings/model.ts.
+        t.inputEl.max=String(MAX_FETCH_LIMIT);
         t.inputEl.step='1';
         t.onChange(async value=>{
           const number=Number(value);
-          const valid=Number.isInteger(number) && number>=1 && number<=1000;
+          const valid=Number.isInteger(number) && number>=1 && number<=MAX_FETCH_LIMIT;
           t.inputEl.toggleClass('qhf-invalid',!valid);
           if(valid){
             this.plugin.pluginSettings[key]=number;

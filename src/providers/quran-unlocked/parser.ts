@@ -1,4 +1,5 @@
 import type { QuranReference, QuranResult, TranslationDefinition, Ayah, QuranFootnote } from '../../domain/models';
+import { decodeHtmlEntities } from '../../core/html-entities';
 
 interface QuranUnlockedItem {
   ref?: string;
@@ -78,7 +79,20 @@ function cleanFootnoteText(value: string): string {
     .replace(/^\[?\d+\]?\s*[:.)-]\s*/u, '')
     .replace(/^[-–—]\s*/u, '')
     .replace(/^[:：]\s*/u, '')
+    .replace(/\s*↩︎?$/u, '')
     .trim();
+}
+
+/**
+ * Remove presentation markup from footnote text and decode the entities the
+ * API emits. Tags are stripped first so escaped text such as `&lt;b&gt;`
+ * survives as literal characters instead of being deleted as markup.
+ */
+function cleanFootnoteMarkup(value: string): string {
+  return decodeHtmlEntities(value
+    .replace(/<br\s*\/?>(?:\s*)/gi, '\n')
+    .replace(/<\/?(?:section|p|div|span)[^>]*>/gi, '')
+    .replace(/<[^>]+>/g, ''));
 }
 
 /** Parse markdown footnote definitions such as `[^98]: Explanation`. */
@@ -88,7 +102,7 @@ function parseMarkdownFootnotes(value: unknown): QuranFootnote[] {
   const notes: QuranFootnote[] = [];
   for (const match of normalized.matchAll(/\[\^(\d+)\]:\s*([\s\S]*?)(?=\n\s*\[\^\d+\]:|$)/gu)) {
     const number = Number(match[1]);
-    const text = (match[2] ?? '').replace(/\s*\n\s*/gu, ' ').trim();
+    const text = cleanFootnoteMarkup(match[2] ?? '').replace(/\s*\n\s*/gu, ' ').trim();
     if (Number.isInteger(number) && text) notes.push({ number, text: cleanFootnoteText(text) });
   }
   return notes;
@@ -97,16 +111,17 @@ function parseMarkdownFootnotes(value: unknown): QuranFootnote[] {
 /**
  * Separate a markdown bullet footnote block from the translation body. The MCP
  * translation text uses `\n\n- … ↩︎` bullets for several editions (Hilali-Khan,
- * Khattab, …), which the older `?json` parser never had to handle.
+ * Khattab, …), which the older `?json` parser never had to handle. Some editions
+ * emit the bare `↩` glyph without the variation selector.
  */
 function splitMarkdownFootnoteBlock(value: string): { main: string; notes: QuranFootnote[] } {
   const normalized = value.replace(/\\n/g, '\n').replace(/\\/g, '');
-  const block = /\n\s*\n\s*-\s+[\s\S]*?↩︎/u.exec(normalized);
+  const block = /\n\s*\n\s*-\s+[\s\S]*?↩︎?/u.exec(normalized);
   if (!block) return { main: value, notes: [] };
   const main = normalized.slice(0, block.index);
   const notes = normalized.slice(block.index)
-    .split(/↩︎/u)
-    .map(chunk => chunk.replace(/^\s*-\s*/u, '').replace(/\s+/gu, ' ').trim())
+    .split(/↩︎?/u)
+    .map(chunk => cleanFootnoteMarkup(chunk).replace(/^\s*-\s*/u, '').replace(/\s+/gu, ' ').trim())
     .filter(Boolean)
     .map((text, index) => ({ number: index + 1, text: cleanFootnoteText(text) }))
     .filter(note => note.text.length > 0);

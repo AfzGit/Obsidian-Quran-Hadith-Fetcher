@@ -121,8 +121,9 @@ export class QuranEncProvider implements QuranProvider {
         }
       }
       const url=`${BASE}/translation/sura/${encodeURIComponent(translation.id)}/${reference.surah}`;
-      const raw=(await this.http.getJson<unknown>(url,ctx.signal)).json as {result?:unknown};
-      const rows=(Array.isArray(raw.result)?raw.result:[]) as EncAyah[];
+      const json=(await this.http.getJson<unknown>(url,ctx.signal)).json;
+      if(!isRecord(json)) throw new AppError(`QuranEnc returned an unexpected response for surah ${reference.surah}.`,'parse');
+      const rows=(Array.isArray(json.result)?json.result:[]) as EncAyah[];
       const ayahs:Ayah[]=[];
       for(const row of rows){
         const number=typeof row.aya==='number'?row.aya:Number(row.aya);
@@ -155,10 +156,17 @@ export class QuranEncProvider implements QuranProvider {
       this.readOfflineTranslation(reference,translation.id),
       this.readOfflineArabic(),
     ]);
-    if(!translationRows&&!arabic) return null;
+    // Arabic alone cannot satisfy a translation request; fall through to the
+    // online edition instead of returning Arabic-only ayahs.
+    if(!translationRows) return null;
+    // An installed mirror that is missing any requested ayah would silently drop
+    // text, so treat a partial range the same as no offline data.
+    for(let number=reference.startAyah;number<=reference.endAyah;number++){
+      if(!translationRows.get(number)?.text) return null;
+    }
     const ayahs:Ayah[]=[];
     for(let number=reference.startAyah;number<=reference.endAyah;number++){
-      const row=translationRows?.get(number);
+      const row=translationRows.get(number);
       const text=row?.text;
       const footnotes=parseFootnotes(row?.footnotes);
       const arabicText=arabic?.get(`${reference.surah}:${number}`);

@@ -327,7 +327,7 @@ Tests are network-free:
 ## Build and release
 
 - `build.mjs` bundles `src/main.ts` with esbuild into CommonJS `main.js`, targeting ES2020 and externalizing `obsidian`.
-- `scripts/check-release.mjs` validates version metadata across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.
+- `scripts/check-release.mjs` validates version metadata across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`, and rejects a missing `main.js` or one that accesses the Node filesystem.
 - `scripts/package-release.mjs` copies the three Obsidian release files into `release/`.
 - `.github/workflows/release.yml` runs on `x.y.z` tags, packages the plugin, attests assets, extracts notes from `CHANGELOG.md`, and publishes the GitHub release.
 - Sunnah.com snapshots are published separately as `sunnahcom-YYYY-MM-DD` releases. `scripts/stage-sunnahcom.mjs` stages the books under stable asset names and includes extra snapshot files.

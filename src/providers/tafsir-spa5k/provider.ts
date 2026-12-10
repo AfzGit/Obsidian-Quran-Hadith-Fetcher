@@ -4,16 +4,16 @@ import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefi
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
-import { languageName, normalizeLanguageCode } from '../../core/languages';
+import { normalizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
 import { isOfflineDatabaseInstalled } from '../../core/offline-access';
 import { tafsirGroupKey } from '../../core/tafsir';
+import { decodeHtmlEntities } from '../../core/html-entities';
 
 const VERSION='v1.2.3';
 const RAW_BASE='https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir';
 const CDN_BASE=`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@${VERSION}/tafsir`;
 const BASE=RAW_BASE;
-const TOTAL_SURAHS=114;
 
 interface EditionRecord {
   id?: unknown;
@@ -30,18 +30,8 @@ function scalar(value:unknown):string|undefined {
   if(typeof value==='number' && Number.isFinite(value)) return String(value);
   return undefined;
 }
-function decodeEntities(value:string):string {
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi,"'")
-    .replace(/&quot;|&#x22;/gi,'"')
-    .replace(/&amp;/gi,'&')
-    .replace(/&lt;/gi,'<')
-    .replace(/&gt;/gi,'>')
-    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16)));
-}
 function cleanTafsirText(value:string):string {
-  return decodeEntities(value.replace(/\r\n?/gu,'\n')).trim();
+  return decodeHtmlEntities(value.replace(/\r\n?/gu,'\n')).trim();
 }
 
 /**

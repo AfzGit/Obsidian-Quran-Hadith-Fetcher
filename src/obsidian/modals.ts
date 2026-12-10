@@ -34,6 +34,17 @@ export function normalizeChoiceText(value:string):string { return value.normaliz
 const alphanumericCollator=new Intl.Collator('en-US',{numeric:true,sensitivity:'base'});
 
 /**
+ * Enter submits a dialog only from a plain text field. A focused button,
+ * select, textarea, or link already handles Enter itself, so the capture-phase
+ * listener must leave that keypress alone.
+ */
+function isEnterSubmitTarget(event:KeyboardEvent):boolean{
+  if(event.defaultPrevented) return false;
+  const target=event.target;
+  return !(target instanceof HTMLElement && target.closest('button, select, textarea, a'));
+}
+
+/**
  * Keep list search deterministic and ordered. Unlike Obsidian's fuzzy ranking,
  * matches are returned in the same alphanumeric order as the underlying list, so
  * a query such as "4" puts "004" before "040" instead of letting fuzzy scoring
@@ -389,7 +400,7 @@ export class OptionsModal extends Modal {
     };
     submit.onclick=()=>{void submitOptions();};
     this.contentEl.addEventListener('keydown',(e)=>{
-      if(e.key==='Enter'){
+      if(e.key==='Enter'&&isEnterSubmitTarget(e)){
         e.preventDefault(); e.stopPropagation(); void submitOptions();
       }
     },true);
@@ -466,6 +477,12 @@ export class AllInOneModal extends Modal {
   private tafsirId:string;
   private tafsirLanguage:string;
   private tafsirLanguageToken=0;
+  // Provider switches await the host before updating local state. A generation
+  // per pane makes the newest selection win even when an older response lands
+  // last, so the dropdown never diverges from the saved setting.
+  private quranProviderToken=0;
+  private hadithProviderToken=0;
+  private tafsirProviderToken=0;
   private quranFootnotesAvailable:boolean;
   private debugMode:boolean;
   private quranPane!:HTMLElement;
@@ -532,7 +549,7 @@ export class AllInOneModal extends Modal {
     setButtonIcon(submit,'download');
     submit.onclick=()=>{void this.submit(submit);};
     this.contentEl.addEventListener('keydown',(event)=>{
-      if(event.key==='Enter'){event.preventDefault();event.stopPropagation();void this.submit(submit);}
+      if(event.key==='Enter'&&isEnterSubmitTarget(event)){event.preventDefault();event.stopPropagation();void this.submit(submit);}
     },true);
     window.setTimeout(()=>submit.focus(),0);
   }
@@ -643,6 +660,13 @@ export class AllInOneModal extends Modal {
       const select=this.collectionSelect;
       if(select) select.onchange=()=>this.syncProviderReferenceVisibility();
       this.syncProviderReferenceVisibility();
+    }else{
+      // The toggle is gone for this provider, so its state must not survive and
+      // re-flag references with referenceSystem:'provider'.
+      this.providerReferenceToggle=false;
+      this.providerReferenceToggleComponent=undefined;
+      this.providerReferenceSetting=undefined;
+      this.providerReferenceUserChanged=false;
     }
     if(this.hadithArabicAvailable) this.toggle(this.hadithPane,'Arabic text',()=>this.hadithOptions.arabic,value=>{this.hadithOptions.arabic=value;});
     else this.hadithOptions.arabic=false;
@@ -653,9 +677,11 @@ export class AllInOneModal extends Modal {
   }
 
   private async changeTafsirProvider(id:string):Promise<void>{
+    const token=++this.tafsirProviderToken;
     this.errorEl?.empty();
     try{
       const selection=await this.config.onTafsirProviderChange?.(id);
+      if(token!==this.tafsirProviderToken) return;
       this.tafsirProvider=id;
       if(selection){
         this.tafsirId=selection.tafsirId;
@@ -663,6 +689,7 @@ export class AllInOneModal extends Modal {
       }
       this.renderQuranPane();
     }catch(error){
+      if(token!==this.tafsirProviderToken) return;
       this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the Tafsir provider.');
     }
   }
@@ -724,8 +751,11 @@ export class AllInOneModal extends Modal {
   }
 
   private async changeProvider(kind:'quran'|'hadith',id:string):Promise<void>{
+    const token=kind==='quran' ? ++this.quranProviderToken : ++this.hadithProviderToken;
+    const current=()=>kind==='quran' ? this.quranProviderToken : this.hadithProviderToken;
     try{
       const state=await this.config.onProviderChange?.(kind,id);
+      if(token!==current()) return;
       if(state?.collections) this.collections=state.collections;
       if(typeof state?.hadithArabicAvailable==='boolean') this.hadithArabicAvailable=state.hadithArabicAvailable;
       if(typeof state?.hadithGradingAvailable==='boolean') this.hadithGradingAvailable=state.hadithGradingAvailable;
@@ -741,6 +771,7 @@ export class AllInOneModal extends Modal {
         this.renderHadithPane();
       }
     }catch(error){
+      if(token!==current()) return;
       this.errorEl?.setText(error instanceof Error ? error.message : 'Could not change the provider.');
     }
   }
@@ -1426,6 +1457,8 @@ export class OfflineDatabaseModal extends Modal {
   private catalogProgressBar?: HTMLProgressElement;
   private catalogProgressDetail?: HTMLElement;
   private opened = false;
+  /** Database ids with an install/update in flight, so re-renders keep them disabled. */
+  private readonly installing = new Set<string>();
 
   constructor(
     app:App,
@@ -1716,6 +1749,9 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   private render():void {
+    // Async catalog/install work can finish after the dialog closes; writing rows
+    // into a detached DOM would only churn objects and re-enable dead buttons.
+    if(!this.opened) return;
     const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? '';
     const options=this.filterOptions();
     // The Arabic Quran filter has no language dimension; a stale language
@@ -1795,18 +1831,27 @@ export class OfflineDatabaseModal extends Modal {
         ?? `${this.providerNames.get(definition.providerId) ?? definition.providerId} · (${offlineKindLabel(definition.kind)})`;
       info.createDiv({text:installed?`${providerLine} · Installed ✅`:providerLine,cls:'qhf-offline-provider'});
       const action=offlineInstallAction(state,definition.parts.length>0);
+      const installing=this.installing.has(definition.id);
+      const disableWhileInstalling=(button:HTMLButtonElement)=>{
+        if(!installing) return;
+        button.disabled=true;
+        button.setAttribute('aria-busy','true');
+      };
       if(installed){
         if(action==='update'||action==='reinstall'){
           const update=row.createEl('button',{text:action==='update'?'Update':'Reinstall'});
           setButtonIcon(update,'refresh-cw');
+          disableWhileInstalling(update);
           update.onclick=()=>void this.install(definition,update);
         }
         const remove=row.createEl('button',{text:'Remove'});
         setButtonIcon(remove,'trash-2');
+        disableWhileInstalling(remove);
         remove.onclick=()=>void this.remove(definition,remove);
       }else if(action==='install'){
         const install=row.createEl('button',{text:'Install'});
         setButtonIcon(install,'download');
+        disableWhileInstalling(install);
         install.onclick=()=>void this.install(definition,install);
       }
     }
@@ -1859,6 +1904,8 @@ export class OfflineDatabaseModal extends Modal {
   }
 
   private async install(definition:OfflineDatabaseDefinition,button:HTMLButtonElement):Promise<void>{
+    if(this.installing.has(definition.id)) return;
+    this.installing.add(definition.id);
     button.disabled=true;
     button.setAttribute('aria-busy','true');
     button.setAttribute('aria-label',`Installing ${definition.label}`);
@@ -1881,9 +1928,16 @@ export class OfflineDatabaseModal extends Modal {
       new Notice(installSuccessMessage(installed,domain),8000);
     }catch(error){
       progressNotice.notice.hide();
+      // Cancelling by closing the dialog is intentional, not a failed install.
+      if(controller.signal.aborted && !this.opened) return;
       new Notice(`Failed to install ${definition.label}: ${error instanceof Error?error.message:'Offline database installation failed.'}`,10000);
     }finally{
       this.controllers.delete(controller);
+      this.installing.delete(definition.id);
+      if(this.opened){
+        button.disabled=false;
+        button.removeAttribute('aria-busy');
+      }
       this.render();
     }
   }
@@ -1919,6 +1973,7 @@ export class OfflineDatabaseModal extends Modal {
     this.refreshController=undefined;
     for (const controller of this.controllers) controller.abort();
     this.controllers.clear();
+    this.installing.clear();
     this.contentEl.empty();
   }
 }

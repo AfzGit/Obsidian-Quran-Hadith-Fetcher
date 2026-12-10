@@ -1,7 +1,7 @@
 import type { OfflineDatabaseCategory, OfflineDatabaseDefinition, InstalledOfflineDatabase } from '../domain/offline';
 import type { ProviderKind } from '../domain/models';
 import type { HttpClient } from './http';
-import { isInternetUnavailable } from './errors';
+import { AppError, isInternetUnavailable } from './errors';
 
 export const DATA_RELEASE_TAG = 'data';
 export const DATA_RELEASE_BASE_URL = `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/${DATA_RELEASE_TAG}`;
@@ -246,6 +246,14 @@ export interface DataManifestLoadOptions {
   onProgress?: (percent: number, detail: string) => void;
 }
 
+/** A user (or caller) cancellation must never be reported as a missing catalog. */
+function isCancellationError(error: unknown): boolean {
+  if (error instanceof AppError && error.kind === 'cancelled') return true;
+  return typeof error === 'object'
+    && error !== null
+    && (error as { name?: unknown }).name === 'AbortError';
+}
+
 /**
  * Fetch the rolling data manifest with a short in-memory cache. On failure, an
  * existing copy (even an expired one) is used so installed databases remain
@@ -274,6 +282,9 @@ export async function loadDataManifest(
       },
     );
   } catch (error) {
+    // Cancellation is not a network failure: rethrow it before the cache
+    // fallback so callers can stop promptly instead of receiving stale data.
+    if (isCancellationError(error) || signal.aborted) throw error;
     // A forced refresh is an explicit user action: report the failure so the
     // manager keeps the saved catalog instead of silently renewing its age.
     if (manifestCache && !options.force) {

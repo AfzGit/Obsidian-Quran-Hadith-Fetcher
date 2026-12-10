@@ -525,3 +525,127 @@ test('the manager-open path never sleeps on retry delays', async () => {
   adapter.clearFailures();
 });
 
+test('a corrupt manifest does not hide the healthy installed databases', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  const corruptId = 'test:corrupt';
+  await service.install({ ...definition('{"v":2}'), id: corruptId }, textHttp('{"v":2}'), new AbortController().signal);
+
+  // Truncate one manifest on disk, as a partial write or sync conflict would.
+  adapter.files.set(`${ROOT}/${encodeURIComponent(corruptId)}/manifest.json`, '{"version":1,"id"');
+
+  // A new store instance represents an Obsidian restart.
+  const restarted = store(adapter);
+  const installed = await restarted.listInstalled();
+  assert.deepEqual(installed.map(database => database.id), [ID]);
+  assert.deepEqual([...restarted.corruptManifestIds()], [corruptId]);
+  // The corrupt copy is still removable, and the healthy database stays listed.
+  await restarted.remove(corruptId);
+  assert.deepEqual((await restarted.listInstalled()).map(database => database.id), [ID]);
+  assert.deepEqual(await restarted.getJson(ID, 'book'), { v: 1 });
+});
+
+test('install settles an interrupted earlier install before staging its copy', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  seedFolder(adapter, `${ENCODED}.installing-1-abc`, 'stale');
+
+  const installed = await service.install(definition('{"v":2}'), textHttp('{"v":2}'), new AbortController().signal);
+  // Recovery ran before the new copy was staged, so the leftover temporary
+  // folder is already gone instead of lingering until the next restart.
+  assert.equal(adapter.has(`${ROOT}/${ENCODED}.installing-1-abc`), false);
+  assert.deepEqual(installed.parts, ['book']);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 2 });
+});
+
+test('install still publishes every part when the pre-install recovery fails', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  seedFolder(adapter, `${ENCODED}.installing-1-abc`, 'stale');
+  let failedOnce = false;
+  adapter.fail('list', path => path === ROOT && !failedOnce && (failedOnce = true));
+
+  // Recovery fails transiently; the install must still stage and publish every part.
+  const installed = await service.install(definition('{"v":2}'), textHttp('{"v":2}'), new AbortController().signal);
+  adapter.clearFailures();
+  assert.deepEqual(installed.parts, ['book']);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 2 });
+  // The next listing retries recovery and retires the leftover folder.
+  assert.equal((await service.listInstalled()).length, 1);
+  assert.equal(adapter.has(`${ROOT}/${ENCODED}.installing-1-abc`), false);
+});
+
+test('recovery never deletes the temporary folder of an in-flight install', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  // Pause the install while it is writing the manifest, after the part file is
+  // already in the temporary folder (so the folder is visible to a listing).
+  const originalWrite = adapter.write.bind(adapter);
+  let releaseWrite!: () => void;
+  let reachedManifest = false;
+  const gate = new Promise<void>(resolve => { releaseWrite = resolve; });
+  adapter.write = async (path: string, data: string) => {
+    if (path.includes('.installing-') && path.endsWith('/manifest.json')) {
+      reachedManifest = true;
+      await gate;
+    }
+    return originalWrite(path, data);
+  };
+
+  const installing = service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  await waitForStart(() => reachedManifest);
+
+  const tempFolder = [...adapter.dirs].find(dir => dir.includes('.installing-'));
+  assert.ok(tempFolder, 'install did not create a temporary folder');
+  assert.equal(adapter.has(`${tempFolder}/book.json`), true);
+
+  await service.recoverInterruptedInstalls();
+  assert.equal(adapter.has(`${tempFolder}/book.json`), true, 'recovery deleted a live temporary install');
+
+  releaseWrite();
+  await installing;
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 1 });
+  assert.equal((await service.listInstalled()).length, 1);
+});
+
+test('remove during an in-flight install is not undone by the install', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const controlled = controlledTextHttp('{"v":1}');
+  const installing = service.install(definition('{"v":1}'), controlled.http, new AbortController().signal);
+  await waitForStart(controlled.started);
+
+  const removing = service.remove(ID);
+  // Let the removal reach the install lock, then finish the download.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  controlled.release();
+  await installing;
+  await removing;
+
+  assert.equal(await service.getJson(ID, 'book'), null);
+  assert.deepEqual(await service.listInstalled(), []);
+});
+
+test('a bundle update clears remembered checksum verifications', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const firstBundle = gzipSync(new TextEncoder().encode(JSON.stringify({ version: 1, id: ID, parts: { book: { content: 'first' } } })));
+  await service.install(datasetDefinition(firstBundle), bytesHttp(firstBundle), new AbortController().signal);
+  // Reading verifies and remembers `${ID}:book`, a part that is not declared in
+  // `definition.parts` (which only names the bundle part 'dataset').
+  assert.deepEqual(await service.getJson(ID, 'book'), { content: 'first' });
+
+  const secondBundle = gzipSync(new TextEncoder().encode(JSON.stringify({ version: 1, id: ID, parts: { book: { content: 'second' } } })));
+  await service.install(datasetDefinition(secondBundle), bytesHttp(secondBundle), new AbortController().signal);
+
+  // Tamper with the newly installed part: a stale verification flag would let
+  // this corrupted payload through without a checksum check.
+  adapter.files.set(`${ROOT}/${ENCODED}/book.json`, JSON.stringify({ content: 'tampered' }));
+  await assert.rejects(
+    () => service.getJson(ID, 'book'),
+    (error: unknown) => error instanceof AppError && /corrupted/iu.test(error.message),
+  );
+});
+
+

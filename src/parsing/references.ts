@@ -63,7 +63,8 @@ function normalizeInput(input: string): string {
  */
 export function parseQuranReference(input: string): QuranReference | null {
   const value = normalizeInput(input);
-  const match = /^(\d{1,3})\s*:\s*(\d{1,3})(?:\s*-\s*(\d{1,3}))?$/.exec(value);
+  // Hyphen, en dash and em dash are all accepted as the range separator.
+  const match = /^(\d{1,3})\s*:\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?$/.exec(value);
   if (!match) return null;
   const surah = Number(match[1]);
   const startAyah = Number(match[2]);

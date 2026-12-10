@@ -1,5 +1,7 @@
 const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FF]/g;
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا' };
+// Tatweel and the marks that can split the Arabic salutation phrase.
+const SALUTATION_PROBE_MARKS = /[\u0640\u064B-\u065F\u0670]/g;
 
 function normalizeArabicToken(token: string): string {
   // Callers pass tokens taken from an NFKC-normalized string, so normalizing each
@@ -35,9 +37,11 @@ function restoreBlessings(text: string, tokens: readonly string[]): string {
 
 function normalizeArabicBlessingCore(text: string, restoreExisting = true, protectExisting = true): string {
   // Nothing to normalize unless a salutation marker or a protected placeholder is
-  // present. Returning the same NFKC-normalized text skips tokenization, which is
+  // present. The probe ignores the marks and tatweel that can sit between the
+  // letters of the same phrase, so a fully vowelled source still takes the slow
+  // path. Returning the same NFKC-normalized text skips tokenization, which is
   // the expensive part of this pipeline for ordinary Arabic prose.
-  if (!text.includes('صلى') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) {
+  if (!text.replace(SALUTATION_PROBE_MARKS, '').includes('صلى') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) {
     return text.normalize('NFKC');
   }
   // Existing ﷺ and (ﷺ) are protected before NFKC so source text is preserved.
@@ -299,30 +303,60 @@ function isWordCharacter(value: string | undefined): boolean {
   return value !== undefined && /[\p{L}\p{N}_]/u.test(value);
 }
 
+/**
+ * Build the search haystack plus a map from each haystack code unit back to the
+ * original text range that produced it. Lowercasing is not length-preserving
+ * (`İ` becomes `i` + combining dot, for example), so slicing the original text at
+ * haystack offsets would corrupt replacements after such characters.
+ */
+function buildSearchHaystack(text: string, lower: boolean): {
+  haystack: string;
+  starts: number[];
+  ends: number[];
+} {
+  let haystack = '';
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let position = 0;
+  for (const character of text) {
+    const segment = lower ? character.toLocaleLowerCase('en-US') : character;
+    haystack += segment;
+    for (let index = 0; index < segment.length; index++) {
+      starts.push(position);
+      ends.push(position + character.length);
+    }
+    position += character.length;
+  }
+  return { haystack, starts, ends };
+}
+
 function replaceCustomLiteral(text: string, source: string, replacement: string, caseSensitive: boolean): string {
   if (!source) return text;
 
-  const haystack = caseSensitive ? text : text.toLocaleLowerCase('en-US');
+  const { haystack, starts, ends } = buildSearchHaystack(text, !caseSensitive);
   const needle = caseSensitive ? source : source.toLocaleLowerCase('en-US');
   let output = '';
   let cursor = 0;
+  let searchFrom = 0;
 
-  while (cursor <= haystack.length - needle.length) {
-    const index = haystack.indexOf(needle, cursor);
+  while (searchFrom <= haystack.length - needle.length) {
+    const index = haystack.indexOf(needle, searchFrom);
     if (index < 0) break;
 
-    const before = text[index - 1];
-    const after = text[index + source.length];
+    const start = starts[index]!;
+    const end = ends[index + needle.length - 1]!;
+    const before = text[start - 1];
+    const after = text[end];
 
     // The configured source must be present literally. Only the surrounding
     // word boundary is flexible, so `'Ubaid` matches exactly `'Ubaid`.
     if (!isWordCharacter(before) && !isWordCharacter(after)) {
-      output += text.slice(cursor, index) + replacement;
-      cursor = index + source.length;
+      output += text.slice(cursor, start) + replacement;
     } else {
-      output += text.slice(cursor, index + source.length);
-      cursor = index + source.length;
+      output += text.slice(cursor, end);
     }
+    cursor = end;
+    searchFrom = index + needle.length;
   }
 
   return output + text.slice(cursor);

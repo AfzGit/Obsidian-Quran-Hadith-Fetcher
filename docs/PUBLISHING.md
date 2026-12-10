@@ -39,7 +39,7 @@ CI runs when a commit is pushed to `main`, for every pull request, or when manua
 1. `npm run check` — TypeScript type-checking.
 2. `npm test` — compiles and runs the network-free Node unit tests.
 3. `npm run build` — creates `main.js`.
-4. `npm run release:check` — checks version and release metadata consistency.
+4. `npm run release:check` - checks version and release metadata consistency, and requires the built `main.js` to exist without Node filesystem access (run `npm run build` first).
 
 Use the Actions page to inspect logs. A failed job identifies the step that needs attention. Fix the source or metadata, push the fix (or update the pull request), and let CI run again. CI does not publish a release.
 

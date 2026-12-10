@@ -1,4 +1,5 @@
 import type { CollectionDefinition, HadithGrade, HadithReference, HadithResult } from '../../domain/models';
+import { decodeHtmlEntities } from '../../core/html-entities';
 
 interface HadithUnlockedGradeLike {
   grade?: unknown;
@@ -46,13 +47,7 @@ function scalarText(value: unknown): string | undefined {
   return undefined;
 }
 function decodeEntities(value: string): string {
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi, "'")
-    .replace(/&quot;|&#x22;/gi, '"')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .trim();
+  return decodeHtmlEntities(value).trim();
 }
 function nestedText(value: unknown, keys: readonly string[]): string | undefined {
   const direct = str(value); if (direct) return direct;
@@ -204,6 +199,11 @@ interface McpPayload {
  */
 function mcpPayload(raw: unknown): McpPayload {
   if (!isRecord(raw)) return {};
+  // JSON-RPC transports protocol failures at the envelope level, outside
+  // `result`; surface that message instead of reporting a missing record.
+  if (isRecord(raw.error)) {
+    return { error: str(raw.error.message) ?? 'Hadith Unlocked reported an error.' };
+  }
   const result = isRecord(raw.result) ? raw.result : raw;
   if (result.isError === true) {
     const structured = isRecord(result.structuredContent) ? result.structuredContent : undefined;

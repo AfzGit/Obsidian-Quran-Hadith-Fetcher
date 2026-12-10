@@ -61,6 +61,9 @@ export class HadithApiProvider implements HadithProvider {
     try {
       raw=await this.http.getJson<unknown>(EDITIONS_URL,ctx.signal);
     } catch (error) {
+      // A cancellation is not an outage; never hide it behind installed data.
+      if(error instanceof AppError && error.kind==='cancelled') throw error;
+      if(ctx.signal.aborted) throw error;
       const installed=await this.offline?.listInstalled() ?? [];
       if(installed.some(item=>item.providerId===this.metadata.id && item.id.endsWith(':eng'))){
         const fallback:TranslationDefinition={id:'eng',language:'en',name:'English',providerId:this.metadata.id};
@@ -131,7 +134,7 @@ export class HadithApiProvider implements HadithProvider {
         ar={status:200,json:offlineArabic,headers:{}};
         en={status:200,json:offlineEnglish,headers:{}};
         collection=this.collectionsCache?.find(x=>x.id===reference.collectionId) ?? HADITH_API_COLLECTIONS.find(x=>x.id===reference.collectionId);
-        if(!collection) collection={id:reference.collectionId,name:reference.collectionId,providerId:this.metadata.id};
+        collection=collection ? normalizeHadithCollectionMetadata(collection) : {id:reference.collectionId,name:reference.collectionId,providerId:this.metadata.id};
       }
     }
 
@@ -168,7 +171,16 @@ export class HadithApiProvider implements HadithProvider {
 
   private async resolveMuslimProviderNumber(canonical: string, signal: AbortSignal, offlineEnglish?: unknown): Promise<number> {
     const key=canonical.trim().toLowerCase();
-    if (!this.muslimReferenceIndex) this.muslimReferenceIndex=this.createMuslimReferenceIndex(signal, offlineEnglish);
+    if (!this.muslimReferenceIndex) {
+      // A failed or aborted rebuild must not poison every later Sahih Muslim
+      // lookup, so drop the rejected promise and let the next call retry.
+      let pending:Promise<Map<string,number>>;
+      pending=this.createMuslimReferenceIndex(signal, offlineEnglish).catch(error=>{
+        if(this.muslimReferenceIndex===pending) this.muslimReferenceIndex=null;
+        throw error;
+      });
+      this.muslimReferenceIndex=pending;
+    }
     const index=await this.muslimReferenceIndex;
     const id=index.get(key);
     if (id === undefined) throw new AppError(`Canonical Sahih Muslim reference ${canonical} was not found.`, 'parse');
@@ -254,12 +266,12 @@ export class HadithApiProvider implements HadithProvider {
     ];
     let lastError: unknown;
     for (const url of cdnUrls) {
-      if(signal.aborted) throw new DOMException('Aborted','AbortError');
+      if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
       try {
         return await this.http.getJson<unknown>(url, signal);
       } catch (error) {
         lastError=error;
-        if(signal.aborted) throw new DOMException('Aborted','AbortError');
+        if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
         if(isJsDelivrPackageSizeLimit(url,error)){
           return this.getEditionHadithFromGithubRaw(resourcePath,signal,error);
         }
@@ -274,12 +286,12 @@ export class HadithApiProvider implements HadithProvider {
       `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/${resourcePath}.json`,
     ];
     for (const url of mirrorUrls) {
-      if(signal.aborted) throw new DOMException('Aborted','AbortError');
+      if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
       try {
         return await this.http.getJson<unknown>(url, signal);
       } catch (error) {
         lastError=error;
-        if(signal.aborted) throw new DOMException('Aborted','AbortError');
+        if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
         if(error instanceof AppError){
           if(error.kind==='cancelled') throw error;
           if(error.kind==='http' && [401,403,429].includes(error.status ?? 0)) throw error;
@@ -304,12 +316,12 @@ export class HadithApiProvider implements HadithProvider {
     ];
     let lastError:unknown=sizeLimitError;
     for(const url of urls){
-      if(signal.aborted) throw new DOMException('Aborted','AbortError');
+      if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
       try{
         return await this.http.getJson<unknown>(url,signal);
       }catch(error){
         lastError=error;
-        if(signal.aborted) throw new DOMException('Aborted','AbortError');
+        if(signal.aborted) throw new AppError('Operation cancelled.','cancelled');
         if(error instanceof AppError && error.kind==='cancelled') throw error;
       }
     }

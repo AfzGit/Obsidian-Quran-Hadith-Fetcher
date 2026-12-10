@@ -13,7 +13,10 @@ export interface QuranProjectChapter {
   urdu?: unknown;
 }
 
-function strings(value:unknown):string[]{return Array.isArray(value)?value.map(item=>typeof item==='string'?item.trim():'').filter(Boolean):[];}
+function strings(value:unknown):(string|undefined)[]{
+  // Keep the array position: filtering out blanks would shift every later ayah number.
+  return Array.isArray(value)?value.map(item=>typeof item==='string'&&item.trim()?item.trim():undefined):[];
+}
 function text(value:unknown):string|undefined{return typeof value==='string'&&value.trim()?value.trim():undefined;}
 
 export function parseQuranProjectChapter(raw:unknown,reference:QuranReference):{
@@ -21,9 +24,11 @@ export function parseQuranProjectChapter(raw:unknown,reference:QuranReference):{
 }{
   const root=typeof raw==='object'&&raw!==null?raw as QuranProjectChapter:{};
   const arabic=strings(root.arabic1);const translations=new Map<string,Map<number,string>>();
-  const add=(language:string,values:string[])=>{const map=new Map<number,string>();values.forEach((value,index)=>map.set(index+1,value));translations.set(language,map);};
+  const add=(language:string,values:(string|undefined)[])=>{const map=new Map<number,string>();values.forEach((value,index)=>{if(value!==undefined)map.set(index+1,value);});translations.set(language,map);};
   add('en',strings(root.english));add('bn',strings(root.bengali));add('ur',strings(root.urdu));
-  return {surahName:typeof root.surahName==='string'&&root.surahName.trim()?root.surahName.trim():SURAH_NAMES[reference.surah-1]??`Surah ${reference.surah}`,arabic:new Map(arabic.map((value,index)=>[index+1,value])),translations};
+  const arabicByAyah=new Map<number,string>();
+  arabic.forEach((value,index)=>{if(value!==undefined)arabicByAyah.set(index+1,value);});
+  return {surahName:typeof root.surahName==='string'&&root.surahName.trim()?root.surahName.trim():SURAH_NAMES[reference.surah-1]??`Surah ${reference.surah}`,arabic:arabicByAyah,translations};
 }
 
 export function parseQuranProjectVerse(raw:unknown,reference:QuranReference,translation:TranslationDefinition):{
