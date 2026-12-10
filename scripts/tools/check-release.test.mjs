@@ -21,8 +21,13 @@ async function fixture(bundle) {
   return root;
 }
 
-function run(root) {
-  return spawnSync(process.execPath, [join(root, 'scripts', 'check-release.mjs')], { encoding: 'utf8' });
+function run(root, env = {}) {
+  // Pin the tag variable so the test never inherits a release-run value such as
+  // GITHUB_REF_NAME=2.0.5 from CI and compares it against the fixture version.
+  return spawnSync(process.execPath, [join(root, 'scripts', 'check-release.mjs')], {
+    encoding: 'utf8',
+    env: { ...process.env, GITHUB_REF_NAME: version, ...env },
+  });
 }
 
 test('release check passes for a consistent bundle', async (t) => {
@@ -38,6 +43,14 @@ test('release check fails when main.js is missing', async (t) => {
   const result = run(root);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /main\.js is missing/u);
+});
+
+test('release check rejects a tag that does not match the manifest version', async (t) => {
+  const root = await fixture('console.log("ok")');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const result = run(root, { GITHUB_REF_NAME: '9.9.8', GITHUB_REF_TYPE: 'tag' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /must match manifest version/u);
 });
 
 for (const [name, bundle] of [

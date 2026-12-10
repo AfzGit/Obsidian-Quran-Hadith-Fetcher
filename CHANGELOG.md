@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.5
+## 2.0.6
 
 - Fixed a crash on mobile devices that stopped the plugin from loading.
 - Refused extremely large Hadith ranges up front instead of freezing Obsidian while expanding them. Local and offline hadith fetches now also count toward the fetch limit, and the limit is capped at 500.
