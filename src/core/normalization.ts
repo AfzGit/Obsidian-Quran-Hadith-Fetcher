@@ -1,7 +1,9 @@
 const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FF]/g;
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا' };
-// Tatweel and the marks that can split the Arabic salutation phrase.
-const SALUTATION_PROBE_MARKS = /[\u0640\u064B-\u065F\u0670]/g;
+// Tatweel and the marks that can split the Arabic salutation phrase. Keep the
+// tatweel after every combining mark: a mark written directly after a base
+// character combines with it and is flagged by the community-plugin review.
+const SALUTATION_PROBE_MARKS = /[\u064B-\u065F\u0670\u0640]/g;
 
 function normalizeArabicToken(token: string): string {
   // Callers pass tokens taken from an NFKC-normalized string, so normalizing each

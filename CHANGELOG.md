@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.7
+
+- Corrected an Arabic character class in salutation detection so the community-plugin review no longer reports "Unexpected combined character in character class". Salutation handling is unchanged.
+
 ## 2.0.6
 
 - Fixed a crash on mobile devices that stopped the plugin from loading.
