@@ -324,7 +324,7 @@ export class OptionsModal extends Modal {
     if(this.capabilities.arabic) make('arabic','Arabic text',true);
     else opts.arabic=false;
     const translationSetting=make('english',languageTextLabel(this.capabilities.translationLanguage ?? 'en'),this.capabilities.english);
-    showSelection(translationSetting,'Selected translation',this.capabilities.selectedTranslation);
+    showSelection(translationSetting,'Selected',this.capabilities.selectedTranslation);
     if(this.capabilities.grading && !this.capabilities.quran) make('grading','Grading',true);
     make('link','Insert link',true);
 
@@ -333,11 +333,10 @@ export class OptionsModal extends Modal {
       else opts.quranFootnotes=false;
       if(this.capabilities.tafsir){
         const tafsirSetting=make('tafsir','Tafsir',true);
-        showSelection(tafsirSetting,'Selected tafsir',this.capabilities.selectedTafsir,'Include the Tafsir configured in settings. ');
+        showSelection(tafsirSetting,'Selected',this.capabilities.selectedTafsir);
       }
       new Setting(this.contentEl)
         .setName('Ayah formatting')
-        .setDesc('Choose how a Quran range is arranged.')
         .addDropdown(d=>d
           .addOptions({
             'line-by-line':'Line by line',
@@ -435,6 +434,7 @@ export interface AllInOneOptions {
   providerReferenceAvailable:boolean;
   providerReferenceDefault:boolean;
   quranProviders:AllInOneProviderOption[];
+  fullyDownloadedQuranProviders?:()=>Promise<ReadonlySet<string>>;
   hadithProviders:AllInOneProviderOption[];
   tafsirProviders:AllInOneProviderOption[];
   quranProvider:string;
@@ -561,8 +561,17 @@ export class AllInOneModal extends Modal {
     const quranProviderSetting=new Setting(this.quranPane).setName('Quran provider');
     setSettingNameIcon(quranProviderSetting,'cloud');
     quranProviderSetting.addDropdown(dropdown=>{
+      const select=dropdown.selectEl;
+      const names=new Map(this.config.quranProviders.map(provider=>[provider.id,provider.name]));
       for(const provider of this.config.quranProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.quranProvider).onChange(value=>{void this.changeProvider('quran',value);});
+      void this.config.fullyDownloadedQuranProviders?.().then(ids=>{
+        if(!select.isConnected) return;
+        for(const option of Array.from(select.options)){
+          const base=names.get(option.value);
+          if(base) option.textContent=ids.has(option.value)?`${base} ⬇️`:base;
+        }
+      }).catch(()=>undefined);
     });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
@@ -1561,11 +1570,13 @@ export class OfflineDatabaseModal extends Modal {
       });
     });
 
-    new Setting(this.contentEl).setName('Search').addText(t=>{
+    const searchSetting = new Setting(this.contentEl).setName('Search').addText(t=>{
       this.searchInput=t.inputEl;
+      this.searchInput.addClass('qhf-offline-search');
       t.setPlaceholder('Search provider, book, language, or author…');
       this.searchInput.oninput=()=>this.scheduleRender();
     });
+    searchSetting.settingEl.addClass('qhf-offline-search-item');
 
     this.syncLanguageOptions();
     if(this.initialLanguageWasInvalid){

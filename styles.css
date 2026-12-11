@@ -184,6 +184,10 @@
 .qhf-offline-more { display:block; margin:0.9rem auto 0; }
 
 .qhf-offline-filters { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.9rem; }
+/* Give the offline database search a usable width instead of the compact
+   setting-control default. */
+.qhf-offline-search-item .setting-item-control { flex:1 1 auto; }
+.qhf-offline-search { width:100%; min-width:16rem; }
 .qhf-offline-filters .qhf-filter-button { transition:background-color 120ms ease, box-shadow 120ms ease, border-color 120ms ease; }
 .qhf-offline-filters button.qhf-filter-button.qhf-filter-active { background-color:var(--background-modifier-hover); border:1px solid var(--interactive-accent); box-shadow:inset 0 0 0 1px var(--interactive-accent); }
 .qhf-offline-filters .qhf-filter-button:not(.qhf-filter-active) { background-color:transparent; }

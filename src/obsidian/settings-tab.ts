@@ -105,6 +105,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[];
       getHadithProviderSummaries():{id:string;name:string;url:string;kind:'hadith'}[];
       getTafsirProviderSummaries():{id:string;name:string;url:string;kind:'tafsir'}[];
+      fullyDownloadedQuranProviders():Promise<ReadonlySet<string>>;
       clearOfflineMemoryCache():void;
     },
     private readonly healthChecks:()=>Promise<ProviderHealth[]>,
@@ -240,13 +241,22 @@ export class FetcherSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Quran content provider')
       .setDesc("Choose the online project used to retrieve Quran Arabic text and translations. The provider project URL is shown for reference. URL: " + (this.plugin.getQuranProviderSummaries().find(p=>p.id===this.plugin.pluginSettings.quranProvider)?.url ?? 'Unknown'))
-      .addDropdown(d=>d
-        .addOptions(QURAN_PROVIDERS)
-        .setValue(this.plugin.pluginSettings.quranProvider)
-        .onChange(async v=>{
-          await this.plugin.setQuranProvider(v);
-          this.refreshAfterSettingsChange();
-        }));
+      .addDropdown(d=>{
+        const select=d.selectEl;
+        d.addOptions(QURAN_PROVIDERS)
+          .setValue(this.plugin.pluginSettings.quranProvider)
+          .onChange(async v=>{
+            await this.plugin.setQuranProvider(v);
+            this.refreshAfterSettingsChange();
+          });
+        void this.plugin.fullyDownloadedQuranProviders().then(ids=>{
+          if(!select.isConnected || token!==this.displayToken) return;
+          for(const option of Array.from(select.options)){
+            const base=QURAN_PROVIDERS[option.value as keyof typeof QURAN_PROVIDERS];
+            if(base) option.textContent=ids.has(option.value)?`${base} ⬇️`:base;
+          }
+        }).catch(()=>undefined);
+      });
     void this.renderQuranTranslationSelectors(containerEl,this.plugin.pluginSettings.quranProvider,token);
 
     new Setting(containerEl)

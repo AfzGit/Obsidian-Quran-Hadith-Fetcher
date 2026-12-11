@@ -522,6 +522,33 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /**
+   * Quran providers whose every published offline dataset is installed. Used to
+   * mark a fully downloaded provider in the provider pickers.
+   */
+  async fullyDownloadedQuranProviders():Promise<ReadonlySet<string>> {
+    try {
+      const {catalog,installed}=await this.loadOfflineCatalog();
+      const installedIds=new Set(installed.map(item=>item.id));
+      const byProvider=new Map<string,string[]>();
+      // Only the published catalog can say whether a provider is complete; an
+      // installed-only fallback list would make a partial install look complete.
+      for(const definition of catalog){
+        if(definition.kind!=='quran') continue;
+        const ids=byProvider.get(definition.providerId) ?? [];
+        ids.push(definition.id);
+        byProvider.set(definition.providerId,ids);
+      }
+      return new Set(
+        [...byProvider.entries()]
+          .filter(([,ids])=>ids.length>0 && ids.every(id=>installedIds.has(id)))
+          .map(([providerId])=>providerId),
+      );
+    } catch {
+      return new Set();
+    }
+  }
+
+  /**
    * Definitions for the missing-book prompts. These prompts are already the
    * result of a failed fetch, so preserve the old behavior: use the saved catalog
    * when it has installable entries, otherwise make one manifest request and save it.
@@ -1026,6 +1053,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
       listCollections:signal=>this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}),
       quranProviders:()=>this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
+      fullyDownloadedQuranProviders:()=>this.fullyDownloadedQuranProviders(),
       hadithProviders:()=>this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       tafsirProviders:()=>this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProviderId:()=>this.pluginSettings.quranProvider,
@@ -1112,6 +1140,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       providerReferenceAvailable:hadithCaps.providerReference,
       providerReferenceDefault:hadithCaps.providerReferenceDefault,
       quranProviders:this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
+      fullyDownloadedQuranProviders:()=>this.fullyDownloadedQuranProviders(),
       hadithProviders:this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       tafsirProviders:this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProvider:this.pluginSettings.quranProvider,
