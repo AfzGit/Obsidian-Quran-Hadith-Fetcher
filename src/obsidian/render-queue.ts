@@ -17,7 +17,7 @@ export class CoalescingRenderQueue {
   private queued = false;
   private running = false;
   private chain: Promise<void> = Promise.resolve();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private timerPending = false;
   private lastRenderAt = 0;
 
   constructor(
@@ -29,7 +29,7 @@ export class CoalescingRenderQueue {
   /** Queue a render and resolve once every render queued so far has finished. */
   request(): Promise<void> {
     this.queued = true;
-    if (this.running || this.timer !== undefined) return this.chain;
+    if (this.running || this.timerPending) return this.chain;
     const remaining = Math.max(0, this.lastRenderAt + this.minIntervalMs - Date.now());
     this.running = true;
     this.chain = remaining > 0 ? this.delayThenDrain(remaining) : this.drain();
@@ -37,10 +37,11 @@ export class CoalescingRenderQueue {
   }
 
   private async delayThenDrain(delay: number): Promise<void> {
+    this.timerPending = true;
     await new Promise<void>(resolve => {
-      this.timer = setTimeout(resolve, delay);
+      window.setTimeout(resolve, delay);
     });
-    this.timer = undefined;
+    this.timerPending = false;
     await this.drain();
   }
 
@@ -58,7 +59,7 @@ export class CoalescingRenderQueue {
           // Keep follow-up renders at least one interval apart. Requests that
           // arrive during this wait are folded into the single next render.
           const remaining = this.lastRenderAt + this.minIntervalMs - Date.now();
-          if (remaining > 0) await new Promise<void>(resolve => setTimeout(resolve, remaining));
+          if (remaining > 0) await new Promise<void>(resolve => window.setTimeout(resolve, remaining));
         }
       }
     } finally {

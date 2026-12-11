@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+
+- Managed offline databases now show the compressed download size and the unpacked installed size separately, and download notices report both when they differ, so the numbers no longer appear to disagree.
+- Cleared the community-review warnings without changing behavior: removed an unnecessary type assertion, used Obsidian's element helper for preview sections, handled a queued promise explicitly, and switched render timers to `window.setTimeout` for popout window compatibility.
+
 ## 2.1.0
 
 - Published all 36 Hadith Unlocked books as downloadable offline databases, adding Morning and Evening Routines by Nasai, Forty Hadith of al-Nawawi, Book of Adhkar, al-Mujtaba, Mishkat al-Masabih, and Shuab al-Iman, with unique collection numbers.

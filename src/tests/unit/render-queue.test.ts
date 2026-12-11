@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CoalescingRenderQueue } from '../../obsidian/render-queue.js';
 
+// Node has no browser window. The queue uses window.setTimeout for Obsidian
+// popout compatibility, so point it at the global timer during tests.
+if (typeof globalThis.window === 'undefined') {
+  (globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+}
+
 test('runs the first request immediately and coalesces a burst', async () => {
   let runs=0;
   const queue=new CoalescingRenderQueue(async()=>{runs++;});

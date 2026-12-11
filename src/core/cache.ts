@@ -130,7 +130,7 @@ export class ProviderFairCacheStore implements CacheStore {
 
   async set<T>(entry: CacheEntry<T>): Promise<void> {
     this.forget(entry.key);
-    this.values.set(entry.key, entry as CacheEntry<unknown>);
+    this.values.set(entry.key, entry);
     const entries = this.providerEntries(keyProvider(entry.key));
     entries.add(entry.key);
     while (entries.size > this.maxPerProvider) {

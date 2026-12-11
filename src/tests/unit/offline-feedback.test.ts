@@ -46,6 +46,32 @@ test('install and removal success messages include useful details', () => {
   assert.equal(removeSuccessMessage('Sahih Al-Bukhari', 0), 'Removed Sahih Al-Bukhari.');
 });
 
+test('install notices distinguish the download size from the installed size', () => {
+  const installed: InstalledOfflineDatabase = {
+    id: 'quranpedia:core',
+    providerId: 'quranpedia',
+    kind: 'quran',
+    label: 'Quranpedia — Core Database',
+    description: 'Quran',
+    installedAt: Date.now(),
+    sizeBytes: 8 * 1024 * 1024,
+    parts: ['dataset'],
+  };
+  assert.equal(
+    installSuccessMessage(installed, 'github.com', 1.6 * 1024 * 1024),
+    'Downloaded and installed Quranpedia — Core Database from github.com. 1.6 MB download, 8 MB installed across 1 part.',
+  );
+  // Equal or unknown download sizes keep the original concise message.
+  assert.equal(
+    installSuccessMessage(installed, 'github.com', 8 * 1024 * 1024),
+    'Downloaded and installed Quranpedia — Core Database from github.com. 8 MB across 1 part.',
+  );
+  assert.equal(
+    installSuccessMessage(installed, 'github.com'),
+    'Downloaded and installed Quranpedia — Core Database from github.com. 8 MB across 1 part.',
+  );
+});
+
 test('only provider-availability failures offer a book download', () => {
   assert.equal(shouldOfferOfflineBookDownload('network', undefined, true), true);
   assert.equal(shouldOfferOfflineBookDownload('timeout', undefined, true), true);

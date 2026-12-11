@@ -50,9 +50,19 @@ export function downloadProgressTitle(label: string, domain: string): string {
   return `Download ${label} from ${domain}`;
 }
 
-export function installSuccessMessage(installed: InstalledOfflineDatabase, domain: string): string {
+/**
+ * `downloadBytes` is the compressed asset size, while `installed.sizeBytes` is
+ * the decompressed data written to disk. Report both when they differ so the
+ * manager tooltip and the download notice never appear to contradict.
+ */
+export function installSuccessMessage(installed: InstalledOfflineDatabase, domain: string, downloadBytes?: number): string {
   const parts = installed.parts.length;
-  return `Downloaded and installed ${installed.label} from ${domain}. ${formatByteSize(installed.sizeBytes)} across ${parts} part${parts === 1 ? '' : 's'}.`;
+  const partLabel = `${parts} part${parts === 1 ? '' : 's'}`;
+  const downloaded = downloadBytes !== undefined && Number.isFinite(downloadBytes) && downloadBytes > 0 ? downloadBytes : undefined;
+  if (downloaded !== undefined && downloaded !== installed.sizeBytes) {
+    return `Downloaded and installed ${installed.label} from ${domain}. ${formatByteSize(downloaded)} download, ${formatByteSize(installed.sizeBytes)} installed across ${partLabel}.`;
+  }
+  return `Downloaded and installed ${installed.label} from ${domain}. ${formatByteSize(installed.sizeBytes)} across ${partLabel}.`;
 }
 
 export function removeSuccessMessage(label: string, sizeBytes: number): string {

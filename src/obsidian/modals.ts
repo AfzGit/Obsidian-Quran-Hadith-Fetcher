@@ -1016,9 +1016,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     const root=this.renderedEl;
     if(!root) return;
     while(this.sectionEls.length<parts.length){
-      const element=root.ownerDocument.createElement('div');
-      element.addClass('qhf-preview-section');
-      root.appendChild(element);
+      const element=root.createDiv({cls:'qhf-preview-section'});
       this.sectionEls.push(element);
       this.sectionValues.push('\u0000');
       this.sectionChains.push(Promise.resolve());
@@ -1026,7 +1024,7 @@ export class PreviewModal extends Modal implements PreviewTarget {
     while(this.sectionEls.length>parts.length){
       const element=this.sectionEls.pop();
       this.sectionComponents.pop()?.unload();
-      this.sectionChains.pop();
+      void this.sectionChains.pop();
       this.sectionValues.pop();
       element?.remove();
     }
@@ -1998,11 +1996,13 @@ export class OfflineDatabaseModal extends Modal {
     const details:string[]=[];
     if(definition.dataset){
       details.push(`Version ${definition.dataset.version}`);
-      details.push(formatByteSize(definition.dataset.size));
+      details.push(`Download ${formatByteSize(definition.dataset.size)}`);
       details.push(`Updated ${new Date(definition.dataset.updatedAt).toLocaleDateString()}`);
-    }else if(installed){
-      details.push(`Installed ${formatByteSize(installed.sizeBytes)}`);
     }
+    // The published size is the compressed asset; the installed size is the
+    // decompressed JSON written to disk. Show both so they are not mistaken for
+    // the same measurement.
+    if(installed) details.push(`Installed ${formatByteSize(installed.sizeBytes)}`);
     if(installed?.version!==undefined) details.push(`Installed version ${installed.version}`);
     return details.join(' · ');
   }
@@ -2037,7 +2037,7 @@ export class OfflineDatabaseModal extends Modal {
       });
       progressNotice.notice.hide();
       this.states.set(installed.id,installed);
-      new Notice(installSuccessMessage(installed,domain),8000);
+      new Notice(installSuccessMessage(installed,domain,definition.dataset?.size),8000);
     }catch(error){
       progressNotice.notice.hide();
       // Cancelling by closing the dialog is intentional, not a failed install.

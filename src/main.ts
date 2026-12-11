@@ -658,7 +658,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       // Warm the installed index again so a picker opened after this fetch shows
       // the downloaded badge immediately instead of waiting for its async refresh.
       void this.offlineStore.listInstalled().catch(()=>{ /* badges stay best-effort */ });
-      new Notice(installSuccessMessage(result,domain),8000);
+      new Notice(installSuccessMessage(result,domain,definition.dataset?.size),8000);
       return true;
     } catch(error) {
       progressNotice.notice.hide();
@@ -2191,7 +2191,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           domain=downloadDomain(progress.url ?? definition.parts[0]?.url);
           onProgress(progress);
         });
-        new Notice(`${installSuccessMessage(installed,domain)} Manage offline databases in: Quran and Hadith Fetcher → General → Offline Databases → Manage.`,12000);
+        new Notice(`${installSuccessMessage(installed,domain,definition.dataset?.size)} Manage offline databases in: Quran and Hadith Fetcher → General → Offline Databases → Manage.`,12000);
         return installed;
       },
       onComplete:retry,
