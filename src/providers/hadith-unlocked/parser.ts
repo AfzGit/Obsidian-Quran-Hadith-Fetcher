@@ -240,6 +240,11 @@ function gradeTextAndGrader(raw: unknown, item: HadithUnlockedItem): { text?: st
   return {text,grader};
 }
 
+/** Some books use "No Grade" as a placeholder for an ungraded narration. */
+function isPlaceholderGrade(text: string): boolean {
+  return /^no\s+grade$/iu.test(text.trim());
+}
+
 function gradeFromItem(item: HadithUnlockedItem): HadithGrade[] {
   const rawGrades: unknown[]=[];
   if (Array.isArray(item.grades)) rawGrades.push(...(item.grades as unknown[]));
@@ -250,7 +255,7 @@ function gradeFromItem(item: HadithUnlockedItem): HadithGrade[] {
   if (!rawGrades.length && (str(item.grade_grade_en) || str(item.grade_grade))) rawGrades.push(item);
   const out: HadithGrade[]=[]; const seen=new Set<string>();
   for (const raw of rawGrades) {
-    const {text,grader}=gradeTextAndGrader(raw,item); if (!text) continue;
+    const {text,grader}=gradeTextAndGrader(raw,item); if (!text || isPlaceholderGrade(text)) continue;
     const key=`${grader?.normalize('NFKC').trim().toLocaleLowerCase('en-US') ?? ''}\u0000${text.normalize('NFKC').trim().toLocaleLowerCase('en-US')}`;
     if (seen.has(key)) continue; seen.add(key);
     out.push({id:`grade:${key}`,text,...(grader ? {author: grader} : {})});

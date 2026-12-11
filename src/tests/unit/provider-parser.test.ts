@@ -326,6 +326,16 @@ test('Hadith Unlocked parses the current book download format',async()=>{
   assert.deepEqual(second.grades,[]);
 });
 
+test('Hadith Unlocked omits a "No Grade" placeholder',()=>{
+  const collection={id:'shuab',name:'Shuab al-Iman',providerId:'hadith-unlocked'};
+  const r=parseHadithUnlockedResponse(
+    [{ref:'shuab:1',num:1,body:'AR',body_en:'EN',gradeText:'No Grade'}],
+    {kind:'hadith',collectionId:'shuab',hadithNumber:1},collection,'https://hadithunlocked.com/shuab:1'
+  );
+  assert.deepEqual(r.grades,[]);
+  assert.equal(r.english,'EN');
+});
+
 test('Hadith Unlocked collection metadata keeps apostrophes and exposes authors',()=>{
   const collection={id:'ibnrajab50',name:'Ibn Rajab&#39;s Fifty',providerId:'hadith-unlocked',author:'Abd Al-Rahman Ibn Ahmad Ibn Rajab Al-Hanbali'};
   const r=parseHadithUnlockedResponse([{ref:'ibnrajab50:1',num:1,body:'AR',body_en:'EN'}],{kind:'hadith',collectionId:'ibnrajab50',hadithNumber:1},collection,'https://hadithunlocked.com/ibnrajab50:1');

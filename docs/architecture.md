@@ -180,7 +180,8 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 - Hadith JSON, Hadith Datasets, Hadith Unlocked, and hadith-api use the generic offline store.
 - Sunnah.com (December dataset) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
 - Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
-- Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field.
+- Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field. Grading follows the same fallback chain: the selected language's grade, then English, then `arabicgrade1`, so a row with an empty translation grade still shows the Arabic grading.
+- Hadith Unlocked omits the literal “No Grade” placeholder rather than returning it as a `HadithGrade`; narrations without a real grade show no grading line.
 - Offline database IDs generally follow `<providerId>:<collectionId>`; hadith-api includes the translation suffix.
 
 ## Fetch pipelines
@@ -190,7 +191,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 1. User selects a Surah/Ayah or range and output options.
 2. The selected text is parsed when possible; otherwise a modal collects a reference.
 3. `fetchAndInsertQuran` clamps the range to the Surah and resolves the configured translation.
-4. If installed Quran data or the selected provider's runtime cache covers the request, the configured Quran fetch limit is skipped.
+4. If installed Quran data or the selected provider's runtime cache covers the request, the configured Quran fetch limit is skipped. Otherwise a request above the limit fails with a message naming the missing Arabic database, selected translation, or selected Tafsir from `src/core/offline-requirements.ts`, and points to **Settings → General → Offline databases**.
 5. The provider returns a `QuranResult`.
 6. English text, Arabic text, and footnotes are normalized.
 7. If requested, Tafsir is fetched through the selected Tafsir provider and attached.

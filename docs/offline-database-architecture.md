@@ -141,6 +141,8 @@ Examples:
 
 Range caps protect upstream web resources only. Providers call `assertRangeSize()` only when the requested data is not already installed; `isOfflineDatabaseInstalled()` in `src/core/offline-access.ts` performs the cheap installed-ID check. Offline provider ranges above 200 and Quran/Tafsir ranges above 300 therefore remain usable, but the main fetch layer still applies a hard 500-per-request ceiling to every Hadith request so a preview cannot expand unboundedly.
 
+When a Quran or Tafsir request would exceed the configured fetch limit because part of it is not installed, `src/core/offline-requirements.ts` maps the provider to the databases that request needs and `src/main.ts` names the missing ones from the saved catalog. The message points to **Settings → General → Offline databases** and distinguishes the Arabic Quran database, the selected translation, and the selected Tafsir. Providers without any published dataset say so instead of suggesting a download. Locality checks are unchanged: a provider whose installed data can cover the whole range still bypasses the limit.
+
 ## 7. Settings persistence
 
 `src/settings/model.ts` stores only user preferences related to offline data:

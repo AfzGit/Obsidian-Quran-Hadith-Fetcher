@@ -104,6 +104,23 @@ test('Sunnah.com parses tagged Arabic, paragraph English, grades, and a canonica
   assert.equal(result.source.sourceUrl,'https://sunnah.com/muslim:8a');
 });
 
+test('Sunnah.com falls back to Arabic grades when the English grade is empty',async()=>{
+  const offline=fakeOffline(new Map([
+    // Mishkat 1: Arabic-only JSON array, the English grade column is present but empty.
+    ['sunnahcom:mishkat_almasabih:book',[{...row('1'),collection:'mishkat_almasabih',englishgrade1:'',arabicgrade1:'[{"graded_by":"الألباني","grade":"صحيح","priority":50}]'}]],
+    // Al-Adab Al-Mufrad 2 and Abu Dawud 46: Arabic-only plain-text grades.
+    ['sunnahcom:aladab_almufrad:book',[{...row('2'),collection:'aladab_almufrad',englishgrade1:'',arabicgrade1:'حسن موقوفا ، وصح مرفوعا'}]],
+    ['sunnahcom:abudawud:book',[{...row('46'),collection:'abudawud',englishgrade1:'',arabicgrade1:'صحيح دون جملة العشاء'}]],
+  ]));
+  const provider=new SunnahComProvider(offline);
+  const mishkat=await provider.fetchHadith({kind:'hadith',collectionId:'mishkat_almasabih',hadithNumber:1},translation,{signal:signal()});
+  assert.deepEqual(mishkat.grades,[{id:'صحيح\u0000الألباني',text:'صحيح',author:'الألباني'}]);
+  const adab=await provider.fetchHadith({kind:'hadith',collectionId:'aladab_almufrad',hadithNumber:2},translation,{signal:signal()});
+  assert.deepEqual(adab.grades,[{id:'حسن موقوفا ، وصح مرفوعا',text:'حسن موقوفا ، وصح مرفوعا'}]);
+  const abudawud=await provider.fetchHadith({kind:'hadith',collectionId:'abudawud',hadithNumber:46},translation,{signal:signal()});
+  assert.deepEqual(abudawud.grades,[{id:'صحيح دون جملة العشاء',text:'صحيح دون جملة العشاء'}]);
+});
+
 test('Sunnah.com lists every translation column present in the installed data',async()=>{
   const offline=fakeOffline(new Map([['sunnahcom:muslim:book',[multilingualRow('1')]]]));
   const provider=new SunnahComProvider(offline);

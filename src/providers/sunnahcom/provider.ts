@@ -209,6 +209,19 @@ function parseGrades(value:unknown):HadithGrade[]{
   return grades;
 }
 
+/**
+ * Grade columns exist for every language but are often empty. `??` keeps an
+ * empty string, so each candidate is parsed and the first one that actually
+ * yields grades wins. Arabic is the last resort, not a translation.
+ */
+function firstGrades(...candidates:unknown[]):HadithGrade[]{
+  for(const candidate of candidates){
+    const grades=parseGrades(candidate);
+    if(grades.length)return grades;
+  }
+  return [];
+}
+
 function pickRows(raw:unknown):unknown[]{
   if(Array.isArray(raw))return raw;
   const record=asRecord(raw);
@@ -518,7 +531,7 @@ export class SunnahComProvider implements HadithProvider{
       title:cleanText(record[language.babField]) ?? cleanText(record.englishBabName),
       arabic:cleanText(record.arabicText),
       english:cleanText(record[language.textField]) ?? cleanText(record.englishText),
-      grades:parseGrades(record[language.gradeField] ?? record.englishgrade1),
+      grades:firstGrades(record[language.gradeField],record.englishgrade1,record.arabicgrade1),
       source:{
         providerId:this.metadata.id,
         providerName:this.metadata.name,

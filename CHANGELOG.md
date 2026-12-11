@@ -11,6 +11,9 @@
 - Alt access-key shortcuts keep working after clicking blank space in a dialog.
 - Quran provider lists show a download badge when every published dataset for that provider is installed.
 - Widened the offline database search box and shortened the options descriptions to “Selected: …”; removed the redundant Ayah formatting description.
+- Restored grading for 4,781 Sunnah.com Hadiths whose selected-language grade is empty by falling back to the Arabic grade.
+- Stopped Hadith Unlocked from listing “No Grade” as if it were a real grading for 15,942 entries.
+- Fetch-limit errors now name the exact offline database that is missing (Arabic Quran, the selected translation, or the selected Tafsir) and point to **Settings → General → Offline databases**, instead of showing only a bare limit message.
 - Internal cleanup reduced duplicated tests, shared test fakes, and made the Obsidian persistent cache use the same tested implementation as the core cache. Existing cache files remain readable.
 
 ## 2.0.7

@@ -37,6 +37,7 @@ import { ProviderFairCacheStore } from './core/cache';
 import { ObsidianOfflineCatalogStore } from './obsidian/offline-catalog-store';
 import { DataManifestError, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
 import { findHadithOfflineDefinition } from './core/offline-filter';
+import { offlineFetchLimitMessage, quranOfflineRequirements, tafsirOfflineRequirement } from './core/offline-requirements';
 import {
   catalogDefinitionsFromManifest,
   isCachedOfflineCatalogFresh,
@@ -1305,8 +1306,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if (!translation && opts.english) throw new AppError('No English translation is configured for this provider.', 'validation');
       if (!translation) throw new AppError('No Quran translation is available for this provider.', 'validation');
       const local=await this.quranRequestIsLocal(provider,ref,translation.id);
-      const rangeError=validateQuranReference(ref,local ? undefined : this.pluginSettings.quranFetchLimit);
+      const rangeError=validateQuranReference(ref);
       if(rangeError) throw new AppError(rangeError,'validation');
+      if(!local && ref.endAyah-ref.startAyah+1>this.pluginSettings.quranFetchLimit){
+        throw new AppError(await this.quranFetchLimitMessage(provider,translation),'validation');
+      }
 
       const quranDebugStart=this.debugRequestStart();
       const result = await provider.fetchQuran(ref, translation, debugContext);
@@ -1337,7 +1341,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const chosen=this.selectTafsir(tafsirs);
         if(!chosen) throw new AppError('No Tafsir is configured for this provider.','validation');
         const tafsirOffline=await this.tafsirRequestIsLocal(tafsirProvider,chosen,ref);
-        if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(`Tafsir fetch limit is ${this.pluginSettings.tafsirFetchLimit} ayahs.`,'validation');
+        if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(await this.tafsirFetchLimitMessage(tafsirProvider,chosen),'validation');
         progress?.('fetching','Fetching the selected Tafsir.');
         const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,debugContext);
         const normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
@@ -1557,6 +1561,41 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       return installed.has(`quranpedia:translation-${translationId}`);
     }
     return false;
+  }
+
+  /** Explain which downloaded database would let this Quran range bypass the limit. */
+  private async quranFetchLimitMessage(provider:import('./domain/provider').QuranProvider,translation:TranslationDefinition):Promise<string> {
+    return offlineFetchLimitMessage({
+      kind:'Quran',
+      limit:this.pluginSettings.quranFetchLimit,
+      providerName:provider.metadata.name,
+      requirements:quranOfflineRequirements(provider.metadata.id,translation),
+      installed:await this.installedOfflineIds(),
+      catalogLabels:await this.offlineCatalogLabels(),
+    });
+  }
+
+  /** Explain which downloaded Tafsir database would let this range bypass the limit. */
+  private async tafsirFetchLimitMessage(provider:import('./domain/provider').TafsirProvider,tafsir:TafsirDefinition):Promise<string> {
+    const requirement=tafsirOfflineRequirement(provider.metadata.id,tafsir);
+    return offlineFetchLimitMessage({
+      kind:'Tafsir',
+      limit:this.pluginSettings.tafsirFetchLimit,
+      providerName:provider.metadata.name,
+      requirements:requirement ? [requirement] : undefined,
+      installed:await this.installedOfflineIds(),
+      catalogLabels:await this.offlineCatalogLabels(),
+    });
+  }
+
+  /** Catalog labels for download hints; a missing catalog falls back to provider names. */
+  private async offlineCatalogLabels():Promise<ReadonlyMap<string,string>> {
+    try{
+      const {catalog}=await this.loadOfflineCatalog();
+      return new Map(catalog.map(definition=>[definition.id,definition.label]));
+    }catch{
+      return new Map();
+    }
   }
 
   private async tafsirRequestIsLocal(provider:import('./domain/provider').TafsirProvider,tafsir:import('./domain/models').TafsirDefinition,reference:QuranReference):Promise<boolean> {
