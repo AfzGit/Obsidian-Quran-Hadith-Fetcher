@@ -1923,6 +1923,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }
         return markdown;
       };
+      const applyPreview=()=>{
+        if(!debugEnabled && target.setSections){
+          target.setSections(items.map((_,index)=>sections.get(index) ?? ''));
+          return;
+        }
+        target.setMarkdown(buildPreviewMarkdown());
+      };
       // Track which sections received a real outcome, so a short-circuited loop
       // can turn the remaining placeholders into failures before the final commit.
       const settled=new Set<number>();
@@ -1986,7 +1993,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
                 ...(itemError!==undefined ? {error:itemError} : {}),
               });
             }
-            if(isCurrent()) target.setMarkdown(debugEnabled ? buildPreviewMarkdown() : compose());
+            if(isCurrent()) applyPreview();
           }
         }
       });
@@ -2000,7 +2007,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       progress?.('formatting');
       // Always apply the final composition: a fully cached item can finish without
       // its per-item render becoming the last visible state.
-      target.setMarkdown(debugEnabled ? buildPreviewMarkdown() : compose());
+      applyPreview();
 
       if(offlineError){
         void this.promptForOfflineCollection(offlineError,()=>{

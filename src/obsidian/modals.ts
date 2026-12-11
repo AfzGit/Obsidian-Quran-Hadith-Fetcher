@@ -902,6 +902,8 @@ export interface PreviewNavigation {
 /** A destination that can display fetched Markdown and update its navigation. */
 export interface PreviewTarget {
   setMarkdown(markdown:string):void;
+  /** Optional incremental path for multi-section previews (streamed Hadith). */
+  setSections?(sections:readonly string[]):void;
   setNavigation(navigation:PreviewNavigation):void;
   open?():void;
 }
@@ -921,9 +923,18 @@ export class PreviewModal extends Modal implements PreviewTarget {
   private pendingScroll:'top'|'bottom'|null=null;
   private viewGeneration=0;
   private renderComponent=new Component();
+  /** Incremental section preview: one container per streamed section. */
+  private sectionEls:HTMLElement[]=[];
+  private sectionValues:string[]=[];
+  private sectionComponents:Component[]=[];
+  private sectionChains:Promise<void>[]=[];
+  private sectionsMode=false;
+  private sectionsReady=false;
+  private lastSectionJoined='';
   private readonly renderQueue=new CoalescingRenderQueue(
     ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()),
     error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),
+    150,
   );
   private renderGeneration=0;
   private markdown:string;
@@ -954,17 +965,108 @@ export class PreviewModal extends Modal implements PreviewTarget {
       return;
     }
     this.markdown=markdown;
+    this.lastSectionJoined=markdown;
+    this.clearSectionState();
     if(this.textarea) this.textarea.value=markdown;
-    if(this.renderedView) void this.renderQueue.request();
-    else this.applyPendingScroll();
+    if(this.renderedView){
+      this.sectionsReady=false;
+      void this.renderQueue.request().then(()=>{ if(this.markdown===markdown) this.sectionsReady=true; });
+    }else this.applyPendingScroll();
+  }
+
+  /**
+   * Incremental path for streamed results: render only the sections whose text
+   * changed. Falls back to a full render when the user edited the raw text, the
+   * rendered view is hidden, or a full render is still settling.
+   */
+  setSections(sections:readonly string[]):void{
+    if(!this.textarea) return;
+    const parts=[...sections];
+    const joined=parts.filter(Boolean).join('\n\n');
+    const edited=this.lastSectionJoined!==this.markdown;
+    this.markdown=joined;
+    this.textarea.value=joined;
+    this.lastSectionJoined=joined;
+    if(edited||!this.renderedView||!this.renderedEl||!this.sectionsReady){
+      this.clearSectionState();
+      this.sectionsReady=false;
+      if(this.renderedView){
+        void this.renderQueue.request().then(()=>{ if(this.markdown===joined) this.sectionsReady=true; });
+      }
+      return;
+    }
+    if(!this.sectionsMode){
+      // A full render owns the element until now; replace it with section blocks.
+      this.renderedEl.empty();
+      this.sectionsMode=true;
+    }
+    this.syncSections(parts);
+  }
+
+  private clearSectionState():void{
+    for(const component of this.sectionComponents) component.unload();
+    this.sectionEls=[];
+    this.sectionValues=[];
+    this.sectionComponents=[];
+    this.sectionChains=[];
+    this.sectionsMode=false;
+  }
+
+  private syncSections(parts:readonly string[]):void{
+    const root=this.renderedEl;
+    if(!root) return;
+    while(this.sectionEls.length<parts.length){
+      const element=root.ownerDocument.createElement('div');
+      element.addClass('qhf-preview-section');
+      root.appendChild(element);
+      this.sectionEls.push(element);
+      this.sectionValues.push('\u0000');
+      this.sectionChains.push(Promise.resolve());
+    }
+    while(this.sectionEls.length>parts.length){
+      const element=this.sectionEls.pop();
+      this.sectionComponents.pop()?.unload();
+      this.sectionChains.pop();
+      this.sectionValues.pop();
+      element?.remove();
+    }
+    parts.forEach((markdown,index)=>{
+      if(this.sectionValues[index]!==markdown) this.queueSection(index,markdown);
+    });
+  }
+
+  private queueSection(index:number,markdown:string):void{
+    this.sectionValues[index]=markdown;
+    const run=async():Promise<void>=>{
+      if(this.sectionValues[index]!==markdown) return;
+      const element=this.sectionEls[index];
+      if(!element) return;
+      element.empty();
+      const previous=this.sectionComponents[index];
+      if(!markdown){
+        previous?.unload();
+        this.sectionComponents[index]=new Component();
+        return;
+      }
+      const component=new Component();
+      component.load();
+      this.sectionComponents[index]=component;
+      await MarkdownRenderer.render(this.app,markdown,element,'',component);
+      if(this.sectionComponents[index]!==component) component.unload();
+      else previous?.unload();
+    };
+    this.sectionChains[index]=(this.sectionChains[index]??Promise.resolve())
+      .then(run)
+      .catch(error=>console.warn('[Quran Hadith Fetcher] Preview section render failed.',error));
   }
   private async renderMarkdown():Promise<void>{
-    if(!this.renderedEl) return;
+    if(!this.renderedEl || !this.renderedView) return;
     // The textarea is the editable source of truth. Read it at render time so an
     // edit made with Rendered view off appears as soon as the view is toggled on.
     if(this.textarea) this.markdown=this.textarea.value;
     const markdown=this.markdown;
     const generation=++this.renderGeneration;
+    this.clearSectionState();
     this.renderedEl.empty();
     // MarkdownRenderer registers child components on the supplied Component. Reusing
     // one across renders accumulates them until the modal closes, so rotate it.
@@ -981,7 +1083,12 @@ export class PreviewModal extends Modal implements PreviewTarget {
     this.renderedView=value;
     this.textarea?.toggleClass('qhf-hidden',value);
     this.renderedEl?.toggleClass('qhf-hidden',!value);
-    if(value) await this.renderQueue.request();
+    if(value){
+      this.sectionsReady=false;
+      const markdown=this.markdown;
+      await this.renderQueue.request();
+      if(this.markdown===markdown) this.sectionsReady=true;
+    }else this.sectionsReady=false;
     this.restorePreviewRatio(ratio,generation);
   }
   private applyPendingScroll():void{
@@ -1117,7 +1224,11 @@ export class PreviewModal extends Modal implements PreviewTarget {
     // folds rapid keystrokes into one render and leaves the textarea cursor alone.
     this.textarea.addEventListener('input',()=>{
       this.markdown=this.textarea.value;
-      if(this.renderedView) void this.renderQueue.request();
+      this.sectionsReady=false;
+      if(this.renderedView){
+        const value=this.markdown;
+        void this.renderQueue.request().then(()=>{ if(this.markdown===value) this.sectionsReady=true; });
+      }
     });
     this.renderedEl=this.contentEl.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
     this.textarea.addEventListener('contextmenu', this.handlePreviewContextMenu);

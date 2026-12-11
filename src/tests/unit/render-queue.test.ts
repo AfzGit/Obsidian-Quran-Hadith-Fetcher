@@ -50,3 +50,28 @@ test('a failing render does not stall later requests', async () => {
   assert.equal(errors.length,1);
   assert.equal((errors[0] as Error).message,'boom');
 });
+
+test('throttles follow-up renders and folds the burst into one final render', async () => {
+  let runs=0;
+  const queue=new CoalescingRenderQueue(async()=>{runs++;},undefined,50);
+  await queue.request();
+  assert.equal(runs,1);
+  const second=queue.request();
+  const third=queue.request();
+  // Still inside the cooldown, so no second render yet.
+  assert.equal(runs,1);
+  await Promise.all([second,third]);
+  assert.equal(runs,2);
+});
+
+test('throttled requests still resolve after the final queued render', async () => {
+  let runs=0;
+  let completed=0;
+  const queue=new CoalescingRenderQueue(async()=>{runs++;await Promise.resolve();completed=runs;},undefined,20);
+  const requests=[queue.request()];
+  await requests[0];
+  for(let index=0;index<4;index++) requests.push(queue.request());
+  await Promise.all(requests);
+  assert.ok(runs>=2);
+  assert.equal(completed,runs);
+});

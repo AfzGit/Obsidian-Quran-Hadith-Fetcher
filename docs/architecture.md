@@ -82,6 +82,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `normalization.ts` | Salutations, transliteration, RA wording, and configurable replacement rules |
 | `hadith-references.ts` | Expands ranges, probes Sahih Muslim lettered narrations, normalizes missing-reference errors |
 | `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
+| `render-queue.ts` | Serializes preview renders and coalesces/throttles them |
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
 | `data-manifest.ts` | Rolling `data` release manifest validation, definitions, asset URLs, caching, and update-state calculation |
@@ -201,7 +202,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 
 1. User selects a collection and one or more references.
 2. `parseHadithReferences` expands comma-separated values; `expandHadithReferences` then turns numeric ranges into one single-number reference per preview line.
-3. The preview opens immediately with one `> [!info] Fetching {book} {number} From {full URL}…` callout per individual Hadith number, while navigation keeps the original requested references. The URL is the provider's exact resource, preferring the published dataset asset when Smart Download applies.
+3. The preview opens immediately with one `> [!info] Fetching {book} {number} From {full URL}…` callout per individual Hadith number, while navigation keeps the original requested references. The URL is the provider's exact resource, preferring the published dataset asset when Smart Download applies. While streamed results settle in the rendered view, only the changed section is re-rendered; raw-text edits, debug output, navigation, and view toggles fall back to a full render. Full renders are serialized and throttled to 150 ms so arrivals cannot stack or redraw the whole preview per result.
 4. Sahih Muslim bare numbers probe lettered narrations (`204` → `204a`, `204b`, …) when the provider supports them.
 5. `fetchHadithReferencesWithMisses` fetches each expanded number independently with bounded concurrency. The configured limit applies to the total expanded online request unless the selected collection is served offline.
 6. Each placeholder is replaced in input order as its number settles. Results are normalized, default Sahih grades may be applied for Bukhari/Muslim, and destination links are resolved.
