@@ -6,21 +6,19 @@ import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineD
 import type { PersistentJsonStore } from '../../core/cache.js';
 
 const translation={id:'en',language:'en',name:'English',providerId:'hadith-datasets'} as const;
+import { FakeOfflineStore, FakePersistentJsonStore } from './fakes.js';
+
 function signal():AbortSignal{return new AbortController().signal;}
 
-class FakeOfflineStore implements OfflineDatabaseStore {
-  constructor(private readonly values=new Map<string,unknown>()){}
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
-  async has(databaseId:string):Promise<boolean>{
-    for(const key of this.values.keys()) if(key.startsWith(`${databaseId}:`)) return true;
-    return false;
-  }
-  async getJson<T>(databaseId:string,partId:string):Promise<T|null>{
-    const value=this.values.get(`${databaseId}:${partId}`);
-    return value===undefined?null:value as T;
-  }
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
-  async remove(_databaseId:string):Promise<void>{}
+/**
+ * Hadith Datasets uses `has` for its cheap installed check; keep that behavior
+ * without making every shared fake expose `has`.
+ */
+function fakeOffline(values=new Map<string,unknown>()):FakeOfflineStore&{has(databaseId:string):Promise<boolean>}{
+  const store=new FakeOfflineStore(values);
+  return Object.assign(store,{
+    has:async(databaseId:string)=>[...values.keys()].some(key=>key.startsWith(`${databaseId}:`)),
+  });
 }
 
 function makeHttp(rows:unknown[], calls:string[]=[]):HttpClient{
@@ -71,7 +69,7 @@ test('Hadith Datasets indexes canonical lettered references and ranges',async()=
 
 test('Hadith Datasets loads an installed offline database before the network',async()=>{
   const calls:string[]=[];
-  const offline=new FakeOfflineStore(new Map([['hadith-datasets:bukhari:book',[row(1,'')]]]));
+  const offline=fakeOffline(new Map([['hadith-datasets:bukhari:book',[row(1,'')]]]));
   const provider=new HadithDatasetsProvider(makeHttp([],calls),()=>true,offline);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
   assert.equal(result.english,'EN1');
@@ -81,7 +79,7 @@ test('Hadith Datasets loads an installed offline database before the network',as
 test('Hadith Datasets installs the published book before downloading it',async()=>{
   const calls:string[]=[];
   const values=new Map<string,unknown>();
-  const offline=new FakeOfflineStore(values);
+  const offline=fakeOffline(values);
   const requested:string[]=[];
   const provider=new HadithDatasetsProvider(makeHttp([],calls),()=>false,offline,undefined,async databaseId=>{
     requested.push(databaseId);
@@ -96,19 +94,12 @@ test('Hadith Datasets installs the published book before downloading it',async()
 
 test('Hadith Datasets keeps the network path when smart download declines',async()=>{
   const calls:string[]=[];
-  const provider=new HadithDatasetsProvider(makeHttp([row(1)],calls),()=>false,new FakeOfflineStore(),undefined,async()=>false);
+  const provider=new HadithDatasetsProvider(makeHttp([row(1)],calls),()=>false,fakeOffline(),undefined,async()=>false);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
   assert.equal(result.english,'EN1');
   assert.equal(calls.length,1);
 });
 
-class FakePersistentJsonStore implements PersistentJsonStore {
-  private readonly values=new Map<string,unknown>();
-  async get<T>(key:string):Promise<T|null>{return this.values.has(key)?this.values.get(key) as T:null;}
-  async set<T>(key:string,value:T):Promise<void>{this.values.set(key,value);}
-  async delete(key:string):Promise<void>{this.values.delete(key);}
-  async clear():Promise<void>{this.values.clear();}
-}
 
 test('Hadith Datasets installs a real database even when a persistent book cache exists',async()=>{
   let networkCalls=0;
@@ -122,7 +113,7 @@ test('Hadith Datasets installs a real database even when a persistent book cache
   const persistent=new FakePersistentJsonStore();
   await persistent.set('hadith-datasets:2026-02-09:bukhari:book',[row(1)]);
   const values=new Map<string,unknown>();
-  const offline=new FakeOfflineStore(values);
+  const offline=fakeOffline(values);
   const requested:string[]=[];
   const provider=new HadithDatasetsProvider(http,()=>true,offline,persistent,async databaseId=>{
     requested.push(databaseId);
@@ -148,7 +139,7 @@ test('Hadith Datasets reports persistent and memory cache hits',async()=>{
 test('Hadith Datasets does not apply the online range cap to an installed book',async()=>{
   const calls:string[]=[];
   const rows=Array.from({length:201},(_,index)=>row(index+1,''));
-  const offline=new FakeOfflineStore(new Map([['hadith-datasets:bukhari:book',rows]]));
+  const offline=fakeOffline(new Map([['hadith-datasets:bukhari:book',rows]]));
   const provider=new HadithDatasetsProvider(makeHttp([],calls),()=>true,offline);
   const results=await provider.fetchHadithRange({kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:201},translation,{signal:signal()});
   assert.equal(results.length,201);

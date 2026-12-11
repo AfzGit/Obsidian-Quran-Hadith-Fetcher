@@ -107,6 +107,14 @@ test('PersistentJsonCache shares concurrent root initialization and recreates th
   await Promise.all([cache.set('one',1),cache.set('two',2)]);
   assert.equal(mkdirCalls,2);
   assert.equal(await cache.get<number>('one'),1);
+  // Legacy v1 payloads written by the previous Obsidian store remain readable,
+  // and a mismatched embedded key still becomes a miss.
+  const legacyPath=[...files.keys()].find(path=>files.get(path)?.includes('"key":"one"'));
+  assert.ok(legacyPath);
+  files.set(legacyPath!,JSON.stringify({version:1,key:'one',value:2}));
+  assert.equal(await cache.get<number>('one'),2);
+  files.set(legacyPath!,JSON.stringify({version:1,key:'other',value:3}));
+  assert.equal(await cache.get<number>('one'),null);
   await cache.clear();
   await cache.set('three',3);
   assert.equal(await cache.get<number>('three'),3);

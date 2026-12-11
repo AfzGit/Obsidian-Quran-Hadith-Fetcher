@@ -145,18 +145,7 @@ test('Hadith Unlocked surfaces a top-level JSON-RPC error message',()=>{
   assert.deepEqual(result.grades,[]);
 });
 
-class FakeOfflineStore implements OfflineDatabaseStore {
-  revisionValue:string|null='install-1';
-  constructor(private readonly values=new Map<string,unknown>()){}
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
-  async getJson<T>(databaseId:string,partId:string):Promise<T|null>{
-    const value=this.values.get(`${databaseId}:${partId}`);
-    return value===undefined?null:value as T;
-  }
-  async revision():Promise<string|null>{return this.revisionValue;}
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
-  async remove(_databaseId:string):Promise<void>{}
-}
+import { FakeOfflineStore } from './fakes.js';
 
 function sunnahRow(number:string,englishText:string){
   return {

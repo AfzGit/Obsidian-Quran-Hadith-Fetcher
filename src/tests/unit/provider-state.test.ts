@@ -9,16 +9,9 @@ import { QuranApiProvider } from '../../providers/quran-api/provider.js';
 import { UmmahApiQuranProvider } from '../../providers/ummahapi/provider.js';
 import { UmmahApiTafsirProvider } from '../../providers/tafsir-ummahapi/provider.js';
 import { HadithPagesProvider } from '../../providers/hadith-pages/provider.js';
+import { FakeOfflineStore as FakeOffline } from './fakes.js';
 
 const signal=():AbortSignal=>new AbortController().signal;
-
-class FakeOffline implements OfflineDatabaseStore {
-  constructor(private readonly values=new Map<string,unknown>(), private readonly installed:InstalledOfflineDatabase[]=[]){}
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return this.installed;}
-  async getJson<T>(databaseId:string,partId:string):Promise<T|null>{const value=this.values.get(`${databaseId}:${partId}`);return value===undefined?null:value as T;}
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
-  async remove(_databaseId:string):Promise<void>{}
-}
 
 function offlineResponse<T>(json:unknown):{status:number;json:T;headers:Record<string,string>} {
   return {status:200,json:json as T,headers:{}};

@@ -302,7 +302,13 @@ export class PersistentJsonCache implements PersistentJsonStore {
       // new entries use version 2 so future key-truncation/collision protection can
       // verify that a filename really belongs to the requested cache key.
       if (parsed.version === 2) return parsed.key === key && 'value' in parsed ? parsed.value as T : null;
-      return parsed.version === 1 && 'value' in parsed ? parsed.value as T : null;
+      if (parsed.version === 1) {
+        // Legacy files may omit the key. When they carry one, it must match, so a
+        // hash collision still becomes a miss instead of returning another entry.
+        const keyMatches = parsed.key === undefined || parsed.key === key;
+        return keyMatches && 'value' in parsed ? parsed.value as T : null;
+      }
+      return null;
     } catch {
       // Corrupt or temporarily unreadable cache files behave as misses; the next fetch can rebuild them.
       return null;

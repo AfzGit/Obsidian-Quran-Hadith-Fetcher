@@ -8,24 +8,9 @@ import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
 import type { OfflineDatabaseStore, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
 import type { PersistentJsonStore } from '../../core/cache.js';
 import { shouldFetchWholeQuranSurah } from '../../core/fetch.js';
+import { FakeOfflineStore as FakeOffline, FakePersistentJsonStore as FakePersistent } from './fakes.js';
 
 function signal():AbortSignal{return new AbortController().signal;}
-
-class FakeOffline implements OfflineDatabaseStore {
-  constructor(private readonly values=new Map<string,unknown>()){}
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
-  async getJson<T>(databaseId:string,partId:string):Promise<T|null>{const value=this.values.get(`${databaseId}:${partId}`);return value===undefined?null:value as T;}
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
-  async remove(_databaseId:string):Promise<void>{}
-}
-
-class FakePersistent implements PersistentJsonStore {
-  readonly values=new Map<string,unknown>();
-  async get<T>(key:string):Promise<T|null>{return this.values.has(key)?this.values.get(key) as T:null;}
-  async set<T>(key:string,value:T):Promise<void>{this.values.set(key,value);}
-  async delete(key:string):Promise<void>{this.values.delete(key);}
-  async clear():Promise<void>{this.values.clear();}
-}
 
 function alCloudResponse(url:string):unknown {
   const match=url.match(/ayah\/(\d+):(\d+)\/([^/?]+)$/u)!;
@@ -210,9 +195,18 @@ test('Hadith JSON uses installed database before persistent cache',async()=>{
   const persistent=new FakePersistent();
   await persistent.set('hadith-json:v1.2.0:bukhari:book',[{id:1,idInBook:1,arabic:'CACHED AR',english:{text:'CACHED EN'}}]);
   const offline=new FakeOffline(new Map([['hadith-json:bukhari:book',[{id:1,idInBook:1,arabic:'OFFLINE AR',english:{text:'OFFLINE EN'}}]]]));
-  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  let calls=0;
+  const http:HttpClient={
+    getText:async()=>{throw new Error('network should not be used');},
+    getJson:async<T>()=>{
+      calls++;
+      return {status:200,json:[{id:1,idInBook:1,arabic:'ONLINE AR',english:{text:'ONLINE EN'}}] as unknown as T,headers:{}};
+    },
+  };
   const provider=new HadithJsonProvider(http,()=>true,offline,persistent);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:signal()});
   assert.equal(result.arabic,'OFFLINE AR');
   assert.equal(result.english,'OFFLINE EN');
+  // Only the optional canonical crosswalk may touch the network.
+  assert.equal(calls,1);
 });

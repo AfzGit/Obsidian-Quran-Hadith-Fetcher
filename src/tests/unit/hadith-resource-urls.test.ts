@@ -14,13 +14,7 @@ const http = {
   getText: async () => ({status:200,text:'',headers:{}}),
 } as unknown as HttpClient;
 
-class EmptyOfflineStore implements OfflineDatabaseStore {
-  async listInstalled():Promise<InstalledOfflineDatabase[]>{return [];}
-  async has():Promise<boolean>{return false;}
-  async getJson<T>():Promise<T|null>{return null;}
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
-  async remove():Promise<void>{}
-}
+import { FakeOfflineStore } from './fakes.js';
 
 test('hadith-api points at the selected translation edition', () => {
   const provider = new HadithApiProvider(http, () => false);
@@ -67,7 +61,7 @@ test('hadith-unlocked points at the canonical Hadith page', () => {
 });
 
 test('sunnahcom points at the published snapshot asset', () => {
-  const provider = new SunnahComProvider(new EmptyOfflineStore());
+  const provider = new SunnahComProvider(new FakeOfflineStore());
   assert.equal(
     provider.hadithResourceUrl({kind:'hadith',collectionId:'bukhari',hadithNumber:1}),
     'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/sunnahcom-2026-12-01/bukhari.json',

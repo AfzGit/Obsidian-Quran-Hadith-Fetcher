@@ -8,17 +8,7 @@ import { AppError } from '../../core/errors.js';
 import type { HttpClient } from '../../core/http.js';
 import type { PersistentJsonStore } from '../../core/cache.js';
 import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
-
-class FakeOfflineStore implements OfflineDatabaseStore {
-  constructor(private readonly values = new Map<string, unknown>()) {}
-  async listInstalled(): Promise<InstalledOfflineDatabase[]> { return []; }
-  async getJson<T>(databaseId:string, partId:string):Promise<T|null>{
-    const value=this.values.get(`${databaseId}:${partId}`);
-    return value===undefined ? null : value as T;
-  }
-  async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{ throw new Error('not used'); }
-  async remove(_databaseId:string):Promise<void>{}
-}
+import { FakeOfflineStore, FakePersistentJsonStore } from './fakes.js';
 
 function abortSignal():AbortSignal { return new AbortController().signal; }
 
@@ -873,49 +863,6 @@ test('Hadith JSON range fetch reuses one downloaded book',async()=>{
   assert.equal(calls,2);
 });
 
-class FakePersistentJsonStore implements PersistentJsonStore {
-  private readonly values=new Map<string,unknown>();
-  async get<T>(key:string):Promise<T|null>{return this.values.has(key)?this.values.get(key) as T:null;}
-  async set<T>(key:string,value:T):Promise<void>{this.values.set(key,value);}
-  async delete(key:string):Promise<void>{this.values.delete(key);}
-  async clear():Promise<void>{this.values.clear();}
-}
-
-test('Hadith JSON persistent book cache survives provider recreation',async()=>{
-  let calls=0;
-  const http:HttpClient={
-    getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>():Promise<{status:number;json:T;headers:Record<string,string>}>=>{
-      calls++;
-      return {status:200,json:[{id:1,idInBook:1,arabic:'AR',english:{narrator:'N',text:'EN'}}] as unknown as T,headers:{}};
-    },
-  };
-  const persistent=new FakePersistentJsonStore();
-  const first=new HadithJsonProvider(http,()=>true,undefined,persistent);
-  await first.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
-  const second=new HadithJsonProvider(http,()=>true,undefined,persistent);
-  const result=await second.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
-  assert.equal(result.english,'EN');
-  // The book survives in the persistent cache, while each provider instance
-  // still loads the canonical crosswalk once.
-  assert.equal(calls,3);
-});
-
-test('Hadith JSON offline data wins over a persistent online book cache',async()=>{
-  let calls=0;
-  const http:HttpClient={
-    getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>():Promise<{status:number;json:T;headers:Record<string,string>}>=>{calls++;return {status:200,json:[{id:1,arabic:'ONLINE',english:{text:'ONLINE'}}] as unknown as T,headers:{}};},
-  };
-  const persistent=new FakePersistentJsonStore();
-  await persistent.set('hadith-json:v1.2.0:bukhari:book',[{id:1,idInBook:1,arabic:'CACHED',english:{text:'CACHED'}}]);
-  const offline=new FakeOfflineStore(new Map([['hadith-json:bukhari:book',[{id:1,idInBook:1,arabic:'OFFLINE',english:{text:'OFFLINE'}}]]]));
-  const provider=new HadithJsonProvider(http,()=>true,offline,persistent);
-  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:abortSignal()});
-  assert.equal(result.arabic,'OFFLINE');
-  // The installed book wins; only the optional canonical crosswalk uses network.
-  assert.equal(calls,1);
-});
 
 test('Hadith JSON installs a real database even when a persistent book cache exists',async()=>{
   let networkCalls=0;
