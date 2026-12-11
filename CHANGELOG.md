@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0
+
+- Published all 36 Hadith Unlocked books as downloadable offline databases, adding Morning and Evening Routines by Nasai, Forty Hadith of al-Nawawi, Book of Adhkar, al-Mujtaba, Mishkat al-Masabih, and Shuab al-Iman, with unique collection numbers.
+- Made offline lookups in installed Hadith Unlocked and Hadith API books much faster by indexing each book once instead of rescanning it for every Hadith.
+- Reduced memory use: parsed offline data is budgeted by estimated heap size with smaller limits on mobile, installs release temporary copies earlier, and providers share one fairly capped result cache.
+- Added **Unload unused books after (minutes)** under General (default 5, decimals allowed, 0 disables). Idle installed books are dropped from memory and reloaded from disk when needed.
+- Turning off caching now immediately frees the parsed offline data kept in memory.
+- Alt access-key shortcuts keep working after clicking blank space in a dialog.
+- Quran provider lists show a download badge when every published dataset for that provider is installed.
+- Widened the offline database search box and shortened the options descriptions to “Selected: …”; removed the redundant Ayah formatting description.
+- Internal cleanup reduced duplicated tests, shared test fakes, and made the Obsidian persistent cache use the same tested implementation as the core cache. Existing cache files remain readable.
+
 ## 2.0.7
 
 - Corrected an Arabic character class in salutation detection so the community-plugin review no longer reports "Unexpected combined character in character class". Salutation handling is unchanged.

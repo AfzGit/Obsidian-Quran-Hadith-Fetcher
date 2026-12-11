@@ -522,10 +522,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
 
   /**
-   * Quran providers whose every published offline dataset is installed. Used to
-   * mark a fully downloaded provider in the provider pickers.
+   * Quran providers whose published offline datasets are fully or partly
+   * installed. Used by the Set Quran provider list.
    */
-  async fullyDownloadedQuranProviders():Promise<ReadonlySet<string>> {
+  private async quranProviderDownloadState():Promise<Map<string,'full'|'partial'>> {
+    const state=new Map<string,'full'|'partial'>();
     try {
       const {catalog,installed}=await this.loadOfflineCatalog();
       const installedIds=new Set(installed.map(item=>item.id));
@@ -538,14 +539,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         ids.push(definition.id);
         byProvider.set(definition.providerId,ids);
       }
-      return new Set(
-        [...byProvider.entries()]
-          .filter(([,ids])=>ids.length>0 && ids.every(id=>installedIds.has(id)))
-          .map(([providerId])=>providerId),
-      );
+      for(const [providerId,ids] of byProvider){
+        const count=ids.filter(id=>installedIds.has(id)).length;
+        if(count===ids.length) state.set(providerId,'full');
+        else if(count>0) state.set(providerId,'partial');
+      }
     } catch {
-      return new Set();
+      return state;
     }
+    return state;
   }
 
   /**
@@ -817,7 +819,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
 
   private async pickQuranProvider():Promise<void> {
     const providers=this.getQuranProviderSummaries();
-    this.openCommandModal('quran-provider', new ChoiceModal(this.app,providers,p=>`${p.id===this.pluginSettings.quranProvider?'🚩 ':''}${p.name} — URL: ${p.url}`,async p=>{
+    const downloadState=await this.quranProviderDownloadState();
+    const badge=(id:string):string=>downloadState.get(id)==='full'?' ⬇️':downloadState.get(id)==='partial'?' ~⬇️':'';
+    this.openCommandModal('quran-provider', new ChoiceModal(this.app,providers,p=>`${p.id===this.pluginSettings.quranProvider?'🚩 ':''}${p.name}${badge(p.id)} — URL: ${p.url}`,async p=>{
       await this.setQuranProvider(p.id);
     },'Select Quran content provider'));
   }
@@ -1053,7 +1057,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
       listCollections:signal=>this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}),
       quranProviders:()=>this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
-      fullyDownloadedQuranProviders:()=>this.fullyDownloadedQuranProviders(),
       hadithProviders:()=>this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       tafsirProviders:()=>this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProviderId:()=>this.pluginSettings.quranProvider,
@@ -1140,7 +1143,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       providerReferenceAvailable:hadithCaps.providerReference,
       providerReferenceDefault:hadithCaps.providerReferenceDefault,
       quranProviders:this.getQuranProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
-      fullyDownloadedQuranProviders:()=>this.fullyDownloadedQuranProviders(),
       hadithProviders:this.getHadithProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       tafsirProviders:this.getTafsirProviderSummaries().map(provider=>({id:provider.id,name:provider.name})),
       quranProvider:this.pluginSettings.quranProvider,

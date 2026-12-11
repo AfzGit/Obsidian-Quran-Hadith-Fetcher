@@ -35,7 +35,6 @@ export interface AllInOneViewHost {
   saveQuranOptions(options:OutputOptions):Promise<void>;
   saveHadithOptions(options:OutputOptions):Promise<void>;
   quranProviders():ReadonlyArray<{id:string;name:string}>;
-  fullyDownloadedQuranProviders():Promise<ReadonlySet<string>>;
   hadithProviders():ReadonlyArray<{id:string;name:string}>;
   tafsirProviders():ReadonlyArray<{id:string;name:string}>;
   quranProviderId():string;
@@ -208,17 +207,8 @@ export class AllInOneView extends ItemView {
     const providerSetting=new Setting(this.quranPane).setName('Quran provider');
     setSettingNameIcon(providerSetting,'cloud');
     providerSetting.addDropdown(dropdown=>{
-      const select=dropdown.selectEl;
-      const names=new Map(this.host.quranProviders().map(provider=>[provider.id,provider.name]));
       for(const provider of this.host.quranProviders()) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.host.quranProviderId()).onChange(value=>{void this.changeProvider('quran',value);});
-      void this.host.fullyDownloadedQuranProviders().then(ids=>{
-        if(!select.isConnected) return;
-        for(const option of Array.from(select.options)){
-          const base=names.get(option.value);
-          if(base) option.textContent=ids.has(option.value)?`${base} ⬇️`:base;
-        }
-      }).catch(()=>undefined);
     });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');

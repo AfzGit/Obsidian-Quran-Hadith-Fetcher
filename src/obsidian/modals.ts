@@ -434,7 +434,6 @@ export interface AllInOneOptions {
   providerReferenceAvailable:boolean;
   providerReferenceDefault:boolean;
   quranProviders:AllInOneProviderOption[];
-  fullyDownloadedQuranProviders?:()=>Promise<ReadonlySet<string>>;
   hadithProviders:AllInOneProviderOption[];
   tafsirProviders:AllInOneProviderOption[];
   quranProvider:string;
@@ -561,17 +560,8 @@ export class AllInOneModal extends Modal {
     const quranProviderSetting=new Setting(this.quranPane).setName('Quran provider');
     setSettingNameIcon(quranProviderSetting,'cloud');
     quranProviderSetting.addDropdown(dropdown=>{
-      const select=dropdown.selectEl;
-      const names=new Map(this.config.quranProviders.map(provider=>[provider.id,provider.name]));
       for(const provider of this.config.quranProviders) dropdown.addOption(provider.id,provider.name);
       dropdown.setValue(this.quranProvider).onChange(value=>{void this.changeProvider('quran',value);});
-      void this.config.fullyDownloadedQuranProviders?.().then(ids=>{
-        if(!select.isConnected) return;
-        for(const option of Array.from(select.options)){
-          const base=names.get(option.value);
-          if(base) option.textContent=ids.has(option.value)?`${base} ⬇️`:base;
-        }
-      }).catch(()=>undefined);
     });
     const surahSetting=new Setting(this.quranPane).setName('Surah');
     setSettingNameIcon(surahSetting,'book-open');
