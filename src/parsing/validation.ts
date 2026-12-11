@@ -64,7 +64,7 @@ export function validateHadithReference(reference: HadithReference, collections:
   }
 
   if (startNumeric > endNumeric) return 'Invalid range: start must be less than or equal to end.';
-  if (maxRange !== undefined && endNumeric - startNumeric + 1 > maxRange) return `Hadith fetch limit is ${maxRange} hadiths.`;
+  if (maxRange !== undefined && endNumeric - startNumeric + 1 > maxRange) return `Hadith fetch limit is ${maxRange} hadiths. Download the relevant dataset from Settings → General → Offline databases to fetch larger ranges.`;
   return null;
 }
 

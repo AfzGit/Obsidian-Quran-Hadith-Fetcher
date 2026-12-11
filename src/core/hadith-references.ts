@@ -151,7 +151,7 @@ export function countHadithReferences(references: readonly HadithReference[]): n
  * entries before the fetch layer ever sees the limit.
  */
 export function assertHadithFetchLimit(references: readonly HadithReference[], maximum: number): void {
-  if (countHadithReferences(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
+  if (countHadithReferences(references) > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths. Download the relevant dataset from Settings → General → Offline databases to fetch larger ranges.`, 'validation');
 }
 
 /**
@@ -231,7 +231,7 @@ export async function fetchHadithReferencesWithMisses(
     results.push(...outcome.results);
     misses.push(...outcome.missing);
   }
-  if (results.length > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths.`, 'validation');
+  if (results.length > maximum) throw new AppError(`Hadith fetch limit is ${maximum} hadiths. Download the relevant dataset from Settings → General → Offline databases to fetch larger ranges.`, 'validation');
   return {results, missing:misses};
 }
 
