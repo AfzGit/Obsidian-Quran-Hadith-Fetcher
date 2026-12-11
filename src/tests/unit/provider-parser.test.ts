@@ -361,6 +361,31 @@ test('Hadith Unlocked MCP detail responses map body, chain, grade, and reference
   assert.equal(r.reference.hadithNumber,1);
 });
 
+test('Hadith Unlocked MCP lists every grading from metadata, not only the primary one',()=>{
+  const collection={id:'nasai',name:"Sunan An-Nasa'i",providerId:'hadith-unlocked'};
+  const raw={
+    jsonrpc:'2.0',id:1,
+    result:{structuredContent:{records:[{
+      reference:'nasai:30',
+      number:'30',
+      english:{body:'EN BODY'},
+      arabic:{body:'AR BODY'},
+      grade:{english:'Weak',grader_english:'Zubayr ʿAlī Zaʾī'},
+      metadata:{grades:[
+        {grade:'ضعيف',grade_en:'Weak',primary:true,grader:'زبیر علی زئی',grader_en:'Zubayr ʿAlī Zaʾī'},
+        {grade:'صحيح',grade_en:'Sound',grader:'بدر الدين العيني',grader_en:'Badr al-Dīn al-ʿAynī'},
+        {grade:'صحيح',grade_en:'Sound',grader:'الألباني',grader_en:'M. Nāṣir al-Dīn al-Albānī'},
+      ]},
+    }]}},
+  };
+  const result=parseHadithUnlockedMcpResponse(raw,{kind:'hadith',collectionId:'nasai',hadithNumber:30},collection,'https://hadithunlocked.com/nasai:30');
+  assert.deepEqual(result.grades.map(grade=>[grade.text,grade.author]),[
+    ['Weak','Zubayr ʿAlī Zaʾī'],
+    ['Sound','Badr al-Dīn al-ʿAynī'],
+    ['Sound','M. Nāṣir al-Dīn al-Albānī'],
+  ]);
+});
+
 test('Hadith Unlocked MCP errors surface the server message',()=>{
   const raw={jsonrpc:'2.0',id:1,result:{isError:true,structuredContent:{error:'Hadith bukhari:999999 was not found.'}}};
   assert.equal(hadithUnlockedMcpErrorMessage(raw),'Hadith bukhari:999999 was not found.');

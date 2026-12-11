@@ -4,6 +4,7 @@
 
 - Published all 36 Hadith Unlocked books as downloadable offline databases, adding Morning and Evening Routines by Nasai, Forty Hadith of al-Nawawi, Book of Adhkar, al-Mujtaba, Mishkat al-Masabih, and Shuab al-Iman, with unique collection numbers.
 - Made offline lookups in installed Hadith Unlocked and Hadith API books much faster by indexing each book once instead of rescanning it for every Hadith.
+- Listed every recorded grading for Hadith Unlocked online lookups, instead of only the primary grader. For example, Nasai 30 now shows Zubayr ʿAlī Zaʾī, Badr al-Dīn al-ʿAynī, and al-Albānī.
 - Reduced memory use: parsed offline data is budgeted by estimated heap size with smaller limits on mobile, installs release temporary copies earlier, and providers share one fairly capped result cache.
 - Added **Unload unused books after (minutes)** under General (default 5, decimals allowed, 0 disables). Idle installed books are dropped from memory and reloaded from disk when needed.
 - Turning off caching now immediately frees the parsed offline data kept in memory.

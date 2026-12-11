@@ -264,6 +264,8 @@ interface McpHadithRecord {
   english?: {title?: unknown; chain?: unknown; body?: unknown};
   arabic?: {title?: unknown; chain?: unknown; body?: unknown};
   grade?: {english?: unknown; arabic?: unknown; grader_english?: unknown; grader_arabic?: unknown};
+  /** Full grading list; may contain several graders, unlike the single primary `grade`. */
+  metadata?: unknown;
 }
 
 interface McpPayload {
@@ -312,6 +314,7 @@ export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithRe
     isnad_en: str(record.english?.chain),
     title_en: str(record.english?.title),
     grader_shortName_en: record.grade?.grader_english,
+    metadata: record.metadata,
     ...(record.grade ? { grades: [{ grade_en: record.grade.english }] } : {}),
   };
   return parseHadithUnlockedResponse(item, reference, collection, sourceUrl);
