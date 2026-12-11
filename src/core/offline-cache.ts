@@ -18,12 +18,34 @@ export interface OfflineManifestCacheValue<T> {
 interface PartEntry {
   revision: string;
   value: unknown;
+  /** Estimated heap cost: JSON bytes multiplied by the configured heap factor. */
   bytes: number;
+  lastUsed: number;
 }
 
 const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
 const DEFAULT_MAX_PARTS = 12;
 const DEFAULT_MAX_MANIFESTS = 256;
+
+export interface OfflineCacheBudget {
+  /** Estimated heap bytes retained for parsed parts. */
+  maxBytes: number;
+  maxParts: number;
+  /** Multiplier applied to JSON text bytes to estimate parsed heap cost. */
+  heapFactor: number;
+  /** Estimated bytes below which idle parts are not auto-unloaded. */
+  idleMinEstimatedBytes: number;
+}
+
+/**
+ * Platform retention budget. The decision to call this on mobile stays in the
+ * Obsidian layer; core only maps a boolean to constants.
+ */
+export function offlineCacheBudget(isMobile: boolean): OfflineCacheBudget {
+  return isMobile
+    ? { maxBytes: 24 * 1024 * 1024, maxParts: 6, heapFactor: 2, idleMinEstimatedBytes: 512 * 1024 }
+    : { maxBytes: 64 * 1024 * 1024, maxParts: 12, heapFactor: 2, idleMinEstimatedBytes: 1024 * 1024 };
+}
 
 function normalizeLimit(value: number, fallback: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
@@ -36,13 +58,18 @@ export class OfflineDatabaseMemoryCache {
   private readonly maxBytes: number;
   private readonly maxParts: number;
   private readonly maxManifests: number;
+  private readonly heapFactor: number;
+  private readonly now: () => number;
 
-  constructor(options: { maxBytes?: number; maxParts?: number; maxManifests?: number } = {}) {
+  constructor(options: { maxBytes?: number; maxParts?: number; maxManifests?: number; heapFactor?: number; now?: () => number } = {}) {
     this.maxBytes = normalizeLimit(options.maxBytes ?? DEFAULT_MAX_BYTES, DEFAULT_MAX_BYTES);
     // Keeping at least one slot avoids a degenerate configuration where the cache
     // could never retain anything even for zero-byte parts.
     this.maxParts = Math.max(1, normalizeLimit(options.maxParts ?? DEFAULT_MAX_PARTS, DEFAULT_MAX_PARTS));
     this.maxManifests = Math.max(1, normalizeLimit(options.maxManifests ?? DEFAULT_MAX_MANIFESTS, DEFAULT_MAX_MANIFESTS));
+    const factor = options.heapFactor ?? 1;
+    this.heapFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
+    this.now = options.now ?? Date.now;
   }
 
   private partKey(databaseId: string, partId: string): string {
@@ -68,7 +95,7 @@ export class OfflineDatabaseMemoryCache {
     }
   }
 
-  getPart<T>(databaseId: string, partId: string, revision: string): T | undefined {
+  getPart<T>(databaseId: string, partId: string, revision: string, idle?: { now: number; ttlMs: number; minEstimatedBytes: number }): T | undefined {
     const key = this.partKey(databaseId, partId);
     const entry = this.parts.get(key);
     if (!entry) return undefined;
@@ -78,13 +105,22 @@ export class OfflineDatabaseMemoryCache {
       this.cachedBytes -= entry.bytes;
       return undefined;
     }
+    const now = idle?.now ?? this.now();
+    // Lazy backstop: a background timer may be throttled, so an access must not
+    // return a part that has already been idle past the limit.
+    if (idle && idle.ttlMs > 0 && now - entry.lastUsed > idle.ttlMs && entry.bytes >= idle.minEstimatedBytes) {
+      this.parts.delete(key);
+      this.cachedBytes -= entry.bytes;
+      return undefined;
+    }
+    entry.lastUsed = now;
     this.parts.delete(key);
     this.parts.set(key, entry);
     return entry.value as T;
   }
 
   setPart<T>(databaseId: string, partId: string, revision: string, value: T, bytes: number): void {
-    const cost = Number.isFinite(bytes) ? Math.max(0, Math.floor(bytes)) : 0;
+    const cost = Number.isFinite(bytes) ? Math.max(0, Math.floor(bytes * this.heapFactor)) : 0;
     // A part larger than the whole budget is returned to the caller but never
     // retained; otherwise the next insert would immediately evict it again.
     if (cost > this.maxBytes) return;
@@ -95,7 +131,7 @@ export class OfflineDatabaseMemoryCache {
       this.parts.delete(key);
       this.cachedBytes -= existing.bytes;
     }
-    this.parts.set(key, { revision, value, bytes: cost });
+    this.parts.set(key, { revision, value, bytes: cost, lastUsed: this.now() });
     this.cachedBytes += cost;
 
     while ((this.cachedBytes > this.maxBytes || this.parts.size > this.maxParts) && this.parts.size > 1) {
@@ -106,6 +142,34 @@ export class OfflineDatabaseMemoryCache {
       if (removed) this.cachedBytes -= removed.bytes;
     }
   }
+
+  /**
+   * Drop idle parts above the size threshold. Small parts are cheap enough to
+   * keep and are still bounded by the normal byte/part LRU. A non-positive TTL
+   * disables idle expiry.
+   */
+  sweepIdle(now: number, ttlMs: number, minEstimatedBytes: number): number {
+    if (!(ttlMs > 0)) return 0;
+    let freed = 0;
+    for (const [key, entry] of this.parts) {
+      if (now - entry.lastUsed <= ttlMs) continue;
+      if (entry.bytes < minEstimatedBytes) continue;
+      this.parts.delete(key);
+      this.cachedBytes -= entry.bytes;
+      freed++;
+    }
+    return freed;
+  }
+
+  /** Drop one part without touching the manifest or the other parts. */
+  invalidatePart(databaseId: string, partId: string): void {
+    const key = this.partKey(databaseId, partId);
+    const entry = this.parts.get(key);
+    if (!entry) return;
+    this.parts.delete(key);
+    this.cachedBytes -= entry.bytes;
+  }
+
 
   /** Drop every cached value for one database, or everything when no id is given. */
   invalidate(databaseId?: string): void {

@@ -7,6 +7,7 @@ import { AppError } from '../../core/errors';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import type { SmartDownloadHandler } from '../../core/smart-download';
 import { decodeHtmlEntities } from '../../core/html-entities';
+import { estimatedBookBytes, idleTtlMs, isIdleSince, type ProviderIdleOptions } from '../../core/idle';
 import { resolveLatestSunnahSnapshot, SUNNAHCOM_FALLBACK_DATE, SUNNAHCOM_FALLBACK_TAG } from './release';
 
 /** Fallback snapshot date; downloads resolve the newest published `sunnahcom-*` release. */
@@ -240,8 +241,13 @@ export class SunnahComProvider implements HadithProvider{
   // Whole books are large; two hot books keep navigation responsive without
   // letting a long session hold several complete datasets in RAM.
   private readonly maxMemoryBooks=2;
+  private readonly idle:ProviderIdleOptions;
+  private readonly bookLastUsed=new Map<string,number>();
+  private readonly bookEstimatedBytes=new Map<string,number>();
 
-  constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient,private readonly smartDownload?:SmartDownloadHandler){}
+  constructor(private readonly offline:OfflineDatabaseStore,private readonly http?:HttpClient,private readonly smartDownload?:SmartDownloadHandler,idle?:ProviderIdleOptions){
+    this.idle=idle??{};
+  }
 
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{
     return BOOKS.map(({id,name,providerId,author})=>normalizeHadithCollectionMetadata({id,name,providerId,...(author?{author}:{})}));
@@ -361,12 +367,45 @@ export class SunnahComProvider implements HadithProvider{
   private rememberBook(collectionId:string,revision:string|null|undefined,data:unknown):void{
     this.books.delete(collectionId);
     this.books.set(collectionId,{revision,data});
+    this.touchBook(collectionId);
     while(this.books.size>this.maxMemoryBooks){
       const oldest=this.books.keys().next().value;
       if(oldest===undefined)break;
       this.books.delete(oldest);
       this.indexes.delete(oldest);
+      this.bookLastUsed.delete(oldest);
+      this.bookEstimatedBytes.delete(oldest);
     }
+  }
+
+  private touchBook(collectionId:string):void{
+    this.bookLastUsed.set(collectionId,this.idle.now?.()??Date.now());
+  }
+
+  private releaseBook(collectionId:string):void{
+    this.books.delete(collectionId);
+    this.indexes.delete(collectionId);
+    this.bookLastUsed.delete(collectionId);
+    this.bookEstimatedBytes.delete(collectionId);
+    this.offline.releaseCachedPart?.(this.databaseId(collectionId),'book');
+  }
+
+  /**
+   * Drop books idle past the configured time. An in-flight fetch holds its own
+   * references, so removing cache pointers cannot break it.
+   */
+  sweepIdleBooks(now=this.idle.now?.()??Date.now()):number{
+    const ttl=idleTtlMs(this.idle);
+    if(!(ttl>0))return 0;
+    const minBytes=Math.max(0,this.idle.minEstimatedBytes??0);
+    let freed=0;
+    for(const [collectionId,lastUsed] of this.bookLastUsed){
+      if(!isIdleSince(lastUsed,now,ttl))continue;
+      if((this.bookEstimatedBytes.get(collectionId)??0)<minBytes)continue;
+      this.releaseBook(collectionId);
+      freed++;
+    }
+    return freed;
   }
 
   private indexBook(collectionId:string,data:unknown):Map<string,unknown>{
@@ -374,6 +413,7 @@ export class SunnahComProvider implements HadithProvider{
     if(existing&&existing.source===data){
       this.indexes.delete(collectionId);
       this.indexes.set(collectionId,existing);
+      this.touchBook(collectionId);
       return existing.index;
     }
     const index=new Map<string,unknown>();
@@ -388,6 +428,8 @@ export class SunnahComProvider implements HadithProvider{
       }
     }
     this.indexes.set(collectionId,{source:data,index});
+    this.bookEstimatedBytes.set(collectionId,estimatedBookBytes(index.size));
+    this.touchBook(collectionId);
     while(this.indexes.size>this.maxMemoryBooks){
       const oldest=this.indexes.keys().next().value;
       if(oldest===undefined)break;
@@ -421,9 +463,14 @@ export class SunnahComProvider implements HadithProvider{
     const revision=await this.installedRevision(databaseId);
     const cached=this.books.get(book.id);
     if(cached&&(revision===undefined||(revision!==null&&revision===cached.revision))){
-      this.books.delete(book.id);
-      this.books.set(book.id,cached);
-      return cached.data;
+      if(isIdleSince(this.bookLastUsed.get(book.id),this.idle.now?.()??Date.now(),idleTtlMs(this.idle))){
+        this.releaseBook(book.id);
+      }else{
+        this.books.delete(book.id);
+        this.books.set(book.id,cached);
+        this.touchBook(book.id);
+        return cached.data;
+      }
     }
     if(cached&&revision===null){
       // The book was removed after it was cached. Never serve the stale copy.

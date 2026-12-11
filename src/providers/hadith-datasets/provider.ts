@@ -8,6 +8,7 @@ import { setPersistentCacheBestEffort, type PersistentJsonStore } from '../../co
 import { assertRangeSize } from '../../core/fetch';
 import { isOfflineDatabaseInstalled } from '../../core/offline-access';
 import type { SmartDownloadHandler } from '../../core/smart-download';
+import { estimatedBookBytes, idleTtlMs, isIdleSince, type ProviderIdleOptions } from '../../core/idle';
 
 const BASE='https://huggingface.co/datasets/meeAtif/hadith_datasets/resolve';
 /** Pin the dataset revision so upstream edits cannot silently change references or text. */
@@ -79,7 +80,10 @@ export class HadithDatasetsProvider implements HadithProvider {
   // letting a long session hold several complete datasets in RAM.
   private readonly maxMemoryBooks=2;
   private readonly bookLoads=new Map<string,Promise<unknown>>();
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore,private readonly smartDownload?:SmartDownloadHandler){}
+  private readonly idle:ProviderIdleOptions;
+  private readonly bookLastUsed=new Map<string,number>();
+  private readonly bookEstimatedBytes=new Map<string,number>();
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore,private readonly persistentCache?:PersistentJsonStore,private readonly smartDownload?:SmartDownloadHandler,idle?:ProviderIdleOptions){this.idle=idle??{};}
 
   private bookUrl(collectionId:string):string{
     const collection=this.getCollection(collectionId);
@@ -145,12 +149,42 @@ export class HadithDatasetsProvider implements HadithProvider {
   private rememberBook(collectionId:string,data:unknown):void{
     this.bookMemoryCache.delete(collectionId);
     this.bookMemoryCache.set(collectionId,data);
+    this.touchBook(collectionId);
     while(this.bookMemoryCache.size>this.maxMemoryBooks){
       const oldest=this.bookMemoryCache.keys().next().value;
       if(oldest===undefined)break;
       this.bookMemoryCache.delete(oldest);
       this.bookIndexCache.delete(oldest);
+      this.bookLastUsed.delete(oldest);
+      this.bookEstimatedBytes.delete(oldest);
     }
+  }
+
+  private touchBook(collectionId:string):void{
+    this.bookLastUsed.set(collectionId,this.idle.now?.()??Date.now());
+  }
+
+  private releaseBook(collectionId:string):void{
+    this.bookMemoryCache.delete(collectionId);
+    this.bookIndexCache.delete(collectionId);
+    this.bookLastUsed.delete(collectionId);
+    this.bookEstimatedBytes.delete(collectionId);
+    this.offline?.releaseCachedPart?.(`hadith-datasets:${collectionId}`,'book');
+  }
+
+  /** Drop books idle past the configured time; in-flight fetches keep their own refs. */
+  sweepIdleBooks(now=this.idle.now?.()??Date.now()):number{
+    const ttl=idleTtlMs(this.idle);
+    if(!(ttl>0))return 0;
+    const minBytes=Math.max(0,this.idle.minEstimatedBytes??0);
+    let freed=0;
+    for(const [collectionId,lastUsed] of this.bookLastUsed){
+      if(!isIdleSince(lastUsed,now,ttl))continue;
+      if((this.bookEstimatedBytes.get(collectionId)??0)<minBytes)continue;
+      this.releaseBook(collectionId);
+      freed++;
+    }
+    return freed;
   }
 
   /** Build one canonical-number index per hot book so range requests stay O(1) per Hadith. */
@@ -159,6 +193,7 @@ export class HadithDatasetsProvider implements HadithProvider {
     if(existing&&existing.source===data){
       this.bookIndexCache.delete(collectionId);
       this.bookIndexCache.set(collectionId,existing);
+      this.touchBook(collectionId);
       return existing.index;
     }
     const index=new Map<string,unknown>();
@@ -171,6 +206,8 @@ export class HadithDatasetsProvider implements HadithProvider {
       if(key&&!index.has(key))index.set(key,value);
     }
     this.bookIndexCache.set(collectionId,{source:data,index});
+    this.bookEstimatedBytes.set(collectionId,estimatedBookBytes(index.size));
+    this.touchBook(collectionId);
     while(this.bookIndexCache.size>this.maxMemoryBooks){
       const oldest=this.bookIndexCache.keys().next().value;
       if(oldest===undefined)break;
@@ -215,10 +252,15 @@ export class HadithDatasetsProvider implements HadithProvider {
       if(this.cacheEnabled()){
         const memory=this.bookMemoryCache.get(collectionId);
         if(memory!==undefined){
-          // Touch the book so the small in-memory book cache behaves as LRU.
-          this.bookMemoryCache.delete(collectionId);
-          this.bookMemoryCache.set(collectionId,memory);
-          return memory;
+          if(isIdleSince(this.bookLastUsed.get(collectionId),this.idle.now?.()??Date.now(),idleTtlMs(this.idle))){
+            this.releaseBook(collectionId);
+          }else{
+            // Touch the book so the small in-memory book cache behaves as LRU.
+            this.bookMemoryCache.delete(collectionId);
+            this.bookMemoryCache.set(collectionId,memory);
+            this.touchBook(collectionId);
+            return memory;
+          }
         }
       }
 

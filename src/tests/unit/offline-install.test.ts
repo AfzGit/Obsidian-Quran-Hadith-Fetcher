@@ -327,6 +327,24 @@ test('a gzipped bundle installs every part and records dataset metadata', async 
   assert.deepEqual(await service.getJson(ID, 'book'), { content: 'bundle' });
 });
 
+test('a gzipped multi-part bundle installs every part', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const bundle = gzipSync(new TextEncoder().encode(JSON.stringify({
+    version: 1,
+    id: ID,
+    parts: {
+      arabic: { content: 'AR', rows: [{ id: 1 }, { id: 2 }] },
+      translation: { content: 'EN', rows: [{ id: 1 }] },
+    },
+  })));
+  const sha256 = createHash('sha256').update(bundle).digest('hex');
+  const installed = await service.install(datasetDefinition(bundle, sha256), bytesHttp(bundle), new AbortController().signal);
+  assert.deepEqual([...installed.parts].sort(), ['arabic', 'translation']);
+  assert.deepEqual(await service.getJson(ID, 'arabic'), { content: 'AR', rows: [{ id: 1 }, { id: 2 }] });
+  assert.deepEqual(await service.getJson(ID, 'translation'), { content: 'EN', rows: [{ id: 1 }] });
+});
+
 test('startup recovery promotes a complete temporary install', async () => {
   const adapter = new FakeAdapter();
   const service = store(adapter);

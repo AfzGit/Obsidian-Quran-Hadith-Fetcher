@@ -32,6 +32,8 @@ export interface Settings {
   textConversionsEnabled:boolean;
   quranFetchLimit:number;
   hadithFetchLimit:number;
+  /** Minutes of inactivity after which unused installed books are unloaded; 0 disables. */
+  idleUnloadMinutes:number;
   tafsirFetchLimit:number;
   commandVisibility:CommandVisibility;
   lastQuranOptions:OutputOptions;
@@ -101,7 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''}, replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
-  quranFetchLimit:30, hadithFetchLimit:15, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
+  quranFetchLimit:30, hadithFetchLimit:15, idleUnloadMinutes:5, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
 };
@@ -124,6 +126,8 @@ function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
 // them so malformed or hand-edited settings cannot request an unbounded payload.
 // The settings UI imports this value so its input cap can never drift from migration.
 export const MAX_FETCH_LIMIT = 500;
+/** Upper bound for the idle-unload setting: one day. 0 disables auto-unload. */
+export const MAX_IDLE_UNLOAD_MINUTES = 1440;
 
 const QURAN_WEBSITE_IDS = new Set<string>([...Object.keys(QURAN_WEBSITES), 'custom']);
 
@@ -140,6 +144,17 @@ function normalizeCustomQuranUrl(value: unknown): string {
 function normalizeFetchLimit(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
     ? Math.min(value, MAX_FETCH_LIMIT)
+    : fallback;
+}
+
+/**
+ * Idle minutes accept decimals (0.5 = 30 seconds). An explicit 0 is preserved
+ * because it disables auto-unload; only a missing or invalid value uses the
+ * default.
+ */
+function normalizeIdleUnloadMinutes(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.min(value, MAX_IDLE_UNLOAD_MINUTES)
     : fallback;
 }
 
@@ -245,6 +260,7 @@ export function migrateSettings(raw:unknown):Settings {
         : DEFAULT_SETTINGS.textConversionsEnabled,
     quranFetchLimit:normalizeFetchLimit(source.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit),
     hadithFetchLimit:normalizeFetchLimit(source.hadithFetchLimit,DEFAULT_SETTINGS.hadithFetchLimit),
+    idleUnloadMinutes:normalizeIdleUnloadMinutes(source.idleUnloadMinutes,DEFAULT_SETTINGS.idleUnloadMinutes),
     tafsirFetchLimit:normalizeFetchLimit(source.tafsirFetchLimit,DEFAULT_SETTINGS.tafsirFetchLimit),
     commandVisibility:migratedCommandVisibility,
     lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran),

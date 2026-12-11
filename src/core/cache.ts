@@ -66,6 +66,100 @@ export class MemoryCacheStore implements CacheStore {
   }
 }
 
+export interface ProviderFairCacheOptions {
+  /** Global entry ceiling shared by every provider. */
+  maxEntries?: number;
+  /** Per-provider ceiling so one provider cannot monopolize the shared store. */
+  maxPerProvider?: number;
+}
+
+function keyProvider(key: string): string {
+  const match = /(?:^|&)provider=([^&]*)/u.exec(key);
+  if (!match?.[1]) return '';
+  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+}
+
+/**
+ * Shared result cache with a global bound and a per-provider bound.
+ *
+ * Result keys already include `provider=`, so entries never collide across
+ * providers. The per-provider cap keeps a busy provider (for example per-ayah
+ * Quran caching) from evicting every other provider's entries; the global cap
+ * still wins when many providers are active at once.
+ */
+export class ProviderFairCacheStore implements CacheStore {
+  private readonly values = new Map<string, CacheEntry<unknown>>();
+  private readonly byProvider = new Map<string, Set<string>>();
+  private readonly maxEntries: number;
+  private readonly maxPerProvider: number;
+
+  constructor(options: ProviderFairCacheOptions = {}) {
+    this.maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 512));
+    this.maxPerProvider = Math.max(1, Math.floor(options.maxPerProvider ?? 64));
+  }
+
+  private providerEntries(provider: string): Set<string> {
+    let entries = this.byProvider.get(provider);
+    if (!entries) {
+      entries = new Set<string>();
+      this.byProvider.set(provider, entries);
+    }
+    return entries;
+  }
+
+  private forget(key: string): void {
+    this.values.delete(key);
+    const entries = this.byProvider.get(keyProvider(key));
+    if (!entries) return;
+    entries.delete(key);
+    if (!entries.size) this.byProvider.delete(keyProvider(key));
+  }
+
+  async get<T>(key: string): Promise<CacheEntry<T> | null> {
+    const entry = this.values.get(key) as CacheEntry<T> | undefined;
+    if (!entry) return null;
+    // Touch both LRU orders.
+    this.values.delete(key);
+    this.values.set(key, entry);
+    const provider = keyProvider(key);
+    const entries = this.providerEntries(provider);
+    entries.delete(key);
+    entries.add(key);
+    return entry;
+  }
+
+  async set<T>(entry: CacheEntry<T>): Promise<void> {
+    this.forget(entry.key);
+    this.values.set(entry.key, entry as CacheEntry<unknown>);
+    const entries = this.providerEntries(keyProvider(entry.key));
+    entries.add(entry.key);
+    while (entries.size > this.maxPerProvider) {
+      const oldest = entries.values().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+      this.values.delete(oldest);
+    }
+    while (this.values.size > this.maxEntries) {
+      const oldest = this.values.keys().next().value;
+      if (oldest === undefined) break;
+      this.forget(oldest);
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    this.forget(key);
+  }
+
+  async clear(): Promise<void> {
+    this.values.clear();
+    this.byProvider.clear();
+  }
+
+  get size(): number {
+    return this.values.size;
+  }
+}
+
 /**
  * Single-flight helper for network operations.
  *

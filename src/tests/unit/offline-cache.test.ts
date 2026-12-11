@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OfflineDatabaseMemoryCache } from '../../core/offline-cache.js';
+import { OfflineDatabaseMemoryCache, offlineCacheBudget } from '../../core/offline-cache.js';
 
 test('offline cache reuses parsed manifests and parts until invalidated',()=>{
   const cache=new OfflineDatabaseMemoryCache({maxBytes:1024,maxParts:4});
@@ -81,4 +81,62 @@ test('offline cache bounds the manifest index independently of part data',()=>{
   assert.equal(cache.manifestCount,2);
   assert.equal(cache.getManifest('a'),undefined);
   assert.equal(cache.getManifest('c')?.revision,'1');
+});
+
+test('offline cache multiplies part bytes by the heap factor',()=>{
+  const cache=new OfflineDatabaseMemoryCache({maxBytes:100,heapFactor:3});
+  cache.setPart('a','book','r',['A'],40);
+  assert.equal(cache.bytes,0);
+  assert.equal(cache.partCount,0);
+  const small=new OfflineDatabaseMemoryCache({maxBytes:100,heapFactor:3});
+  small.setPart('a','book','r',['A'],30);
+  assert.equal(small.bytes,90);
+  assert.equal(small.partCount,1);
+});
+
+test('platform cache budgets are distinct and keep the heap factor',()=>{
+  const desktop=offlineCacheBudget(false);
+  const mobile=offlineCacheBudget(true);
+  assert.equal(desktop.heapFactor,mobile.heapFactor);
+  assert.ok(desktop.maxBytes>mobile.maxBytes);
+  assert.ok(desktop.maxParts>mobile.maxParts);
+});
+
+test('store-level idle sweep drops large idle parts and keeps small ones',()=>{
+  const cache=new OfflineDatabaseMemoryCache({maxBytes:10_000,heapFactor:1});
+  cache.setPart('big','book','r',['BIG'],900);
+  cache.setPart('small','book','r',['SMALL'],10);
+  const now=Date.now()+10*60_000;
+  assert.equal(cache.sweepIdle(now,5*60_000,500),1);
+  assert.equal(cache.getPart('big','book','r'),undefined);
+  assert.deepEqual(cache.getPart('small','book','r'),['SMALL']);
+  assert.equal(cache.bytes,10);
+});
+
+test('store-level idle sweep is disabled by a zero TTL',()=>{
+  const cache=new OfflineDatabaseMemoryCache({maxBytes:10_000});
+  cache.setPart('big','book','r',['BIG'],900);
+  assert.equal(cache.sweepIdle(Date.now()+60*60_000,0,0),0);
+  assert.deepEqual(cache.getPart('big','book','r'),['BIG']);
+});
+
+test('idle part is dropped lazily on access without a sweep',()=>{
+  const cache=new OfflineDatabaseMemoryCache({maxBytes:10_000});
+  cache.setPart('big','book','r',['BIG'],900);
+  const idle={now:Date.now()+10*60_000,ttlMs:5*60_000,minEstimatedBytes:0};
+  assert.equal(cache.getPart('big','book','r',idle),undefined);
+  assert.equal(cache.partCount,0);
+  assert.equal(cache.bytes,0);
+});
+
+test('invalidating one part keeps the manifest and other parts',()=>{
+  const cache=new OfflineDatabaseMemoryCache({maxBytes:10_000});
+  cache.setManifest('db',{id:'db'},'r');
+  cache.setPart('db','arabic','r',['AR'],10);
+  cache.setPart('db','translation','r',['EN'],10);
+  cache.invalidatePart('db','arabic');
+  assert.equal(cache.getManifest('db')?.revision,'r');
+  assert.equal(cache.getPart('db','arabic','r'),undefined);
+  assert.deepEqual(cache.getPart('db','translation','r'),['EN']);
+  assert.equal(cache.bytes,10);
 });

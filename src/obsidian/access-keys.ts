@@ -132,6 +132,25 @@ class AccessKeyController {
 
   private readonly hide = (): void => this.clear();
 
+  /**
+   * Clicking a non-interactive part of a modal (its background, a heading, blank
+   * space) normally moves focus to the document body. The keydown listener lives
+   * on the modal element, so it would stop seeing Alt chords. Put focus back on
+   * the modal itself; interactive children keep their normal focus behavior.
+   */
+  private readonly refocusOnBackgroundClick = (event: MouseEvent): void => {
+    if (this.options.captureWindow) return;
+    const target = event.target as Element | null;
+    if (!target || typeof target.closest !== 'function') return;
+    const focusable = target.closest('button,input,select,textarea,a,label,summary,[contenteditable="true"],[tabindex]');
+    // The modal panel itself may carry tabindex="-1"; clicking it should focus
+    // the panel, not be skipped as an interactive child.
+    if (focusable && focusable !== this.root) return;
+    if (!this.root.isConnected) return;
+    if (!this.root.hasAttribute('tabindex')) this.root.setAttribute('tabindex', '-1');
+    this.root.focus({ preventScroll: true });
+  };
+
   constructor(
     private readonly root: HTMLElement,
     private readonly options: AccessKeyControllerOptions = {},
@@ -172,6 +191,7 @@ class AccessKeyController {
     this.root.ownerDocument.addEventListener('keyup', this.keyup, true);
     this.root.ownerDocument.addEventListener('visibilitychange', this.hide);
     this.ownerWindow.addEventListener('blur', this.hide);
+    if (!this.options.captureWindow) this.root.addEventListener('click', this.refocusOnBackgroundClick);
   }
 
   destroy(): void {
@@ -180,6 +200,7 @@ class AccessKeyController {
     this.root.ownerDocument.removeEventListener('keyup', this.keyup, true);
     this.root.ownerDocument.removeEventListener('visibilitychange', this.hide);
     this.ownerWindow.removeEventListener('blur', this.hide);
+    this.root.removeEventListener('click', this.refocusOnBackgroundClick);
   }
 
   private show(): void {

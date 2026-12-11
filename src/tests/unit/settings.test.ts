@@ -353,6 +353,18 @@ test('non-string or blank custom Quran templates reset to the default',()=>{
   assert.equal(migrated.customQuranUrl,custom);
 });
 
+test('idle unload minutes accept decimals, preserve zero, and clamp invalid values',()=>{
+  assert.equal(DEFAULT_SETTINGS.idleUnloadMinutes,5);
+  assert.equal(migrateSettings({schemaVersion:19}).idleUnloadMinutes,5);
+  assert.equal(migrateSettings({schemaVersion:19,idleUnloadMinutes:0}).idleUnloadMinutes,0);
+  assert.equal(migrateSettings({schemaVersion:19,idleUnloadMinutes:0.5}).idleUnloadMinutes,0.5);
+  assert.equal(migrateSettings({schemaVersion:19,idleUnloadMinutes:2.75}).idleUnloadMinutes,2.75);
+  assert.equal(migrateSettings({schemaVersion:19,idleUnloadMinutes:1441}).idleUnloadMinutes,1440);
+  for(const value of [-1,Number.NaN,Number.POSITIVE_INFINITY,'5',null,{}]){
+    assert.equal(migrateSettings({schemaVersion:19,idleUnloadMinutes:value}).idleUnloadMinutes,5,JSON.stringify(value));
+  }
+});
+
 test('non-boolean persisted flags fall back to their defaults',()=>{
   const migrated=migrateSettings({
     schemaVersion:19,

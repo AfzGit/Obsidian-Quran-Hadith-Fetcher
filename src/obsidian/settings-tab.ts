@@ -2,7 +2,7 @@ import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import type { IconName, SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import { formatHealthReport } from '../core/health';
-import { MAX_FETCH_LIMIT, type Settings } from '../settings/model';
+import { MAX_FETCH_LIMIT, MAX_IDLE_UNLOAD_MINUTES, type Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
@@ -105,6 +105,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[];
       getHadithProviderSummaries():{id:string;name:string;url:string;kind:'hadith'}[];
       getTafsirProviderSummaries():{id:string;name:string;url:string;kind:'tafsir'}[];
+      clearOfflineMemoryCache():void;
     },
     private readonly healthChecks:()=>Promise<ProviderHealth[]>,
   ) { super(app, plugin); }
@@ -408,7 +409,28 @@ export class FetcherSettingTab extends PluginSettingTab {
       .addToggle(t=>t.setValue(this.plugin.pluginSettings.cacheEnabled).onChange(async v=>{
         this.plugin.pluginSettings.cacheEnabled=v;
         await this.plugin.saveSettings();
+        if(!v) this.plugin.clearOfflineMemoryCache();
       }));
+
+    new Setting(containerEl)
+      .setName('Unload unused books after (minutes)')
+      .setDesc('Automatically unload downloaded books that have not been used for this long, to free memory. Decimals allowed (0.5 = 30 seconds). 0 disables auto-unload.')
+      .addText(t=>{
+        t.setValue(String(this.plugin.pluginSettings.idleUnloadMinutes));
+        t.inputEl.type='number';
+        t.inputEl.min='0';
+        t.inputEl.step='0.1';
+        t.inputEl.max=String(MAX_IDLE_UNLOAD_MINUTES);
+        t.onChange(async value=>{
+          const number=Number(value);
+          const valid=Number.isFinite(number)&&number>=0&&number<=MAX_IDLE_UNLOAD_MINUTES;
+          t.inputEl.toggleClass('qhf-invalid',!valid);
+          if(valid){
+            this.plugin.pluginSettings.idleUnloadMinutes=number;
+            await this.plugin.saveSettings();
+          }
+        });
+      });
 
     new Setting(containerEl)
       .setName('Keyboard access keys')

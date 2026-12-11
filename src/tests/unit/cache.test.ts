@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryCacheStore, PersistentJsonCache, SingleFlight, setCacheBestEffort, type CacheStore, type JsonFileAdapter } from '../../core/cache.js';
+import { MemoryCacheStore, PersistentJsonCache, SingleFlight, setCacheBestEffort, makeCacheKey, ProviderFairCacheStore, type CacheStore, type JsonFileAdapter } from '../../core/cache.js';
 import type { CacheEntry } from '../../domain/models.js';
 
 function entry(key:string,value:string):CacheEntry<string>{
@@ -111,4 +111,54 @@ test('PersistentJsonCache shares concurrent root initialization and recreates th
   await cache.set('three',3);
   assert.equal(await cache.get<number>('three'),3);
   assert.equal(mkdirCalls,3);
+});
+
+test('shared provider cache keeps identical lookups isolated by provider',async()=>{
+  const cache=new ProviderFairCacheStore();
+  const a=makeCacheKey({provider:'hadith-unlocked',collection:'bukhari',hadith:1,translation:'en'});
+  const b=makeCacheKey({provider:'hadith-api',collection:'bukhari',hadith:1,translation:'en'});
+  await cache.set(entry(a,'HU'));
+  await cache.set(entry(b,'API'));
+  assert.equal((await cache.get<string>(a))?.value,'HU');
+  assert.equal((await cache.get<string>(b))?.value,'API');
+  assert.equal(cache.size,2);
+});
+
+test('shared provider cache caps each provider without evicting quiet providers',async()=>{
+  const cache=new ProviderFairCacheStore({maxEntries:100,maxPerProvider:2});
+  for(let i=0;i<3;i++) await cache.set(entry(makeCacheKey({provider:'busy',n:i}),`busy-${i}`));
+  for(let i=0;i<2;i++) await cache.set(entry(makeCacheKey({provider:'quiet',n:i}),`quiet-${i}`));
+  assert.equal(await cache.get<string>(makeCacheKey({provider:'busy',n:0})),null);
+  assert.equal((await cache.get<string>(makeCacheKey({provider:'busy',n:2})))?.value,'busy-2');
+  assert.equal((await cache.get<string>(makeCacheKey({provider:'quiet',n:0})))?.value,'quiet-0');
+  assert.equal((await cache.get<string>(makeCacheKey({provider:'quiet',n:1})))?.value,'quiet-1');
+  assert.equal(cache.size,4);
+});
+
+test('shared provider cache keeps the global entry bound',async()=>{
+  const cache=new ProviderFairCacheStore({maxEntries:3,maxPerProvider:3});
+  for(let i=0;i<2;i++) await cache.set(entry(makeCacheKey({provider:'a',n:i}),`a-${i}`));
+  for(let i=0;i<2;i++) await cache.set(entry(makeCacheKey({provider:'b',n:i}),`b-${i}`));
+  assert.equal(cache.size,3);
+  assert.equal(await cache.get<string>(makeCacheKey({provider:'a',n:0})),null);
+});
+
+test('shared provider cache touches entries on read for LRU ordering',async()=>{
+  const cache=new ProviderFairCacheStore({maxEntries:10,maxPerProvider:2});
+  const first=makeCacheKey({provider:'a',n:1});
+  await cache.set(entry(first,'one'));
+  await cache.set(entry(makeCacheKey({provider:'a',n:2}),'two'));
+  await cache.get<string>(first);
+  await cache.set(entry(makeCacheKey({provider:'a',n:3}),'three'));
+  assert.equal((await cache.get<string>(first))?.value,'one');
+  assert.equal(await cache.get<string>(makeCacheKey({provider:'a',n:2})),null);
+});
+
+test('shared provider cache survives encoded provider ids and missing provider segments',async()=>{
+  const cache=new ProviderFairCacheStore({maxEntries:10,maxPerProvider:2});
+  const encoded=makeCacheKey({provider:'weird & provider',n:1});
+  await cache.set(entry(encoded,'encoded'));
+  await cache.set(entry('plain-key','plain'));
+  assert.equal((await cache.get<string>(encoded))?.value,'encoded');
+  assert.equal((await cache.get<string>('plain-key'))?.value,'plain');
 });

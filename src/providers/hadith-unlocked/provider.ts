@@ -6,10 +6,11 @@ import { AppError } from '../../core/errors';
 import { buildHadithUnlockedBookIndex, hadithUnlockedMcpErrorMessage, parseHadithUnlockedBookIndex, parseHadithUnlockedMcpResponse, parseHadithUnlockedResponse } from './parser';
 import type { HadithUnlockedBookIndex } from './parser';
 import { HADITH_UNLOCKED_COLLECTIONS } from './collections';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { assertRangeSize } from '../../core/fetch';
 import { expandHadithReferenceNumbers } from '../../core/hadith-references';
+import { estimatedBookBytes, idleTtlMs, isIdleSince, type ProviderIdleOptions } from '../../core/idle';
 
 /**
  * Hadith Unlocked adapter. Collection IDs and response quirks remain local to the
@@ -18,13 +19,19 @@ import { expandHadithReferenceNumbers } from '../../core/hadith-references';
 export class HadithUnlockedProvider implements HadithProvider {
   readonly metadata: ProviderMetadata = { id:'hadith-unlocked', name:'Hadith Unlocked', kind:'hadith', baseUrl:'https://hadithunlocked.com', projectUrl:'https://hadithunlocked.com' };
   readonly capabilities: ProviderCapabilities = { arabicText:true, englishTranslation:true, multipleTranslations:false, collectionListing:true, rangeRetrieval:true, grading:true, metadata:true, directSourceUrls:true, search:true };
-  private readonly cache = new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly hadithLoads = new SingleFlight<HadithResult>();
   private readonly installedBooks = new Map<string, { revision: string | null | undefined; data: unknown }>();
   private readonly indexes = new Map<string, { source: unknown; index: HadithUnlockedBookIndex }>();
   private readonly maxMemoryBooks = 2;
+  private readonly idle: ProviderIdleOptions;
+  private readonly bookLastUsed = new Map<string, number>();
+  private readonly bookEstimatedBytes = new Map<string, number>();
   private collectionsCache: CollectionDefinition[] | null = null;
-  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
+  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore, cacheStore?: CacheStore, idle?: ProviderIdleOptions) {
+    this.cache = cacheStore ?? new MemoryCacheStore();
+    this.idle = idle ?? {};
+  }
 
   async listCollections(_ctx: FetchContext): Promise<CollectionDefinition[]> {
     if (!this.collectionsCache) this.collectionsCache = HADITH_UNLOCKED_COLLECTIONS.map(x => normalizeHadithCollectionMetadata(x));
@@ -61,35 +68,81 @@ export class HadithUnlockedProvider implements HadithProvider {
     if (!caching) {
       this.installedBooks.clear();
       this.indexes.clear();
+      this.bookLastUsed.clear();
+      this.bookEstimatedBytes.clear();
       const data = await store.getJson<unknown>(databaseId, 'book');
       return data ?? null;
     }
     const cached = this.installedBooks.get(collectionId);
     if (cached && (revision === undefined || cached.revision === revision)) {
-      // Touch the entry so the bounded map behaves as an LRU.
-      this.installedBooks.delete(collectionId);
-      this.installedBooks.set(collectionId, cached);
-      return cached.data;
+      if (isIdleSince(this.bookLastUsed.get(collectionId), this.idle.now?.() ?? Date.now(), idleTtlMs(this.idle))) {
+        // Lazy backstop for throttled timers: drop the stale copy and reload.
+        this.releaseBook(collectionId);
+      } else {
+        // Touch the entry so the bounded map behaves as an LRU.
+        this.installedBooks.delete(collectionId);
+        this.installedBooks.set(collectionId, cached);
+        this.touchBook(collectionId);
+        return cached.data;
+      }
     }
     if (revision === null) {
       this.installedBooks.delete(collectionId);
       this.indexes.delete(collectionId);
+      this.bookLastUsed.delete(collectionId);
+      this.bookEstimatedBytes.delete(collectionId);
       return null;
     }
     const data = await store.getJson<unknown>(databaseId, 'book');
     if (data === null || data === undefined) {
       this.installedBooks.delete(collectionId);
       this.indexes.delete(collectionId);
+      this.bookLastUsed.delete(collectionId);
+      this.bookEstimatedBytes.delete(collectionId);
       return null;
     }
     this.installedBooks.set(collectionId, { revision, data });
+    this.touchBook(collectionId);
     while (this.installedBooks.size > this.maxMemoryBooks) {
       const oldest = this.installedBooks.keys().next().value;
       if (oldest === undefined) break;
       this.installedBooks.delete(oldest);
       this.indexes.delete(oldest);
+      this.bookLastUsed.delete(oldest);
+      this.bookEstimatedBytes.delete(oldest);
     }
     return data;
+  }
+
+  private touchBook(collectionId: string): void {
+    this.bookLastUsed.set(collectionId, this.idle.now?.() ?? Date.now());
+  }
+
+  private releaseBook(collectionId: string): void {
+    this.installedBooks.delete(collectionId);
+    this.indexes.delete(collectionId);
+    this.bookLastUsed.delete(collectionId);
+    this.bookEstimatedBytes.delete(collectionId);
+    this.offline?.releaseCachedPart?.(`hadith-unlocked:${collectionId}`, 'book');
+  }
+
+  /**
+   * Drop books that have not been touched for the configured idle time. Local
+   * references held by an in-flight fetch remain valid; only cache pointers are
+   * removed, so the fetch completes normally.
+   */
+  sweepIdleBooks(now = this.idle.now?.() ?? Date.now()): number {
+    const ttl = idleTtlMs(this.idle);
+    if (!(ttl > 0)) return 0;
+    const minBytes = Math.max(0, this.idle.minEstimatedBytes ?? 0);
+    let freed = 0;
+    for (const [collectionId, lastUsed] of this.bookLastUsed) {
+      if (!isIdleSince(lastUsed, now, ttl)) continue;
+      if ((this.bookEstimatedBytes.get(collectionId) ?? 0) < minBytes) continue;
+      this.releaseBook(collectionId);
+      freed++;
+    }
+    return freed;
   }
 
   /**
@@ -102,6 +155,7 @@ export class HadithUnlockedProvider implements HadithProvider {
     if (existing && existing.source === raw) {
       this.indexes.delete(collectionId);
       this.indexes.set(collectionId, existing);
+      this.touchBook(collectionId);
       return existing.index;
     }
     const index = buildHadithUnlockedBookIndex(raw);
@@ -110,6 +164,10 @@ export class HadithUnlockedProvider implements HadithProvider {
       return undefined;
     }
     this.indexes.set(collectionId, { source: raw, index });
+    // The size threshold only needs a rough order of magnitude. Entry count is
+    // free to obtain here and the text strings dominate the real heap anyway.
+    this.bookEstimatedBytes.set(collectionId, estimatedBookBytes(Math.max(index.byNumber.size, index.byRef.size)));
+    this.touchBook(collectionId);
     while (this.indexes.size > this.maxMemoryBooks) {
       const oldest = this.indexes.keys().next().value;
       if (oldest === undefined) break;

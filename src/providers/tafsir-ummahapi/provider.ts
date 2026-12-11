@@ -2,7 +2,7 @@ import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
 import { tafsirGroupKey } from '../../core/tafsir';
 
@@ -16,11 +16,11 @@ function cleanTafsirText(value:string):string { return value.replace(/\r\n?/gu,'
 export class UmmahApiTafsirProvider implements TafsirProvider {
   readonly metadata:ProviderMetadata={id:'tafsir-ummahapi',name:'UmmahAPI Tafsir',kind:'tafsir',baseUrl:BASE,projectUrl:'https://ummahapi.com/api/docs'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<TafsirResult>();
   private sources:Promise<TafsirDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTafsirs(ctx:FetchContext):Promise<TafsirDefinition[]>{
     if(!this.sources) this.sources=this.loadSources(ctx).catch(error=>{this.sources=null;throw error;});

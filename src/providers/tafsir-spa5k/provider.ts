@@ -3,7 +3,7 @@ import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
 import { isOfflineDatabaseInstalled } from '../../core/offline-access';
@@ -70,11 +70,11 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,
     directSourceUrls:true,search:false,
   };
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<TafsirResult>();
   private editions:Promise<TafsirDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTafsirs(ctx:FetchContext):Promise<TafsirDefinition[]>{
     if(!this.editions){

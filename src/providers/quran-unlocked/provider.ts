@@ -1,7 +1,7 @@
 import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/provider';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import type { HttpClient } from '../../core/http';
 import { parseQuranUnlockedMcpAyah, parseQuranUnlockedMcpTranslation, quranUnlockedMcpErrorMessage } from './parser';
@@ -46,9 +46,9 @@ const MCP_HEADERS={Accept:'application/json, text/event-stream','MCP-Protocol-Ve
 export class QuranUnlockedProvider implements QuranProvider {
   readonly metadata: ProviderMetadata = { id: 'quran-unlocked', name: 'Quran Unlocked', kind: 'quran', baseUrl: 'https://quran.islamunlocked.com', projectUrl: 'https://quran.islamunlocked.com/quran' };
   readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: false, rangeRetrieval: true, grading: false, metadata: true, directSourceUrls: true, search: false, quranFootnotes: true };
-  private readonly cache = new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly rangeLoads = new SingleFlight<QuranResult>();
-  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true) {}
+  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, cacheStore?: CacheStore) { this.cache = cacheStore ?? new MemoryCacheStore(); }
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
 
   /** True when the whole surah or every requested ayah is already cached. */

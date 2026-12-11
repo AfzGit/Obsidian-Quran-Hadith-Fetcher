@@ -3,7 +3,7 @@ import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapab
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
+import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { parseHadithApiResponse, buildHadithApiBookIndex, parseHadithApiResponseFromIndex } from './parser';
 import type { HadithApiBookIndex } from './parser';
@@ -41,7 +41,7 @@ function languageCode(value:string, fallback:string):string {
 export class HadithApiProvider implements HadithProvider {
   readonly metadata: ProviderMetadata = { id: 'hadith-api', name: 'hadith-api', kind: 'hadith', baseUrl: BASE, projectUrl:'https://github.com/fawazahmed0/hadith-api' };
   readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: true, rangeRetrieval: true, grading: true, metadata: true, directSourceUrls: true, search: false };
-  private readonly cache = new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly hadithLoads = new SingleFlight<HadithResult>();
   private collectionsCache: CollectionDefinition[] | null = null;
   private translationsCache: TranslationDefinition[] | null = null;
@@ -49,7 +49,7 @@ export class HadithApiProvider implements HadithProvider {
   private muslimReferenceIndex: Promise<Map<string,number>> | null = null;
   private readonly bookIndexes = new Map<string, { arabic: unknown; english: unknown; index: HadithApiBookIndex }>();
   private readonly maxMemoryBooks = 2;
-  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
+  constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore, cacheStore?: CacheStore) { this.cache = cacheStore ?? new MemoryCacheStore(); }
 
   async listCollections(_ctx: FetchContext): Promise<CollectionDefinition[]> {
     if (!this.collectionsCache) {

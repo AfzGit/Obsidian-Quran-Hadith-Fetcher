@@ -3,7 +3,7 @@ import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, Qura
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
+import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { parseQuranProjectChapter, parseQuranProjectVerse } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
@@ -27,11 +27,11 @@ interface CachedAyah { surahName:string; ayah:Ayah; }
 export class QuranProjectProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quran-project', name:'Quran Project API', kind:'quran', baseUrl:'https://quranapi.pages.dev', projectUrl:'https://github.com/The-Quran-Project/Quran-API'};
   readonly capabilities:ProviderCapabilities={arabicText:true, englishTranslation:true, multipleTranslations:true, collectionListing:false, rangeRetrieval:true, grading:false, metadata:true, directSourceUrls:true, search:false};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly verseLoads=new SingleFlight<CachedAyah>();
   private readonly chapterLoads=new SingleFlight<ReturnType<typeof parseQuranProjectChapter>>();
   private readonly offline?:OfflineDatabaseStore;
-  constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, offline?:OfflineDatabaseStore) { this.offline=offline; }
+  constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, offline?:OfflineDatabaseStore, cacheStore?:CacheStore) { this.offline=offline; this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]> { return TRANSLATIONS.map(normalizeQuranTranslationMetadata); }
 

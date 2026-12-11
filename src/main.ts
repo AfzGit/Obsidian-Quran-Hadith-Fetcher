@@ -1,4 +1,4 @@
-import { Editor, MarkdownView, Modal, Notice, Plugin } from 'obsidian';
+import { Editor, MarkdownView, Modal, Notice, Platform, Plugin } from 'obsidian';
 import { ObsidianHttpClient } from './core/http';
 import { OperationManager } from './core/operation';
 import { mapWithConcurrency } from './core/fetch';
@@ -32,6 +32,8 @@ import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
+import { offlineCacheBudget } from './core/offline-cache';
+import { ProviderFairCacheStore } from './core/cache';
 import { ObsidianOfflineCatalogStore } from './obsidian/offline-catalog-store';
 import { DataManifestError, isPublishedOfflineDataset, loadDataManifest } from './core/data-manifest';
 import { findHadithOfflineDefinition } from './core/offline-filter';
@@ -240,7 +242,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     // Use the folder Obsidian assigned to this plugin rather than rebuilding it
     // from the vault config directory and plugin id.
     const pluginDir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
-    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, pluginDir);
+    this.offlineStore = new ObsidianOfflineDatabaseStore(this.app, pluginDir, undefined, {
+      cache: offlineCacheBudget(Platform.isMobile),
+      cacheEnabled: () => this.pluginSettings.cacheEnabled,
+      idleTtlMs: () => this.pluginSettings.idleUnloadMinutes * 60_000,
+      idleMinEstimatedBytes: offlineCacheBudget(Platform.isMobile).idleMinEstimatedBytes,
+    });
     this.offlineCatalogStore = new ObsidianOfflineCatalogStore(this.app, pluginDir);
     void this.offlineStore.recoverInterruptedInstalls().catch(error => {
       console.warn('[Quran Hadith Fetcher] Offline recovery failed; it will be retried when databases are listed.', error);
@@ -248,21 +255,39 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     setAccessKeysEnabled(() => this.pluginSettings.accessKeysEnabled);
     this.hadithJsonBookCache = new ObsidianPersistentJsonStore(this.app, pluginDir, 'cache/hadith-json');
     this.hadithDatasetBookCache = new ObsidianPersistentJsonStore(this.app, pluginDir, 'cache/hadith-datasets');
-    this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerQuran(new AlQuranCloudProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerQuran(new QuranProjectProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerQuran(new UmmahApiQuranProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerQuran(new QuranpediaProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerHadith(new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerHadith(new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
-    this.registry.registerHadith(new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
-    this.registry.registerHadith(new SunnahComProvider(this.offlineStore, this.http, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal)));
-    this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled));
-    this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore));
-    this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled));
+    const resultCache = new ProviderFairCacheStore();
+    const idleOptions = {
+      idleMinutes: () => this.pluginSettings.idleUnloadMinutes,
+      minEstimatedBytes: offlineCacheBudget(Platform.isMobile).idleMinEstimatedBytes,
+    };
+    this.registry.registerQuran(new QuranUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, resultCache));
+    this.registry.registerQuran(new AlQuranCloudProvider(this.http, () => this.pluginSettings.cacheEnabled, resultCache));
+    this.registry.registerQuran(new QuranApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    this.registry.registerQuran(new QuranProjectProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    this.registry.registerQuran(new UmmahApiQuranProvider(this.http, () => this.pluginSettings.cacheEnabled, resultCache));
+    this.registry.registerQuran(new QuranpediaProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    this.registry.registerQuran(new QuranEncProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    const hadithUnlocked = new HadithUnlockedProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache, idleOptions);
+    const hadithJson = new HadithJsonProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithJsonBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal), idleOptions);
+    const hadithDatasets = new HadithDatasetsProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, this.hadithDatasetBookCache, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal), idleOptions);
+    const sunnahCom = new SunnahComProvider(this.offlineStore, this.http, (databaseId,signal)=>this.smartDownloadDatabase(databaseId,signal), idleOptions);
+    this.registry.registerHadith(hadithUnlocked);
+    this.registry.registerHadith(new HadithApiProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    this.registry.registerHadith(hadithJson);
+    this.registry.registerHadith(hadithDatasets);
+    this.registry.registerHadith(sunnahCom);
+    this.registry.registerHadith(new HadithPagesProvider(this.http, () => this.pluginSettings.cacheEnabled, resultCache));
+    this.registry.registerTafsir(new Spa5kTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, this.offlineStore, resultCache));
+    this.registry.registerTafsir(new UmmahApiTafsirProvider(this.http, () => this.pluginSettings.cacheEnabled, resultCache));
+    // One timer frees idle book caches and parsed store parts. Lazy expiry on
+    // access covers background throttling; this sweep just makes it proactive.
+    this.registerInterval(window.setInterval(() => {
+      const now = Date.now();
+      try { this.offlineStore.sweepIdleParts(now); } catch { /* memory cleanup is best effort */ }
+      for (const provider of [hadithUnlocked, hadithJson, hadithDatasets, sunnahCom]) {
+        try { provider.sweepIdleBooks(now); } catch { /* memory cleanup is best effort */ }
+      }
+    }, 15_000));
     this.registerView(ALL_IN_ONE_VIEW_TYPE, leaf => new AllInOneView(leaf, this.createAllInOneHost()));
     this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{
       const editor=this.getActiveEditor();
@@ -286,6 +311,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     });
     this.registerCommands();
     this.addSettingTab(new FetcherSettingTab(this.app, this, () => this.runHealthChecks()));
+  }
+
+  /** Free parsed offline parts retained in memory when caching is turned off. */
+  clearOfflineMemoryCache(): void {
+    this.offlineStore.clearMemory();
   }
 
   async saveSettings() {

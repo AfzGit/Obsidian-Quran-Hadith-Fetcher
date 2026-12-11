@@ -116,6 +116,11 @@ export interface OfflineDatabaseStore {
    * means the caller cannot detect replacements.
    */
   revision?(databaseId: string): Promise<string | null>;
+  /**
+   * Drop one parsed part retained in memory without touching the installed copy
+   * on disk. Optional so lightweight/test stores can omit it.
+   */
+  releaseCachedPart?(databaseId: string, partId: string): void;
   install(
     definition: OfflineDatabaseDefinition,
     http: HttpClient,

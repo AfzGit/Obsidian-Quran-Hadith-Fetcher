@@ -4,7 +4,7 @@ import { AppError } from '../../core/errors';
 import type { HttpClient } from '../../core/http';
 import { normalizeLanguageCode } from '../../core/languages';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { mapWithConcurrency, shouldFetchWholeQuranSurah } from '../../core/fetch';
 
 const BASE_URL = 'https://api.alquran.cloud/v1';
@@ -34,11 +34,11 @@ function ayahEditionsFrom(raw: unknown): AyahEditionResponse[] {
 export class AlQuranCloudProvider implements QuranProvider {
   readonly metadata: ProviderMetadata = { id: 'alquran-cloud', name: 'Al Quran Cloud', kind: 'quran', baseUrl: 'https://alquran.cloud', projectUrl: 'https://alquran.cloud' };
   readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: false, rangeRetrieval: true, grading: false, metadata: true, directSourceUrls: true, search: false };
-  private readonly cache = new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly ayahLoads = new SingleFlight<CachedAyah>();
   private readonly surahLoads = new SingleFlight<SurahResponse | undefined>();
   private translationsCache: TranslationDefinition[] | null = null;
-  constructor(private readonly http: HttpClient, private readonly cacheEnabled:()=>boolean = ()=>true) {}
+  constructor(private readonly http: HttpClient, private readonly cacheEnabled:()=>boolean = ()=>true, cacheStore?: CacheStore) { this.cache = cacheStore ?? new MemoryCacheStore(); }
 
   async listTranslations(ctx: FetchContext): Promise<TranslationDefinition[]> {
     if (this.translationsCache) return this.translationsCache.map(x => ({ ...x }));

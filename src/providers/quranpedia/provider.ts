@@ -3,7 +3,7 @@ import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { SURAH_NAMES } from '../../core/quran';
 import { assertRangeSize } from '../../core/fetch';
@@ -112,11 +112,11 @@ function parseTranslation(value:string,ayahNumber?:number):{text:string;footnote
 export class QuranpediaProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranpedia',name:'Quranpedia',kind:'quran',baseUrl:BASE,projectUrl:'https://api.quranpedia.net/'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<{result:QuranResult;source:'online'|'cache'}>();
   private books:Promise<TranslationDefinition[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]>{
     let catalog:TranslationDefinition[];

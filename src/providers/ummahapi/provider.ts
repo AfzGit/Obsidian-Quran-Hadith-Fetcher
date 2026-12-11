@@ -2,7 +2,7 @@ import type { FetchContext, ProviderHealth, QuranProvider } from '../../domain/p
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 
 const BASE='https://ummahapi.com/api/quran';
 const TRANSLATIONS:Array<{id:string;language:string;name:string}>= [
@@ -29,10 +29,10 @@ function isRecord(value:unknown):value is Record<string,unknown> { return typeof
 export class UmmahApiQuranProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'ummahapi',name:'UmmahAPI',kind:'quran',baseUrl:BASE,projectUrl:'https://ummahapi.com/api/docs'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<QuranResult>();
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTranslations(_ctx:FetchContext):Promise<TranslationDefinition[]>{
     return TRANSLATIONS.map(item=>({...item,providerId:this.metadata.id}));

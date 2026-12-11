@@ -3,7 +3,7 @@ import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, Qura
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode, sanitizeLanguageCode } from '../../core/languages';
 import { parseQuranApiEdition } from './parser';
 import { normalizeQuranTranslationMetadata } from '../../core/catalog';
@@ -36,12 +36,12 @@ function object(value: unknown): Record<string, unknown> | undefined {
 export class QuranApiProvider implements QuranProvider {
   readonly metadata: ProviderMetadata = { id:'quran-api', name:'Quran API', kind:'quran', baseUrl:BASE, projectUrl:'https://github.com/fawazahmed0/quran-api' };
   readonly capabilities: ProviderCapabilities = { arabicText:true, englishTranslation:true, multipleTranslations:true, collectionListing:false, rangeRetrieval:true, grading:false, metadata:true, directSourceUrls:true, search:false };
-  private readonly cache = new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly verseLoads = new SingleFlight<CachedAyah>();
   private readonly chapterLoads = new SingleFlight<ReturnType<typeof parseQuranApiEdition>>();
   private translationsCache: TranslationDefinition[] | null = null;
   private translationsCachedAt = 0;
-  constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, private readonly offline?:OfflineDatabaseStore) {}
+  constructor(private readonly http:HttpClient, private readonly cacheEnabled:()=>boolean=()=>true, private readonly offline?:OfflineDatabaseStore, cacheStore?:CacheStore) { this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listTranslations(ctx:FetchContext):Promise<TranslationDefinition[]> {
     if(this.translationsCache && Date.now()-this.translationsCachedAt<CATALOG_TTL_MS) return this.translationsCache.map(x=>({...x}));

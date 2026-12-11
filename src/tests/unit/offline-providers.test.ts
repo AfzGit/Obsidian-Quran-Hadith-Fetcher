@@ -400,6 +400,99 @@ test('Hadith Unlocked keeps list-order priority between number and reference mat
   assert.equal(byRefFirst.english,'REF EN');
 });
 
+test('Hadith Unlocked idle sweep drops book, index, and store part',async()=>{
+  let reads=0;
+  const released:string[]=[];
+  const backing=new FakeOfflineStore(new Map([['hadith-unlocked:adab:book',{
+    book:{alias:'adab'},
+    entries:[{num:'1',h1:'1.00',h2:'1.00',body:'AR',body_en:'EN'}],
+  }]]));
+  const offline:OfflineDatabaseStore={
+    listInstalled:()=>backing.listInstalled(),
+    getJson:async<T>(databaseId:string,partId:string)=>{reads++;return backing.getJson<T>(databaseId,partId);},
+    releaseCachedPart:(databaseId:string,partId:string)=>{released.push(`${databaseId}:${partId}`);},
+    install:(definition,http,signal,onProgress)=>backing.install(definition,http,signal,onProgress),
+    remove:databaseId=>backing.remove(databaseId),
+  };
+  let now=1_000_000;
+  const provider=new HadithUnlockedProvider(
+    {getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}},
+    ()=>true,
+    offline,
+    undefined,
+    {idleMinutes:()=>5,minEstimatedBytes:0,now:()=>now},
+  );
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const reference={kind:'hadith',collectionId:'adab',hadithNumber:1} as const;
+  const first=await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(first.english,'EN');
+  assert.equal(reads,1);
+  // Touch at +4 minutes keeps the book.
+  now+=4*60_000;
+  await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(reads,1);
+  // Six minutes after the last touch it is swept.
+  now+=6*60_000;
+  assert.equal(provider.sweepIdleBooks(now),1);
+  assert.deepEqual(released,['hadith-unlocked:adab:book']);
+  const second=await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(second.english,'EN');
+  assert.equal(reads,2);
+});
+
+test('Hadith Unlocked idle unload is disabled by zero and expires lazily otherwise',async()=>{
+  let reads=0;
+  const backing=new FakeOfflineStore(new Map([['hadith-unlocked:adab:book',{
+    book:{alias:'adab'},
+    entries:[{num:'1',h1:'1.00',h2:'1.00',body:'AR',body_en:'EN'}],
+  }]]));
+  const offline:OfflineDatabaseStore={
+    listInstalled:()=>backing.listInstalled(),
+    getJson:async<T>(databaseId:string,partId:string)=>{reads++;return backing.getJson<T>(databaseId,partId);},
+    install:(definition,http,signal,onProgress)=>backing.install(definition,http,signal,onProgress),
+    remove:databaseId=>backing.remove(databaseId),
+  };
+  let now=1_000_000;
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const reference={kind:'hadith',collectionId:'adab',hadithNumber:1} as const;
+  const disabled=new HadithUnlockedProvider(http,()=>true,offline,undefined,{idleMinutes:()=>0,minEstimatedBytes:0,now:()=>now});
+  await disabled.fetchHadith(reference,translation,{signal:abortSignal()});
+  now+=24*60*60_000;
+  assert.equal(disabled.sweepIdleBooks(now),0);
+  await disabled.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(reads,1);
+
+  const lazy=new HadithUnlockedProvider(http,()=>true,offline,undefined,{idleMinutes:()=>5,minEstimatedBytes:0,now:()=>now});
+  await lazy.fetchHadith(reference,translation,{signal:abortSignal()});
+  const before=reads;
+  now+=6*60_000;
+  await lazy.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(reads,before+1);
+});
+
+test('Hadith JSON idle sweep reloads the book from the network',async()=>{
+  let calls=0;
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>()=>{
+      calls++;
+      return {status:200,json:[{id:1,idInBook:1,arabic:'AR',english:{narrator:'',text:'EN'}}] as unknown as T,headers:{}};
+    },
+  };
+  let now=1_000_000;
+  const provider=new HadithJsonProvider(http,()=>true,undefined,undefined,undefined,{idleMinutes:()=>5,minEstimatedBytes:0,now:()=>now});
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
+  const reference={kind:'hadith',collectionId:'ibnmajah',hadithNumber:1} as const;
+  await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(calls,1);
+  now+=6*60_000;
+  assert.equal(provider.sweepIdleBooks(now),1);
+  await provider.fetchHadith(reference,translation,{signal:abortSignal()});
+  assert.equal(calls,2);
+});
+
 test('Hadith API returns its bundled collection catalog without a network request',async()=>{
   const http:HttpClient={
     getText:async()=>{throw new Error('network should not be used');},

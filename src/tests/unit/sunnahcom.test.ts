@@ -12,6 +12,7 @@ function signal():AbortSignal{return new AbortController().signal;}
 
 class FakeOfflineStore implements OfflineDatabaseStore {
   reads=0;
+  released:string[]=[];
   revisionValue:string|null='install-1';
   constructor(private readonly values=new Map<string,unknown>()){}
   async listInstalled():Promise<InstalledOfflineDatabase[]>{
@@ -37,6 +38,7 @@ class FakeOfflineStore implements OfflineDatabaseStore {
     return value===undefined?null:value as T;
   }
   async revision():Promise<string|null>{return this.revisionValue;}
+  releaseCachedPart(databaseId:string,partId:string):void{this.released.push(`${databaseId}:${partId}`);}
   async install(_definition:OfflineDatabaseDefinition,_http:HttpClient,_signal:AbortSignal,_onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>{throw new Error('not used');}
   async remove(_databaseId:string):Promise<void>{}
 }
@@ -72,8 +74,47 @@ test('Sunnah.com lists the complete offline snapshot and release assets',async()
   assert.deepEqual(collections.slice(0,3).map(item=>item.id),['bukhari','muslim','nasai']);
 });
 
-test('Sunnah.com parses tagged Arabic, paragraph English, grades, and a canonical link',async()=>{
+test('Sunnah.com idle sweep drops the book, index, and store part',async()=>{
   const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[row('8 a')]]]));
+  let now=1_000_000;
+  const provider=new SunnahComProvider(offline,undefined,undefined,{idleMinutes:()=>5,minEstimatedBytes:0,now:()=>now});
+  const reference={kind:'hadith',collectionId:'muslim',hadithNumber:'8a'} as const;
+  const first=await provider.fetchHadith(reference,translation,{signal:signal()});
+  assert.equal(first.english,'Narrated Umar: Actions are judged by intentions & deeds.');
+  assert.equal(offline.reads,1);
+  await provider.fetchHadith(reference,translation,{signal:signal()});
+  assert.equal(offline.reads,1);
+  now+=6*60_000;
+  assert.equal(provider.sweepIdleBooks(now),1);
+  assert.deepEqual(offline.released,['sunnahcom:muslim:book']);
+  const second=await provider.fetchHadith(reference,translation,{signal:signal()});
+  assert.equal(second.english,first.english);
+  assert.equal(offline.reads,2);
+});
+
+test('Sunnah.com idle unload is disabled by a zero-minute setting',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[row('1')]]]));
+  let now=1_000_000;
+  const provider=new SunnahComProvider(offline,undefined,undefined,{idleMinutes:()=>0,minEstimatedBytes:0,now:()=>now});
+  await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:'1'},translation,{signal:signal()});
+  now+=24*60*60_000;
+  assert.equal(provider.sweepIdleBooks(now),0);
+  await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:'1'},translation,{signal:signal()});
+  assert.equal(offline.reads,1);
+});
+
+test('Sunnah.com drops an idle book lazily on access without a sweep',async()=>{
+  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[row('1')]]]));
+  let now=1_000_000;
+  const provider=new SunnahComProvider(offline,undefined,undefined,{idleMinutes:()=>5,minEstimatedBytes:0,now:()=>now});
+  const reference={kind:'hadith',collectionId:'muslim',hadithNumber:'1'} as const;
+  await provider.fetchHadith(reference,translation,{signal:signal()});
+  now+=6*60_000;
+  await provider.fetchHadith(reference,translation,{signal:signal()});
+  assert.equal(offline.reads,2);
+});
+
+test('Sunnah.com parses tagged Arabic, paragraph English, grades, and a canonical link',async()=>{  const offline=new FakeOfflineStore(new Map([['sunnahcom:muslim:book',[row('8 a')]]]));
   const provider=new SunnahComProvider(offline);
   const result=await provider.fetchHadith({kind:'hadith',collectionId:'muslim',hadithNumber:'8a'},translation,{signal:signal()});
   assert.equal(result.collectionName,'Sahih Muslim');

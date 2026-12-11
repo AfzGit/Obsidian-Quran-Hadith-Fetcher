@@ -3,7 +3,7 @@ import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranFootnote, QuranReference, QuranResult, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
 import { SURAH_NAMES } from '../../core/quran';
 
@@ -59,11 +59,11 @@ function mirrorRows(value:unknown,format:string):unknown[]|null {
 export class QuranEncProvider implements QuranProvider {
   readonly metadata:ProviderMetadata={id:'quranenc',name:'QuranEnc',kind:'quran',baseUrl:BASE,projectUrl:'https://quranenc.com/en/home'};
   readonly capabilities:ProviderCapabilities={arabicText:true,englishTranslation:true,multipleTranslations:true,collectionListing:false,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:false,quranFootnotes:true};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<QuranResult>();
   private catalog:Promise<CatalogTranslation[]>|null=null;
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true,private readonly offline?:OfflineDatabaseStore, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   private async loadCatalog(ctx:FetchContext):Promise<CatalogTranslation[]>{
     if(!this.catalog) this.catalog=(async()=>{

@@ -2,7 +2,7 @@ import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
+import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { expandHadithReferenceNumbers } from '../../core/hadith-references';
@@ -42,10 +42,10 @@ function referenceNumber(value:unknown):number|string|undefined {
 export class HadithPagesProvider implements HadithProvider {
   readonly metadata:ProviderMetadata={id:'hadith-pages',name:'Hadith API (pages.dev)',kind:'hadith',baseUrl:BASE,projectUrl:'https://hadithapi.pages.dev'};
   readonly capabilities:ProviderCapabilities={arabicText:false,englishTranslation:true,multipleTranslations:false,collectionListing:true,rangeRetrieval:true,grading:false,metadata:true,directSourceUrls:true,search:true};
-  private readonly cache=new MemoryCacheStore();
+  private readonly cache: CacheStore;
   private readonly loads=new SingleFlight<HadithResult>();
 
-  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true){}
+  constructor(private readonly http:HttpClient,private readonly cacheEnabled:()=>boolean=()=>true, cacheStore?:CacheStore){ this.cache=cacheStore??new MemoryCacheStore(); }
 
   async listCollections(_ctx:FetchContext):Promise<CollectionDefinition[]>{
     return COLLECTIONS.map(item=>normalizeHadithCollectionMetadata(item));

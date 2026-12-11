@@ -2,6 +2,7 @@ import type { App } from 'obsidian';
 import { AppError } from '../core/errors';
 import type { HttpClient } from '../core/http';
 import { OfflineDatabaseMemoryCache } from '../core/offline-cache';
+import type { OfflineCacheBudget } from '../core/offline-cache';
 import { parseOfflineBundle } from '../core/offline-bundle';
 import { gunzip } from '../core/zip';
 import { withAbort } from '../core/timeout';
@@ -97,6 +98,17 @@ function byteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
+export interface OfflineStoreOptions {
+  /** Estimated-heap budget for the parsed-part cache. */
+  cache?: OfflineCacheBudget;
+  /** Live read of the user's cache toggle. */
+  cacheEnabled?: () => boolean;
+  /** Live idle TTL in milliseconds; <= 0 disables idle expiry. */
+  idleTtlMs?: () => number;
+  /** Estimated bytes below which idle parts are not auto-unloaded. */
+  idleMinEstimatedBytes?: number;
+}
+
 // Offline storage uses a staged-install model. A complete, validated temporary
 // copy is published only after all parts succeed, so cancellation or a broken
 // download cannot destroy the user's previous known-good dataset.
@@ -113,16 +125,44 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
    * every database folder for the installed-id checks that run before a fetch.
    * Both are invalidated whenever this store changes installed data.
    */
-  private readonly memory = new OfflineDatabaseMemoryCache();
+  private readonly memory: OfflineDatabaseMemoryCache;
+  private readonly cacheEnabled: () => boolean;
+  private readonly idleTtlMs: (() => number) | undefined;
+  private readonly idleMinEstimatedBytes: number;
   private installedCache: InstalledOfflineDatabase[] | null = null;
   private installedIdsCache: Set<string> | null = null;
   private recovered = false;
   private recoveryPromise: Promise<void> | null = null;
   private cleanupScheduled = false;
 
-  constructor(app: App, pluginDir: string, private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000]) {
+  constructor(
+    app: App,
+    pluginDir: string,
+    private readonly retryDelays: readonly number[] = [0, 100, 250, 500, 1000, 2000, 4000],
+    options: OfflineStoreOptions = {},
+  ) {
     this.adapter = app.vault.adapter;
     this.root = normalizePath(`${pluginDir}/${DB_ROOT_NAME}`);
+    this.memory = new OfflineDatabaseMemoryCache({ ...(options.cache ?? {}) });
+    this.cacheEnabled = options.cacheEnabled ?? (() => true);
+    this.idleTtlMs = options.idleTtlMs;
+    this.idleMinEstimatedBytes = Math.max(0, options.idleMinEstimatedBytes ?? 0);
+  }
+
+  /** Drop every parsed part and manifest retained in memory. Disk data is untouched. */
+  clearMemory(): void {
+    this.memory.clear();
+  }
+
+  /** Free idle parsed parts. Returns the number of parts dropped. */
+  sweepIdleParts(now = Date.now()): number {
+    const ttl = this.idleTtlMs?.() ?? 0;
+    return this.memory.sweepIdle(now, ttl, this.idleMinEstimatedBytes);
+  }
+
+  /** Drop one parsed part, keeping its manifest and the other parts. */
+  releaseCachedPart(databaseId: string, partId: string): void {
+    this.memory.invalidatePart(databaseId, partId);
   }
 
   private static revisionOf(manifest: OfflineManifest): string {
@@ -483,7 +523,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     // attempting to parse user data installed by an older plugin version.
     if ((part as { binary?: unknown }).binary === true || isLegacyNonJsonFile(part.fileName)) return null;
     const revision = ObsidianOfflineDatabaseStore.revisionOf(manifest);
-    const cached = this.memory.getPart<T>(databaseId, partId, revision);
+    const idle = { now: Date.now(), ttlMs: this.idleTtlMs?.() ?? 0, minEstimatedBytes: this.idleMinEstimatedBytes };
+    const cached = this.cacheEnabled() ? this.memory.getPart<T>(databaseId, partId, revision, idle) : undefined;
     if (cached !== undefined) return cached;
     const key = `${databaseId}:${partId}`;
     const path = normalizePath(`${this.root}/${safeDatabaseName(databaseId)}/${part.fileName}`);
@@ -498,7 +539,7 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         }
         this.verifiedParts.add(key);
       }
-      this.memory.setPart(databaseId, partId, revision, parsed, part.bytes);
+      if (this.cacheEnabled()) this.memory.setPart(databaseId, partId, revision, parsed, part.bytes);
       return parsed;
     } catch (error) {
       if (error instanceof AppError) throw error;
@@ -638,6 +679,66 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
 
     const decodeText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
+    // Each part is downloaded, verified, parsed, and written inside its own
+    // function scope so the compressed bytes, decoded text, and parsed wrapper
+    // can be collected before the next part starts.
+    const writeBundle = async (part: OfflineDatabasePart, parsed: unknown): Promise<void> => {
+      let bundleParts: Record<string, unknown> | undefined = parseOfflineBundle(parsed, definition.id);
+      for (const partId of Object.keys(bundleParts)) {
+        if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+        await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(bundleParts[partId]));
+        // Release each part before stringifying the next one.
+        delete bundleParts[partId];
+      }
+      bundleParts = undefined;
+    };
+
+    const writeGzipPart = async (part: OfflineDatabasePart): Promise<void> => {
+      if (!http.getBytes) throw new AppError('This build cannot download gzipped database files.', 'unknown');
+      const download = await http.getBytes(part.url, signal);
+      if (!download.bytes.length) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', download.status);
+      if (part.sha256) {
+        const actual = await sha256Bytes(download.bytes);
+        if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', download.status);
+        if (actual !== part.sha256) throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', download.status);
+      }
+      let text: string | undefined = decodeText(await gunzip(download.bytes));
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', download.status, { cause: error }); }
+      if (part.bundle) {
+        text = undefined;
+        await writeBundle(part, parsed);
+      } else {
+        await writeTextPart(uniquePartId(part.id), part.label, text);
+      }
+      text = undefined;
+      parsed = undefined;
+    };
+
+    const writeTextPartFromDownload = async (part: OfflineDatabasePart): Promise<void> => {
+      const download = await http.getText(part.url, signal);
+      let text: string | undefined = download.text;
+      if (!text.trim()) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', download.status);
+      if (part.sha256) {
+        const actual = await sha256(text);
+        if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', download.status);
+        if (actual !== part.sha256) {
+          throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', download.status);
+        }
+      }
+      if (part.bundle) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', download.status, { cause: error }); }
+        text = undefined;
+        await writeBundle(part, parsed);
+        parsed = undefined;
+      } else {
+        try { JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', download.status, { cause: error }); }
+        await writeTextPart(uniquePartId(part.id), part.label, text);
+      }
+      text = undefined;
+    };
+
     try {
       for (let index = 0; index < definition.parts.length; index++) {
         if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
@@ -645,52 +746,12 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
         onProgress?.({ databaseId: definition.id, completed: index, total: definition.parts.length, partLabel: part.label, url: part.url });
 
         if (part.encoding === 'gzip') {
-          if (!http.getBytes) throw new AppError('This build cannot download gzipped database files.', 'unknown');
-          const raw = await http.getBytes(part.url, signal);
-          if (!raw.bytes.length) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
-          if (part.sha256) {
-            const actual = await sha256Bytes(raw.bytes);
-            if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', raw.status);
-            if (actual !== part.sha256) throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
-          }
-          const text = decodeText(await gunzip(raw.bytes));
-          let parsed: unknown;
-          try { parsed = JSON.parse(text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-          if (part.bundle) {
-            const bundleParts = parseOfflineBundle(parsed, definition.id);
-            for (const [partId, value] of Object.entries(bundleParts)) {
-              if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-              await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(value));
-            }
-          } else {
-            await writeTextPart(uniquePartId(part.id), part.label, text);
-          }
+          await writeGzipPart(part);
           onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label, url: part.url });
           continue;
         }
 
-        const raw = await http.getText(part.url, signal);
-        if (!raw.text.trim()) throw new AppError(`Downloaded data for “${part.label}” is empty.`, 'parse', raw.status);
-        if (part.sha256) {
-          const actual = await sha256(raw.text);
-          if (!actual) throw new AppError(`This device cannot verify the checksum for “${part.label}”.`, 'unknown', raw.status);
-          if (actual !== part.sha256) {
-            throw new AppError(`Downloaded data for “${part.label}” failed its checksum.`, 'parse', raw.status);
-          }
-        }
-
-        if (part.bundle) {
-          let parsed: unknown;
-          try { parsed = JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-          const bundleParts = parseOfflineBundle(parsed, definition.id);
-          for (const [partId, value] of Object.entries(bundleParts)) {
-            if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-            await writeTextPart(uniquePartId(partId), part.label, JSON.stringify(value));
-          }
-        } else {
-          try { JSON.parse(raw.text); } catch (error) { throw new AppError(`Downloaded data for “${part.label}” is not valid JSON.`, 'parse', raw.status, { cause: error }); }
-          await writeTextPart(uniquePartId(part.id), part.label, raw.text);
-        }
+        await writeTextPartFromDownload(part);
         onProgress?.({ databaseId: definition.id, completed: index + 1, total: definition.parts.length, partLabel: part.label, url: part.url });
       }
 
