@@ -5,7 +5,8 @@ import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
-import { parseHadithApiResponse } from './parser';
+import { parseHadithApiResponse, buildHadithApiBookIndex, parseHadithApiResponseFromIndex } from './parser';
+import type { HadithApiBookIndex } from './parser';
 import { HADITH_API_COLLECTIONS } from './collections';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { expandHadithReferenceNumbers } from '../../core/hadith-references';
@@ -46,6 +47,8 @@ export class HadithApiProvider implements HadithProvider {
   private translationsCache: TranslationDefinition[] | null = null;
   private translationsCachedAt = 0;
   private muslimReferenceIndex: Promise<Map<string,number>> | null = null;
+  private readonly bookIndexes = new Map<string, { arabic: unknown; english: unknown; index: HadithApiBookIndex }>();
+  private readonly maxMemoryBooks = 2;
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
 
   async listCollections(_ctx: FetchContext): Promise<CollectionDefinition[]> {
@@ -124,6 +127,7 @@ export class HadithApiProvider implements HadithProvider {
   private async fetchHadithCore(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext, key: string): Promise<HadithResult> {
     let ar = null; let en = null;
     let collection: CollectionDefinition | undefined;
+    let bookIndex: HadithApiBookIndex | undefined;
 
     // Installed offline data has priority over both runtime cache and network.
     if(translation.id==='eng') {
@@ -133,6 +137,8 @@ export class HadithApiProvider implements HadithProvider {
       if(offlineArabic != null && offlineEnglish != null) {
         ar={status:200,json:offlineArabic,headers:{}};
         en={status:200,json:offlineEnglish,headers:{}};
+        // Flatten both parts once per installed book; ranges reuse this index.
+        bookIndex=this.indexBook(offlineId, offlineArabic, offlineEnglish);
         collection=this.collectionsCache?.find(x=>x.id===reference.collectionId) ?? HADITH_API_COLLECTIONS.find(x=>x.id===reference.collectionId);
         collection=collection ? normalizeHadithCollectionMetadata(collection) : {id:reference.collectionId,name:reference.collectionId,providerId:this.metadata.id};
       }
@@ -163,10 +169,38 @@ export class HadithApiProvider implements HadithProvider {
         englishEdition ? this.getEditionHadith(englishEdition, providerNumber, ctx.signal) : Promise.resolve(null),
       ]);
     }
-    const result = parseHadithApiResponse(ar?.json, en?.json, reference, collection.name, this.metadata.id, translation, providerNumber);
+    const result = bookIndex
+      ? parseHadithApiResponseFromIndex(bookIndex, reference, collection.name, this.metadata.id, translation, providerNumber)
+      : parseHadithApiResponse(ar?.json, en?.json, reference, collection.name, this.metadata.id, translation, providerNumber);
     if (!result.arabic && !result.english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${collection.name}.`, 'parse');
     if (this.cacheEnabled()) await setCacheBestEffort(this.cache, { version: 1, key, storedAt: Date.now(), value: result });
     return result;
+  }
+
+  /**
+   * Build or reuse the installed-book index. Both part objects must match: a
+   * reinstall replaces them, which naturally invalidates the index. Building is
+   * synchronous, so the identity check and the store are atomic.
+   */
+  private indexBook(offlineId: string, arabicRaw: unknown, englishRaw: unknown): HadithApiBookIndex | undefined {
+    const existing = this.bookIndexes.get(offlineId);
+    if (existing && existing.arabic === arabicRaw && existing.english === englishRaw) {
+      this.bookIndexes.delete(offlineId);
+      this.bookIndexes.set(offlineId, existing);
+      return existing.index;
+    }
+    const index = buildHadithApiBookIndex(arabicRaw, englishRaw);
+    if (!index) {
+      this.bookIndexes.delete(offlineId);
+      return undefined;
+    }
+    this.bookIndexes.set(offlineId, { arabic: arabicRaw, english: englishRaw, index });
+    while (this.bookIndexes.size > this.maxMemoryBooks) {
+      const oldest = this.bookIndexes.keys().next().value;
+      if (oldest === undefined) break;
+      this.bookIndexes.delete(oldest);
+    }
+    return index;
   }
 
   private async resolveMuslimProviderNumber(canonical: string, signal: AbortSignal, offlineEnglish?: unknown): Promise<number> {

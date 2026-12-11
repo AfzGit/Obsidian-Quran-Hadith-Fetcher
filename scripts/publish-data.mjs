@@ -62,7 +62,10 @@ const datasetFiles = inputs.files.map(file => {
   const supplied = metadata[key];
   return {
     key,
-    file,
+    // The release asset name, not the local path: the manifest builder only
+    // accepts a bare safe file name.
+    file: path.basename(file),
+    path: file,
     data: new Uint8Array(readFileSync(file)),
     ...(isPlainObject(supplied) ? { metadata: supplied } : {}),
   };
@@ -84,6 +87,6 @@ if (dryRun) {
 mkdirSync(path.dirname(outPath), { recursive: true });
 writeFileSync(outPath, formatDataManifest(next));
 ensureRelease();
-const uploads = [...changed.map(file => file.file), outPath];
+const uploads = [...changed.map(file => file.path), outPath];
 execFileSync('gh', ['release', 'upload', 'data', ...uploads, '--clobber', '--repo', repo], { stdio: 'inherit' });
 console.log(`Uploaded ${changed.length} dataset file(s) and ${path.relative(root, outPath)}.`);

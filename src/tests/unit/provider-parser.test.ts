@@ -294,7 +294,7 @@ test('Hadith Unlocked parser reads grader attribution from common grade fields',
 
 test('Hadith Unlocked uses its own hardcoded book list and preserves authors/apostrophes',()=>{
   const ids=HADITH_UNLOCKED_COLLECTIONS.map(x=>x.id);
-  assert.equal(ids.length,30);
+  assert.equal(ids.length,36);
   assert.equal(HADITH_UNLOCKED_COLLECTIONS.find(x=>x.id==='ibnrajab50')?.name,"Jami' Al-Ulum wal-Hikam");
   assert.equal(HADITH_UNLOCKED_COLLECTIONS.find(x=>x.id==='nasai-kubra')?.name,"As-Sunan Al-Kubra (An-Nasa'i)");
   assert.ok(HADITH_UNLOCKED_COLLECTIONS.every(x=>x.author));
@@ -302,6 +302,29 @@ test('Hadith Unlocked uses its own hardcoded book list and preserves authors/apo
 });
 
 
+
+test('Hadith Unlocked parses the current book download format',async()=>{
+  const { parseHadithUnlockedResponse } = await import('../../providers/hadith-unlocked/parser.js');
+  const collection={id:'adab',name:'Al-Adab Al-Mufrad',providerId:'hadith-unlocked'};
+  const raw={
+    book:{alias:'adab',name_en:'al-Adab al-Mufrad'},
+    entries:[
+      {num:'1',h1:'1.00',h2:'1.00',title_en:'First title',chain:'حَدَّثَنَا',chain_en:'EN CHAIN',body:'AR BODY',body_en:'EN BODY',gradeText:'Sahih (Al-Albani)'},
+      {num:'2',h1:'1.00',h2:'2.00',body:'AR TWO',body_en:'EN TWO',gradeText:null},
+    ],
+  };
+  const first=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'adab',hadithNumber:1},collection,'https://hadithunlocked.com/adab:1');
+  assert.equal(first.arabic,'AR BODY');
+  assert.equal(first.english,'EN BODY');
+  assert.equal(first.arabicIsnad,'حَدَّثَنَا');
+  assert.equal(first.englishIsnad,'EN CHAIN');
+  assert.equal(first.title,'First title');
+  assert.deepEqual(first.grades,[{id:'grade:al-albani\u0000sahih',text:'Sahih',author:'Al-Albani'}]);
+  const second=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'adab',hadithNumber:2},collection,'https://hadithunlocked.com/adab:2');
+  assert.equal(second.arabic,'AR TWO');
+  assert.equal(second.english,'EN TWO');
+  assert.deepEqual(second.grades,[]);
+});
 
 test('Hadith Unlocked collection metadata keeps apostrophes and exposes authors',()=>{
   const collection={id:'ibnrajab50',name:'Ibn Rajab&#39;s Fifty',providerId:'hadith-unlocked',author:'Abd Al-Rahman Ibn Ahmad Ibn Rajab Al-Hanbali'};

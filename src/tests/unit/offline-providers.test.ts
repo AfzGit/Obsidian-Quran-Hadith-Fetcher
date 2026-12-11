@@ -270,6 +270,28 @@ test('Hadith Unlocked resolves commentary collections by section number',async()
   assert.equal(second.english,'COMMENTARY THREE');
 });
 
+test('Hadith Unlocked reads the current download format and resolves commentary sections',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([['hadith-unlocked:ibnrajab50:book',{
+    book:{alias:'ibnrajab50',name_en:"Jami' Al-Ulum wal-Hikam"},
+    entries:[
+      {id:1,num:'11',h1:'1.00',h2:'1.00',chain:'حَدَّثَنَا',chain_en:'EN CHAIN',body:'COMMENTARY ONE AR',body_en:'COMMENTARY ONE'},
+      {id:2,num:'1-2',h1:'1.00',h2:'1.00',body:'COMMENTARY TWO AR',body_en:'COMMENTARY TWO'},
+      {id:3,num:'2',h1:'1.00',h2:'2.00',body:'COMMENTARY THREE AR',body_en:'COMMENTARY THREE'},
+    ],
+  }]]));
+  const provider=new HadithUnlockedProvider(http,()=>false,offline);
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'ibnrajab50',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(first.english,'COMMENTARY ONE');
+  assert.equal(first.arabicIsnad,'حَدَّثَنَا');
+  assert.equal(first.englishIsnad,'EN CHAIN');
+  const exact=await provider.fetchHadith({kind:'hadith',collectionId:'ibnrajab50',hadithNumber:'1-2'},translation,{signal:abortSignal()});
+  assert.equal(exact.english,'COMMENTARY TWO');
+  const second=await provider.fetchHadith({kind:'hadith',collectionId:'ibnrajab50',hadithNumber:2},translation,{signal:abortSignal()});
+  assert.equal(second.english,'COMMENTARY THREE');
+});
+
 test('Hadith Unlocked offline range reads the installed book once',async()=>{
   let reads=0;
   const backing=new FakeOfflineStore(new Map([['hadith-unlocked:adab:book',installedBook()]]));
@@ -329,6 +351,55 @@ test('Hadith Unlocked reloads the installed book when its revision changes',asyn
   assert.equal(reads,2);
 });
 
+test('Hadith Unlocked rebuilds its index when the installed revision changes',async()=>{
+  const values=new Map<string,unknown>([['hadith-unlocked:adab:book',{
+    book:{alias:'adab'},
+    entries:[{num:'1',h1:'1.00',h2:'1.00',body:'OLD AR',body_en:'OLD EN'}],
+  }]]);
+  let revision='install-1';
+  const backing=new FakeOfflineStore(values);
+  const offline:OfflineDatabaseStore={
+    listInstalled:()=>backing.listInstalled(),
+    getJson:async<T>(databaseId:string,partId:string)=>backing.getJson<T>(databaseId,partId),
+    revision:async()=>revision,
+    install:(definition,http,signal,onProgress)=>backing.install(definition,http,signal,onProgress),
+    remove:databaseId=>backing.remove(databaseId),
+  };
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const provider=new HadithUnlockedProvider(http,()=>true,offline);
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'adab',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(first.english,'OLD EN');
+  values.set('hadith-unlocked:adab:book',{
+    book:{alias:'adab'},
+    entries:[{num:'1',h1:'1.00',h2:'1.00',body:'NEW AR',body_en:'NEW EN'}],
+  });
+  revision='install-2';
+  const second=await provider.fetchHadith({kind:'hadith',collectionId:'adab',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(second.english,'NEW EN');
+});
+
+test('Hadith Unlocked keeps list-order priority between number and reference matches',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([['hadith-unlocked:adab:book',{
+    book:{alias:'adab'},
+    entries:[
+      // Position 0 matches only by number; position 1 matches only by ref.
+      {num:'7',h1:'1.00',h2:'1.00',body:'EARLIER AR',body_en:'EARLIER EN'},
+      {ref:'adab:7',number:'99',h1:'1.00',h2:'2.00',body:'LATER AR',body_en:'LATER EN'},
+      // Position 2 matches only by ref; position 3 matches only by number.
+      {ref:'adab:9',number:'98',h1:'1.00',h2:'3.00',body:'REF AR',body_en:'REF EN'},
+      {num:'9',h1:'1.00',h2:'4.00',body:'NUMBER AR',body_en:'NUMBER EN'},
+    ],
+  }]]));
+  const provider=new HadithUnlockedProvider(http,()=>false,offline);
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const byNumberFirst=await provider.fetchHadith({kind:'hadith',collectionId:'adab',hadithNumber:7},translation,{signal:abortSignal()});
+  assert.equal(byNumberFirst.english,'EARLIER EN');
+  const byRefFirst=await provider.fetchHadith({kind:'hadith',collectionId:'adab',hadithNumber:9},translation,{signal:abortSignal()});
+  assert.equal(byRefFirst.english,'REF EN');
+});
+
 test('Hadith API returns its bundled collection catalog without a network request',async()=>{
   const http:HttpClient={
     getText:async()=>{throw new Error('network should not be used');},
@@ -380,6 +451,76 @@ test('Hadith API offline fetch does not require the editions catalog',async()=>{
   assert.equal(result.arabic,'AR');
   assert.equal(result.english,'EN');
   assert.deepEqual(calls,[]);
+});
+
+test('Hadith API installed-book lookups use an index instead of rescanning the rows',async()=>{
+  let finds=0;
+  const counted=(rows:unknown[])=>new Proxy(rows,{get(target,property,receiver){if(property==='find')finds++;return Reflect.get(target,property,receiver);}});
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([
+    ['hadith-api:bukhari:eng:arabic',{hadiths:counted([{hadithnumber:1,text:'AR1'},{hadithnumber:2,text:'AR2'},{hadithnumber:3,text:'AR3'}])}],
+    ['hadith-api:bukhari:eng:translation',{hadiths:counted([{hadithnumber:1,text:'EN1'},{hadithnumber:2,text:'EN2'},{hadithnumber:3,text:'EN3'}])}],
+  ]));
+  const provider=new HadithApiProvider(http,()=>false,offline);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:2},{id:'eng',language:'en',name:'English',providerId:'hadith-api'},{signal:abortSignal()});
+  assert.equal(result.arabic,'AR2');
+  assert.equal(result.english,'EN2');
+  assert.equal(finds,0);
+});
+
+test('Hadith API installed books keep the first duplicate number in each part',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([
+    ['hadith-api:bukhari:eng:arabic',{hadiths:[{hadithnumber:1,text:'FIRST AR'},{hadithnumber:1,text:'SECOND AR'}]}],
+    ['hadith-api:bukhari:eng:translation',{hadiths:[{hadithnumber:1,text:'FIRST EN'},{hadithnumber:1,text:'SECOND EN'}]}],
+  ]));
+  const provider=new HadithApiProvider(http,()=>false,offline);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'eng',language:'en',name:'English',providerId:'hadith-api'},{signal:abortSignal()});
+  assert.equal(result.arabic,'FIRST AR');
+  assert.equal(result.english,'FIRST EN');
+});
+
+test('Hadith API installed books still accept a single-object part',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([
+    ['hadith-api:bukhari:eng:arabic',{hadithnumber:1,text:'AR'}],
+    ['hadith-api:bukhari:eng:translation',{hadithnumber:1,text:'EN'}],
+  ]));
+  const provider=new HadithApiProvider(http,()=>false,offline);
+  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'eng',language:'en',name:'English',providerId:'hadith-api'},{signal:abortSignal()});
+  assert.equal(result.arabic,'AR');
+  assert.equal(result.english,'EN');
+});
+
+test('Hadith API rebuilds its index when the installed parts are replaced',async()=>{
+  const values=new Map<string,unknown>([
+    ['hadith-api:bukhari:eng:arabic',{hadiths:[{hadithnumber:1,text:'OLD AR'}]}],
+    ['hadith-api:bukhari:eng:translation',{hadiths:[{hadithnumber:1,text:'OLD EN'}]}],
+  ]);
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(values);
+  const provider=new HadithApiProvider(http,()=>false,offline);
+  const translation={id:'eng',language:'en',name:'English',providerId:'hadith-api'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(first.arabic,'OLD AR');
+  values.set('hadith-api:bukhari:eng:arabic',{hadiths:[{hadithnumber:1,text:'NEW AR'}]});
+  values.set('hadith-api:bukhari:eng:translation',{hadiths:[{hadithnumber:1,text:'NEW EN'}]});
+  const second=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(second.arabic,'NEW AR');
+  assert.equal(second.english,'NEW EN');
+});
+
+test('Hadith API installed books report a missing number with the existing parse error',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([
+    ['hadith-api:bukhari:eng:arabic',{hadiths:[{hadithnumber:1,text:'AR'}]}],
+    ['hadith-api:bukhari:eng:translation',{hadiths:[{hadithnumber:1,text:'EN'}]}],
+  ]));
+  const provider=new HadithApiProvider(http,()=>false,offline);
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:99},{id:'eng',language:'en',name:'English',providerId:'hadith-api'},{signal:abortSignal()}),
+    (error:unknown)=>error instanceof AppError&&error.kind==='parse'&&/Hadith 99 was not found in Sahih Al-Bukhari/u.test(error.message),
+  );
 });
 
 test('Hadith API resolves a bare Sahih Muslim reference through the canonical crosswalk',async()=>{

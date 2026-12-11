@@ -419,7 +419,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       }));
 
     this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Cached and installed offline results are not limited.', 'quranFetchLimit');
-    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Cached and installed offline results, including Sunnah.com (December dataset), are not limited.', 'hadithFetchLimit');
+    this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Installed and cached results can go past this setting, up to the 500 per-fetch maximum.', 'hadithFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Cached and installed Tafsir results are not limited.', 'tafsirFetchLimit');
 
     new Setting(containerEl)

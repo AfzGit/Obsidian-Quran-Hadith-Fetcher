@@ -10,7 +10,7 @@ import { debugLog, debugSourceLines, prependDebugCallout as formatDebugCallout, 
 import type { FetchSourceEvent } from './domain/provider';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
-import { fetchHadithReferencesWithMisses, expandHadithReferences, assertHadithFetchLimit, type HadithFetchOutcome } from './core/hadith-references';
+import { fetchHadithReferencesWithMisses, expandHadithReferences, assertHadithFetchLimit, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
 import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
@@ -43,7 +43,7 @@ import {
 import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
 import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
-import { migrateSettings, type Settings } from './settings/model';
+import { migrateSettings, MAX_FETCH_LIMIT, type Settings } from './settings/model';
 import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewNavigation, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
@@ -1138,7 +1138,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         await this.fetchAndInsertQuran(editor,reference,operation.id,operation.signal,options,undefined,()=>{void this.openAllInOne(editor,{tab:'quran',surah:reference.surah,ayah,book:this.pluginSettings.lastAllInOneBook,reference:this.pluginSettings.lastAllInOneReference});});
       },
       onFetchHadith:async(collection,references,options,_useProviderReference)=>{
-        const error=references.map(reference=>validateHadithReference(reference,collections,this.pluginSettings.hadithFetchLimit)).find((value): value is string => value !== null);
+        const limit=await this.hadithEffectiveFetchLimit(provider,references);
+        const error=references.map(reference=>validateHadithReference(reference,collections,limit)).find((value): value is string => value !== null);
         if(error){new Notice(`ERROR: ${error}`);return;}
         await this.saveLastOptions('hadith',options);
         const referenceValue=references.map(reference=>reference.endHadithNumber!==undefined&&reference.endHadithNumber!==reference.hadithNumber?`${reference.hadithNumber}-${reference.endHadithNumber}`:String(reference.hadithNumber)).join(',');
@@ -1371,7 +1372,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       try {
         const collections=await provider.listCollections({signal:operation.signal});
         if(!this.operations.isCurrent(operation.id)) return;
-        const error=selectedRefs.map(ref=>validateHadithReference(ref,collections,this.pluginSettings.hadithFetchLimit)).find((value): value is string => value !== null);
+        const error=selectedRefs.map(ref=>validateHadithReference(ref,collections,undefined)).find((value): value is string => value !== null);
         if(error){new Notice(`ERROR: ${error}`);return;}
       } catch(error) { new Notice(errorToNotice(error)); return; }
       await this.chooseHadithOptions(editor, selectedRefs, operation.id, operation.signal);
@@ -1421,7 +1422,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         const normalized=value.replace(/\s*[-–—]\s*/u,'-').trim().toLowerCase();
         const refs=parseHadithReferences(`${collection.id}:${normalized}`)?.map(ref=>useProviderReference ? {...ref,referenceSystem:'provider' as const} : ref);
         if(!refs) return 'Enter numbers, ranges, or comma-separated references (e.g. 1-5,10).';
-        return refs.map(ref=>validateHadithReference(ref,collections,this.pluginSettings.hadithFetchLimit)).find((value): value is string => value !== null) ?? null;
+        return refs.map(ref=>validateHadithReference(ref,collections,undefined)).find((value): value is string => value !== null) ?? null;
       }, 'text','text',{
         allowProviderReference:supportsProviderReferences,
         providerReferenceDefault:initialProviderReference || provider.metadata.id==='hadith-json',
@@ -1450,6 +1451,26 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return provider.metadata.id==='hadith-api'
       ? installed.has(`${provider.metadata.id}:${collectionId}:${translationId}`)
       : installed.has(`${provider.metadata.id}:${collectionId}`);
+  }
+
+  /**
+   * The configured limit is an online allowance. A request served by an
+   * installed book or a warm cache may exceed it, but never the absolute
+   * per-request ceiling: a preview allocates one section per Hadith, so a range
+   * such as 1-999999 must still be rejected before expansion.
+   */
+  private async hadithEffectiveFetchLimit(provider:import('./domain/provider').HadithProvider,references:readonly HadithReference[]):Promise<number> {
+    const configured=this.pluginSettings.hadithFetchLimit;
+    const count=countHadithReferences(references);
+    if(count<=configured) return configured;
+    // Reject anything past the ceiling before probing caches: a range such as
+    // 1-999999 must never be expanded just to decide whether it is local.
+    if(count>MAX_FETCH_LIMIT) return MAX_FETCH_LIMIT;
+    let local=false;
+    try {
+      local=await this.hadithRequestIsLocal(provider,references,this.pluginSettings.hadithTranslation);
+    } catch { /* a failed locality probe must not block the fetch */ }
+    return local ? MAX_FETCH_LIMIT : configured;
   }
 
   /**
@@ -1627,7 +1648,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       catch (error) { new Notice(errorToNotice(error)); return; }
       if(!this.operations.isCurrent(id)) return;
     }
-    const error = refs.map(ref=>validateHadithReference(ref, collections, this.pluginSettings.hadithFetchLimit)).find((value): value is string => value !== null);
+    const limit = await this.hadithEffectiveFetchLimit(provider, refs);
+    if(!this.operations.isCurrent(id)) return;
+    const error = refs.map(ref=>validateHadithReference(ref, collections, limit)).find((value): value is string => value !== null);
     if (error) { new Notice(`ERROR: ${error}`); return; }
     const firstRef=refs[0];
     const collection=firstRef ? collections.find(item=>item.id===firstRef.collectionId) : undefined;
@@ -1783,9 +1806,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try {
       progress?.('fetching');
       const clamped=clampHadithReferences(refs);
-      assertHadithFetchLimit(clamped,this.pluginSettings.hadithFetchLimit);
-      const items=expandHadithReferences(clamped);
       const provider = this.registry.getHadith(this.pluginSettings.hadithProvider);
+      assertHadithFetchLimit(clamped, await this.hadithEffectiveFetchLimit(provider, clamped));
+      if(!isCurrent()) return;
+      const items=expandHadithReferences(clamped);
       if(provider.capabilities.arabicText !== true) opts={...opts,arabic:false};
 
       const resolveResourceUrl=await this.hadithResourceUrlResolver(provider,clamped,this.pluginSettings.hadithTranslation);

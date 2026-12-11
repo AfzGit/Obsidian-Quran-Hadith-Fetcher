@@ -34,6 +34,7 @@ const HADITH_ALIASES: Record<string,string> = {
   nawawi:'nawawi40',
   qudsi:'qudsi40',
   dehlawi:'shahwaliullah40',
+  mishkat:'mishkat_almasabih',
 };
 
 /**
@@ -51,6 +52,7 @@ const HADITH_COLLECTION_ORDER: Readonly<Record<string,number>> = {
   ibnabishaybah:26, 'nasai-kubra':27, bayhaqi:28, tayalisi:29,
   abuyaala:30, matalib:31, 'tabarani-saghir':32, 'tabarani-awsat':33,
   tabarani:34, suyuti:35, hisn:36, virtues:37,
+  'yawm-laylah':38, adhkar:39, mujtaba:40, shuab:41,
 };
 
 export function canonicalHadithCollectionId(id:string):string { return HADITH_ALIASES[id] ?? id; }

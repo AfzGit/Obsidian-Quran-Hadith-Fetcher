@@ -28,6 +28,7 @@ interface HadithUnlockedItem {
   chain?: unknown; chain_ar?: unknown; sanad?: unknown; sanad_ar?: unknown;
   isnad_en?: unknown; english_isnad?: unknown; chain_en?: unknown;
   grade?: unknown;
+  gradeText?: unknown;
   grade_grade?: unknown; grade_grade_en?: unknown; grade_grade_ar?: unknown;
   grader_shortName?: unknown; grader_shortName_en?: unknown; grader_shortName_ar?: unknown;
   grader_name?: unknown; grader_name_en?: unknown; grader_name_ar?: unknown;
@@ -87,13 +88,39 @@ function itemMatchesReference(item: HadithUnlockedItem, reference: HadithReferen
 
 interface BookEntry { item: HadithUnlockedItem; section?: string }
 
+interface IndexedBookEntry { position: number; item: HadithUnlockedItem }
+
 /**
- * Flatten a downloaded Hadith Unlocked book. Installed databases use the
- * `book-v44` payload (`chapters[].sections[].items[]`), while API responses are
- * flat arrays or `{ result: [] }` wrappers.
+ * Precomputed lookup tables for one installed book. The maps reference the same
+ * item objects as the book payload, so the index adds keys but not copies.
+ */
+export interface HadithUnlockedBookIndex {
+  readonly byRef: Map<string, IndexedBookEntry>;
+  readonly byNumber: Map<string, IndexedBookEntry>;
+  readonly bySection: Map<string, HadithUnlockedItem>;
+}
+
+/**
+ * Flatten a downloaded Hadith Unlocked book. The current download endpoint
+ * (`/api/v1/books/<id>/download.json`) returns `{ book, entries: [] }`, older
+ * installed databases use the `book-v44` payload (`chapters[].sections[].items[]`),
+ * and API responses are flat arrays or `{ result: [] }` wrappers.
  */
 function bookEntries(raw: unknown): BookEntry[] | undefined {
-  if (!isRecord(raw) || !Array.isArray(raw.chapters)) return undefined;
+  if (!isRecord(raw)) return undefined;
+  if (Array.isArray(raw.entries)) {
+    const entries: BookEntry[] = [];
+    for (const item of raw.entries) {
+      if (!isRecord(item)) continue;
+      // Commentary collections number their lessons by chapter (`h1`) and
+      // section (`h2`), while ordinary collections match on the Hadith number.
+      // Normalize `1.00` to `1` so a `collection:1` route resolves the same way
+      // on either format.
+      entries.push({ item, section: sectionNumber(item.h2 ?? item.h1) });
+    }
+    return entries;
+  }
+  if (!Array.isArray(raw.chapters)) return undefined;
   const entries: BookEntry[] = [];
   for (const chapter of raw.chapters) {
     if (!isRecord(chapter) || !Array.isArray(chapter.sections)) continue;
@@ -106,6 +133,41 @@ function bookEntries(raw: unknown): BookEntry[] | undefined {
     }
   }
   return entries;
+}
+
+/** `1.00` and `1` must compare equal when a route targets a section. */
+function sectionNumber(value: unknown): string | undefined {
+  const text = scalarText(value);
+  if (!text) return undefined;
+  const numeric = Number(text);
+  return Number.isFinite(numeric) ? String(numeric) : text.toLowerCase();
+}
+
+/**
+ * Flatten a book once and index it by reference, number, and section. The
+ * provider caches this per installed book so a lookup or range does not rescan
+ * every entry on each Hadith.
+ */
+export function buildHadithUnlockedBookIndex(raw: unknown): HadithUnlockedBookIndex | undefined {
+  const entries = bookEntries(raw);
+  if (!entries) return undefined;
+  const byRef = new Map<string, IndexedBookEntry>();
+  const byNumber = new Map<string, IndexedBookEntry>();
+  const bySection = new Map<string, HadithUnlockedItem>();
+  entries.forEach((entry, position) => {
+    const item = entry.item;
+    const source = isRecord(item.source) ? item.source : undefined;
+    // First-wins keeps the same result as a linear scan from position 0.
+    for (const key of [referenceKey(item.ref), referenceKey(source?.ref)]) {
+      if (key && !byRef.has(key)) byRef.set(key, { position, item });
+    }
+    for (const key of [referenceKey(item.number), referenceKey(item.num)]) {
+      if (key && !byNumber.has(key)) byNumber.set(key, { position, item });
+    }
+    const section = entry.section?.toLowerCase();
+    if (section && !bySection.has(section)) bySection.set(section, item);
+  });
+  return { byRef, byNumber, bySection };
 }
 
 function apiCandidates(raw: unknown): HadithUnlockedItem[] {
@@ -135,6 +197,22 @@ function pickItem(raw: unknown, reference: HadithReference): HadithUnlockedItem 
   return candidates.find(item => itemMatchesReference(item, reference)) ?? candidates[0];
 }
 
+/**
+ * Indexed equivalent of `pickItem` for installed books. A linear scan returns
+ * the earliest entry matching either the reference or the number, so the two
+ * hits are compared by position instead of preferring one criterion.
+ */
+export function pickHadithFromIndex(index: HadithUnlockedBookIndex, reference: HadithReference): HadithUnlockedItem | undefined {
+  const target = String(reference.hadithNumber).trim().toLowerCase();
+  const refHit = index.byRef.get(`${reference.collectionId.toLowerCase()}:${target}`);
+  const numberHit = index.byNumber.get(target);
+  const exact = refHit && numberHit
+    ? (refHit.position <= numberHit.position ? refHit : numberHit)
+    : refHit ?? numberHit;
+  if (exact) return exact.item;
+  return index.bySection.get(target);
+}
+
 /** Preserve the provider's actual reference when its web route redirected an
  * unsupported suffix to an ordinary narration (for example `202a` -> `202`). */
 function resolvedReference(item:HadithUnlockedItem, requested:HadithReference):HadithReference {
@@ -147,7 +225,8 @@ function resolvedReference(item:HadithUnlockedItem, requested:HadithReference):H
 
 function gradeTextAndGrader(raw: unknown, item: HadithUnlockedItem): { text?: string; grader?: string } {
   const obj = isRecord(raw) ? raw as HadithUnlockedGradeLike : undefined;
-  let text = str(obj?.grade_en) ?? str(obj?.grade) ?? str(item.grade_grade_en) ?? str(item.grade_grade);
+  let text = (typeof raw === 'string' ? str(raw) : undefined)
+    ?? str(obj?.grade_en) ?? str(obj?.grade) ?? str(item.grade_grade_en) ?? str(item.grade_grade) ?? str(item.gradeText);
   let grader = str(obj?.shortName_en) ?? str(obj?.grader_en) ?? str(obj?.name_en) ?? str(obj?.source_en)
     ?? str(item.grader_shortName_en) ?? str(item.grader_name_en) ?? str(item.graded_by_en)
     ?? str(obj?.shortName) ?? str(obj?.grader) ?? str(obj?.name) ?? str(obj?.source)
@@ -167,6 +246,7 @@ function gradeFromItem(item: HadithUnlockedItem): HadithGrade[] {
   const metadata = isRecord(item.metadata) ? item.metadata : undefined;
   if (Array.isArray(metadata?.grades)) rawGrades.push(...(metadata.grades as unknown[]));
   if (item.grade !== undefined) rawGrades.push(item.grade);
+  if (str(item.gradeText)) rawGrades.push(item.gradeText);
   if (!rawGrades.length && (str(item.grade_grade_en) || str(item.grade_grade))) rawGrades.push(item);
   const out: HadithGrade[]=[]; const seen=new Set<string>();
   for (const raw of rawGrades) {
@@ -239,8 +319,24 @@ export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithRe
 
 export function parseHadithUnlockedResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
   const item = pickItem(raw, reference);
+  if(!item) return emptyHadithResult(reference, collection, sourceUrl);
+  return formatHadithItem(item, reference, collection, sourceUrl);
+}
+
+/** Parse one Hadith using a book index built once by the provider. */
+export function parseHadithUnlockedBookIndex(index: HadithUnlockedBookIndex, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
+  const item = pickHadithFromIndex(index, reference);
+  if(!item) return emptyHadithResult(reference, collection, sourceUrl);
+  return formatHadithItem(item, reference, collection, sourceUrl);
+}
+
+function emptyHadithResult(reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
   const collectionName=decodeEntities(collection.name);
-  if(!item) return {kind:'hadith',reference,collectionName,grades:[],source:{providerId:collection.providerId,providerName:'Hadith Unlocked',sourceUrl,retrievedAt:new Date().toISOString(),collectionId:collection.id,collectionName}};
+  return {kind:'hadith',reference,collectionName,grades:[],source:{providerId:collection.providerId,providerName:'Hadith Unlocked',sourceUrl,retrievedAt:new Date().toISOString(),collectionId:collection.id,collectionName}};
+}
+
+function formatHadithItem(item: HadithUnlockedItem, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
+  const collectionName=decodeEntities(collection.name);
   const result:HadithResult={kind:'hadith',reference:resolvedReference(item,reference),collectionName,grades:gradeFromItem(item),source:{providerId:collection.providerId,providerName:'Hadith Unlocked',sourceUrl,retrievedAt:new Date().toISOString(),collectionId:collection.id,collectionName}};
   // Downloaded books escape the isnad separator as `&gt;`; online responses do not.
   const text=(value:string|undefined)=>value ? decodeEntities(value) : undefined;

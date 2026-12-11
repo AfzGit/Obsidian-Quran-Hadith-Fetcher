@@ -31,4 +31,10 @@ export const HADITH_UNLOCKED_COLLECTIONS: readonly CollectionDefinition[] = [
   {id:'tabarani-awsat',name:"Al-Mu'jam Al-Awsat",providerId:'hadith-unlocked',author:'Abu Al-Qasim Sulayman Ibn Ahmad Al-Tabarani'},
   {id:'tabarani',name:"Al-Mu'jam Al-Kabir",providerId:'hadith-unlocked',author:'Abu Al-Qasim Sulayman Ibn Ahmad Al-Tabarani'},
   {id:'suyuti',name:'Suyuti',providerId:'hadith-unlocked',author:'Jalal Al-Din Abd Al-Rahman Ibn Abi Bakr Al-Suyuti'},
+  {id:'yawm-laylah',name:'Morning and Evening Routines by Nasai',providerId:'hadith-unlocked',author:'Abu Abd al-Rahman Ahmad al-Nasai'},
+  {id:'nawawi40',name:'Forty Hadith of al-Nawawi',providerId:'hadith-unlocked',author:'Abu Zakariyya Yahya b. Sharaf al-Nawawi'},
+  {id:'adhkar',name:'Book of Adhkar by Nawawi',providerId:'hadith-unlocked',author:'Abu Zakariyya Yahya b. Sharaf al-Nawawi'},
+  {id:'mujtaba',name:'al-Mujtaba: Morning and Evening Daily Routines',providerId:'hadith-unlocked',author:'Ali Hasan Faraj al-Rubi'},
+  {id:'mishkat',name:'Mishkat al-Masabih',providerId:'hadith-unlocked',author:'Muhammad b. Abdullah al-Khatib al-Tabrizi'},
+  {id:'shuab',name:'Shuab al-Iman',providerId:'hadith-unlocked',author:'Abu Bakr al-Bayhaqi'},
 ];

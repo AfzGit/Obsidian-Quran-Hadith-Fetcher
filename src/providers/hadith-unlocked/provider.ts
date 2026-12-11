@@ -3,7 +3,8 @@ import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapab
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
-import { hadithUnlockedMcpErrorMessage, parseHadithUnlockedMcpResponse, parseHadithUnlockedResponse } from './parser';
+import { buildHadithUnlockedBookIndex, hadithUnlockedMcpErrorMessage, parseHadithUnlockedBookIndex, parseHadithUnlockedMcpResponse, parseHadithUnlockedResponse } from './parser';
+import type { HadithUnlockedBookIndex } from './parser';
 import { HADITH_UNLOCKED_COLLECTIONS } from './collections';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort } from '../../core/cache';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
@@ -20,6 +21,7 @@ export class HadithUnlockedProvider implements HadithProvider {
   private readonly cache = new MemoryCacheStore();
   private readonly hadithLoads = new SingleFlight<HadithResult>();
   private readonly installedBooks = new Map<string, { revision: string | null | undefined; data: unknown }>();
+  private readonly indexes = new Map<string, { source: unknown; index: HadithUnlockedBookIndex }>();
   private readonly maxMemoryBooks = 2;
   private collectionsCache: CollectionDefinition[] | null = null;
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, private readonly offline?: OfflineDatabaseStore) {}
@@ -58,6 +60,7 @@ export class HadithUnlockedProvider implements HadithProvider {
     const revision = caching && store.revision ? await store.revision(databaseId) : undefined;
     if (!caching) {
       this.installedBooks.clear();
+      this.indexes.clear();
       const data = await store.getJson<unknown>(databaseId, 'book');
       return data ?? null;
     }
@@ -70,11 +73,13 @@ export class HadithUnlockedProvider implements HadithProvider {
     }
     if (revision === null) {
       this.installedBooks.delete(collectionId);
+      this.indexes.delete(collectionId);
       return null;
     }
     const data = await store.getJson<unknown>(databaseId, 'book');
     if (data === null || data === undefined) {
       this.installedBooks.delete(collectionId);
+      this.indexes.delete(collectionId);
       return null;
     }
     this.installedBooks.set(collectionId, { revision, data });
@@ -82,13 +87,42 @@ export class HadithUnlockedProvider implements HadithProvider {
       const oldest = this.installedBooks.keys().next().value;
       if (oldest === undefined) break;
       this.installedBooks.delete(oldest);
+      this.indexes.delete(oldest);
     }
     return data;
   }
 
-  private parseInstalled(raw: unknown, reference: HadithReference, collection: CollectionDefinition): HadithResult {
+  /**
+   * Build or reuse the flattening index for an installed book. Books are already
+   * cached by object identity, so a matching source means the index is current;
+   * rebuilding is synchronous, which keeps the check and the set atomic.
+   */
+  private indexBook(collectionId: string, raw: unknown): HadithUnlockedBookIndex | undefined {
+    const existing = this.indexes.get(collectionId);
+    if (existing && existing.source === raw) {
+      this.indexes.delete(collectionId);
+      this.indexes.set(collectionId, existing);
+      return existing.index;
+    }
+    const index = buildHadithUnlockedBookIndex(raw);
+    if (!index) {
+      this.indexes.delete(collectionId);
+      return undefined;
+    }
+    this.indexes.set(collectionId, { source: raw, index });
+    while (this.indexes.size > this.maxMemoryBooks) {
+      const oldest = this.indexes.keys().next().value;
+      if (oldest === undefined) break;
+      this.indexes.delete(oldest);
+    }
+    return index;
+  }
+
+  private parseInstalled(raw: unknown, reference: HadithReference, collection: CollectionDefinition, index?: HadithUnlockedBookIndex): HadithResult {
     const pageUrl = `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`;
-    const result = parseHadithUnlockedResponse(raw, reference, collection, pageUrl);
+    const result = index
+      ? parseHadithUnlockedBookIndex(index, reference, collection, pageUrl)
+      : parseHadithUnlockedResponse(raw, reference, collection, pageUrl);
     if (!result.arabic && !result.english) {
       throw new AppError(`Hadith ${reference.hadithNumber} was not found in the installed ${collection.name} offline database.`, 'parse');
     }
@@ -132,7 +166,7 @@ export class HadithUnlockedProvider implements HadithProvider {
       if(translation.providerId!==this.metadata.id || translation.id!=='en') throw new AppError('Translation is not supported by Hadith Unlocked.','validation');
 
       const offline = await this.loadInstalledBook(collection.id);
-      if(offline!==null&&offline!==undefined) return this.parseInstalled(offline, reference, collection);
+      if(offline!==null&&offline!==undefined) return this.parseInstalled(offline, reference, collection, this.indexBook(collection.id, offline));
       if (this.cacheEnabled()) {
         const cached = await this.cache.get<HadithResult>(key);
         if (cached) return structuredClone(cached.value);
@@ -158,9 +192,11 @@ export class HadithUnlockedProvider implements HadithProvider {
     // range from re-reading and re-parsing the same large file per number.
     const offline = await this.loadInstalledBook(collection.id);
     if (offline !== null && offline !== undefined) {
+      // Build the flattened index once, not once per Hadith in the range.
+      const index = this.indexBook(collection.id, offline);
       const results: HadithResult[] = [];
       for (let hadithNumber = reference.hadithNumber; hadithNumber <= end; hadithNumber++) {
-        results.push(this.parseInstalled(offline, {kind:'hadith',collectionId:reference.collectionId,hadithNumber}, collection));
+        results.push(this.parseInstalled(offline, {kind:'hadith',collectionId:reference.collectionId,hadithNumber}, collection, index));
       }
       return results;
     }
