@@ -75,7 +75,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 |---|---|
 | `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing, and bounded 403 response bodies for provider-specific fallbacks |
 | `operation.ts` | Cancels the previous user operation when a new one starts; prevents stale results from updating the editor |
-| `cache.ts` | Bounded LRU memory cache, single-flight network de-duplication, persistent cache abstractions, cache-key generation |
+| `cache.ts` | Shared provider-fair LRU cache, single-flight network de-duplication, persistent cache (single implementation, v2 writes with legacy v1 reads), cache-key generation |
+| `idle.ts` | Shared idle-unload policy: TTL reading, size threshold, and book-size estimate |
 | `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
 | `formatting.ts` | Converts domain results into Obsidian Markdown callouts and blocks |
 | `normalization.ts` | Salutations, transliteration, RA wording, and configurable replacement rules |
@@ -89,7 +90,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type |
 | `offline-search.ts` | Fuzzy, order-independent offline catalog search and `provider (Kind)` labels |
 | `offline-feedback.ts` | Download/install/remove notice text and source-domain helpers |
-| `offline-cache.ts` | Bounded in-memory cache for installed offline manifests and parsed parts |
+| `offline-cache.ts` | Installed manifest and parsed-part cache with estimated-heap accounting, platform budgets, idle sweep, and per-part invalidation |
 | `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
 | `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
 | `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |
@@ -161,11 +162,13 @@ Provider implementations own:
 
 - API endpoint selection.
 - Response parsing and text cleanup.
-- In-memory book caches and single-flight guards.
+- In-memory book caches and single-flight guards; whole-book providers also keep a per-book lookup index.
 - Optional persistent book caches.
 - Collection/translation metadata.
 - Offline database definitions.
 - Health-check endpoint choice.
+
+`main.ts` creates one `ProviderFairCacheStore` for every provider that caches results: 512 entries total with a 64-entry per-provider share. Single-flight guards stay per provider. Whole-book providers keep at most two books plus their indexes and accept an optional idle policy; `main.ts` runs a 15-second sweep that drops books unused past the setting and releases the matching parsed store part. `cacheEnabled=false` bypasses retention and clears the store’s parsed parts immediately.
 
 Providers do not format Markdown, mutate settings, or access the editor.
 
@@ -219,7 +222,7 @@ Installed manifests now also record `datasetVersion`, `datasetSha256`, and `data
 
 1. Validate the definition and part URLs.
 2. Download the gzipped dataset bundle into a temporary directory.
-3. Verify the compressed SHA-256, decompress with `DecompressionStream` or the bundled `fflate` fallback, parse the bundle, and validate every part.
+3. Verify the compressed SHA-256, decompress, parse the bundle, and validate every part. Compressed, decoded, and parsed copies are released per part before the next part is written.
 4. Write a manifest with sizes, optional SHA-256 hashes, and dataset metadata.
 5. Atomically rename the temporary directory into place, keeping the previous copy as a backup until success.
 6. Retry Windows/OneDrive filesystem operations and clean stale temporary/backup directories later.
@@ -228,7 +231,9 @@ On startup and before the first listing, `recoverInterruptedInstalls()` promotes
 
 Reads verify checksums lazily once per process. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
 
-Installed databases are authoritative over runtime and persistent caches.
+Parsed parts are budgeted by estimated heap (`JSON bytes × 2`): 64 MB / 12 parts on desktop and 24 MB / 6 parts on mobile, with 1 MB / 512 KB idle thresholds. A part larger than the budget is returned for the current request but never retained. Idle parts are removed by a lazy check on access and by the 15-second sweep; `releaseCachedPart(databaseId, partId)` lets a provider drop one parsed part without removing the installed copy.
+
+Installed databases are authoritative over runtime and persistent caches. `ObsidianPersistentJsonStore` delegates to the core `PersistentJsonCache`, so new cache files use the v2 key-bearing format; legacy v1 files remain readable and their embedded key is verified when present.
 
 Provider databases are delivered as one gzipped JSON bundle from the rolling `data` release:
 

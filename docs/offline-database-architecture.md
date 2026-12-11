@@ -137,9 +137,9 @@ Examples:
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-json`, `hadith-datasets`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.
 
-`src/core/offline-cache.ts` `OfflineDatabaseMemoryCache` caches parsed manifests and parts in memory, keyed by a manifest revision (`installedAt:sizeBytes`). The published catalog is cached separately in `offline-catalog.json` for 30 days; `src/main.ts` never blocks on it when opening the manager.
+`src/core/offline-cache.ts` `OfflineDatabaseMemoryCache` caches parsed manifests and parts in memory, keyed by a manifest revision (`installedAt:sizeBytes`). Part cost is `JSON bytes × 2` (estimated heap); desktop keeps 64 MB / 12 parts and mobile 24 MB / 6 parts. A part above the budget is served but not retained. Parts idle beyond the configured TTL and above a small size threshold are dropped lazily on access and by the 15-second sweep; providers can also release one part explicitly after building their own index. The published catalog is cached separately in `offline-catalog.json` for 30 days; `src/main.ts` never blocks on it when opening the manager.
 
-Range caps protect upstream web resources only. Providers call `assertRangeSize()` only when the requested data is not already installed; `isOfflineDatabaseInstalled()` in `src/core/offline-access.ts` performs the cheap installed-ID check. Offline Hadith ranges above 200 and Quran/Tafsir ranges above 300 therefore remain usable.
+Range caps protect upstream web resources only. Providers call `assertRangeSize()` only when the requested data is not already installed; `isOfflineDatabaseInstalled()` in `src/core/offline-access.ts` performs the cheap installed-ID check. Offline provider ranges above 200 and Quran/Tafsir ranges above 300 therefore remain usable, but the main fetch layer still applies a hard 500-per-request ceiling to every Hadith request so a preview cannot expand unboundedly.
 
 ## 7. Settings persistence
 
@@ -147,8 +147,9 @@ Range caps protect upstream web resources only. Providers call `assertRangeSize(
 
 - `offlineLanguageFilter` (default `all`)
 - `promptHadithBookDownload` (default `true`)
+- `idleUnloadMinutes` (default `5`; `0` disables idle unloading)
 
-`DEFAULT_SETTINGS.schemaVersion` is `18`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`. Offline database installation does not use either provider cache.
+`DEFAULT_SETTINGS.schemaVersion` is `19`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`, which delegates to the core cache and writes the v2 format. Offline database installation does not use either provider cache.
 
 ## 8. Manifest implementation summary
 

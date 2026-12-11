@@ -25,7 +25,7 @@ Run these commands in the command palette (`Ctrl-p`)
 | All-in-one fetcher | Open the combined Quran/Hadith fetcher dialog. Quran and Hadith providers can be changed directly above the reference controls. |
 | Open All-in-one fetcher in a new tab | Open the combined fetcher as a workspace tab, with the book/reference controls and live preview shown together. |
 
-> Fetching is limited to 30 Ayaat and 15 Ahadith to prevent accidental fetches and resource usage. These can easily be modified in the settings. The limits do not apply when the request is served from an installed offline database, a provider's runtime cache, or a persistent book cache, or when using Sunnah.com (December dataset). Provider-level range caps also apply only to online requests, so large ranges remain available from downloaded or cached data.
+> Fetching is limited to 30 Ayaat and 15 Ahadith to prevent accidental fetches and resource usage. These can easily be modified in the settings. The limit is an online allowance: requests served from installed offline databases or provider caches may exceed the configured value, up to the fixed **500 per-fetch ceiling**. Provider range caps also apply only to online requests. Unused installed books can be unloaded from memory automatically; see **Unload unused books after**.
 
 ## Gallery
 
@@ -76,7 +76,7 @@ Lists used to choose providers, translations, Surahs, or Hadith collections supp
 
 ### Keyboard access keys
 
-Plugin dialogs and the All-in-one workspace tab support access-key navigation. Hold **Alt** on Windows or Linux (or **Option** on macOS) to underline the shortcut letter on buttons, fields, selects, and toggles, then press that letter to focus or activate the control. Activating a list opens its drop-down immediately. Underlines disappear when the modifier is released.
+Plugin dialogs and the All-in-one workspace tab support access-key navigation. Hold **Alt** on Windows or Linux (or **Option** on macOS) to underline the shortcut letter on buttons, fields, selects, and toggles, then press that letter to focus or activate the control. Activating a list opens its drop-down immediately. Underlines disappear when the modifier is released. Clicking blank space inside a dialog keeps the keys working by returning focus to the dialog.
 
 On macOS, hold Option briefly before pressing the letter so native Option+letter character input is not intercepted. Access keys are disabled on mobile, and **Alt+J/K** stays reserved for suggestion-list navigation. Every control also remains reachable with Tab/Shift+Tab and Enter/Space, and assigned shortcuts are exposed to assistive technology through `aria-keyshortcuts`.
 
@@ -115,13 +115,13 @@ These commands can be enabled from the settings
 
 # Settings and commands
 
-Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, debug mode, access-key behavior, provider health checks, offline database management, and command-palette visibility. Fetch limits apply only to online requests; installed offline databases and Sunnah.com (December dataset) are not limited. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
+Settings include provider and translation selection, Quran and Hadith link destinations, formatting, text conversions, range limits, cache control, idle unloading, debug mode, access-key behavior, provider health checks, offline database management, and command-palette visibility. Fetch limits apply to online requests; installed or cached results may exceed the configured value up to the fixed 500-per-fetch ceiling. Settings are grouped into **Providers**, **Formatting**, **Text Conversions**, and **General** tabs with section icons; the active tab and scroll position are preserved while changing options.
 
 The two fetch commands, both All-in-one fetcher commands, and provider health check are enabled by default, along with salutation normalization. Other provider-selection, offline-management, and conversion commands are available in the command palette and can be enabled or disabled in **Command palette commands**.
 
 ## Providers
 
-Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change the Quran, Hadith, and Tafsir providers directly from its Quran or Hadith tab. Available translations and collections depend on the selected provider.
+Quran and Hadith providers are selected independently in **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher also lets you change the Quran, Hadith, and Tafsir providers directly from its Quran or Hadith tab. Available translations and collections depend on the selected provider. **Set Quran content provider** marks providers with a **⬇️** when every published Quran dataset for that provider is installed, or **~⬇️** when only some of them are.
 
 **Network use:** Fetching a passage sends its selected Quran/Hadith reference and translation choice to the selected provider. Loading catalogs and installing offline databases request the rolling **data** release assets; discovery uses the static `manifest.json` rather than the GitHub REST API. Offline installs never contact provider URLs. Health checks contact each configured provider. These requests retrieve passage content, metadata, or offline data. The plugin does not send the note body. When a request fails, the notification names the online resource and includes the HTTP status or error code.
 
@@ -135,7 +135,7 @@ Quran and Hadith providers are selected independently in **Settings → Provider
 | Quran  | [Quranpedia](https://api.quranpedia.net/)                           | Arabic text and translations from its translation catalogue, including translation footnotes.                     |
 | Quran  | [QuranEnc](https://quranenc.com/en/home)                            | Arabic text and English translations, including translation footnotes.                                           |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api)             | Collections and translations from its edition catalog, with Arabic and translation editions retrieved separately. If jsDelivr refuses an edition for exceeding its 150 MB package limit, the same edition path is retried through GitHub raw. |
-| Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | Its supported collection catalog and English translation.                                                         |
+| Hadith | [Hadith Unlocked](https://hadithunlocked.com)                       | All 36 supported books with Arabic and English text. Every book is also published as a downloadable offline dataset. |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json)            | 17 books from the pinned `hadith-json` v1.2.0 dataset, with Arabic and English text. Uses [Sunnah.com](https://www.sunnah.com) data (e.g., using 204a for Sahih Muslim). |
 | Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six major books from a pinned dataset snapshot with Arabic, English, grading, and a direct Sunnah.com reference link for each Hadith. |
 | Hadith | [Sunnah.com (December dataset)](https://sunnah.com) | 17 books from the newest published Sunnah.com snapshot with Arabic text, every translation column present in the snapshot (English is the default), grading, and direct Sunnah.com links. Smart Download installs each book on demand from the plugin's GitHub releases, then reads it entirely offline. |
@@ -164,7 +164,9 @@ Open **Settings → Offline databases → Manage** or run **Manage offline datab
 
 Where a provider has a relevant installed database, it checks local data before its runtime cache or network source. Offline coverage depends on which datasets and translations you install. The plugin validates downloaded parts as JSON data and installs a database as a unit; cancelled or failed replacement keeps the prior installed copy. Gzipped JSON bundles are decompressed once during install.
 
-Most provider result caches are bounded, in-memory caches and can be disabled in settings. Hadith JSON and Hadith Datasets are book-oriented: their first online lookup for a book downloads the complete book, then keeps a bounded set in memory and a persistent copy on disk when caching is enabled. Installing that book as an offline database avoids the online download.
+Most provider result caches are bounded, in-memory caches and can be disabled in settings. A single shared cache holds at most 512 results across providers, with a 64-entry share for each provider so one provider cannot evict the rest. Hadith JSON and Hadith Datasets are book-oriented: their first online lookup for a book downloads the complete book, then keeps a bounded set in memory and a persistent copy on disk when caching is enabled. Installing that book as an offline database avoids the online download.
+
+Parsed offline data is budgeted by estimated heap size (64 MB on desktop, 24 MB on mobile), and **Unload unused books after** under **Settings → General** (default 5 minutes, decimals allowed, `0` disables) drops installed books that have not been used for that long. The next fetch reloads them from disk; nothing is deleted. Turning off **Cache fetched content** also frees parsed offline data immediately.
 
 ## Output and text conversions
 
