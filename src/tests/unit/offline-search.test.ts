@@ -141,6 +141,19 @@ test('offline root-word search still rejects tokens with no match', () => {
   assert.equal(offlineSearchMatches(furqan, 'فرق missing'), false);
 });
 
+test('surah picker search matches Arabic roots against surah names', () => {
+  // Item text as built by QuranSurahModal.getItemText: zero-padded number + name.
+  const furqan = '025 Al-Furqan';
+  assert.equal(offlineSearchMatches(furqan, 'frq'), true);
+  assert.equal(offlineSearchMatches(furqan, 'فرق'), true);
+  assert.equal(offlineSearchMatches(furqan, 'furqan'), true);
+  assert.equal(offlineSearchMatches(furqan, '25 frq'), true);
+  assert.equal(offlineSearchMatches(furqan, 'frq 25'), true);
+  assert.equal(offlineSearchMatches('002 Al-Baqarah', 'bqr'), true);
+  assert.equal(offlineSearchMatches(furqan, 'xyz'), false);
+  assert.equal(offlineSearchMatches('036 Ya-Sin', 'frq'), false);
+});
+
 test('offline search text excludes descriptions and includes provider kind', () => {
   const text = offlineSearchText({
     label: 'The Forty Hadith of Imam Nawawi',

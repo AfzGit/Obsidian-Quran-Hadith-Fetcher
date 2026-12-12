@@ -48,7 +48,10 @@ function isEnterSubmitTarget(event:KeyboardEvent):boolean{
  * Keep list search deterministic and ordered. Unlike Obsidian's fuzzy ranking,
  * matches are returned in the same alphanumeric order as the underlying list, so
  * a query such as "4" puts "004" before "040" instead of letting fuzzy scoring
- * reorder the options.
+ * reorder the options. Matching itself delegates to offlineSearchMatches so
+ * root-style queries ("frq" for Al-Furqan, Arabic roots, diacritic variants)
+ * match too; the highlight ranges below still come from plain substring hits,
+ * so a root-only match simply has no highlighted range.
  */
 function searchableSuggestions<T>(items:readonly T[],query:string,getText:(item:T)=>string):FuzzyMatch<T>[]{
   const tokens=normalizeChoiceText(query).split(/\s+/u).filter(Boolean);
@@ -57,7 +60,7 @@ function searchableSuggestions<T>(items:readonly T[],query:string,getText:(item:
   const prepared=items.map(item=>{const text=getText(item);return {item,text,normalized:normalizeChoiceText(text)};});
   const matches:Array<{item:T;text:string;match:SearchResult}>=[];
   for(const {item,text,normalized} of prepared){
-    if(tokens.length && !tokens.every(token=>normalized.includes(token))) continue;
+    if(tokens.length && !offlineSearchMatches(normalized,query)) continue;
     const ranges:SearchResult['matches']=[];
     for(const token of tokens){
       let index=normalized.indexOf(token);

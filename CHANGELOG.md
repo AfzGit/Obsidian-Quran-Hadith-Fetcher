@@ -3,7 +3,7 @@
 ## 2.1.2
 
 - Ayah formatting now offers three layouts — Line by line, Merge Ayahs, and Side-by-side using tables — each showing only its own options (Alternate, Numbering, Mushaf-like, and Arabic/English/Both number styles, including a new Merge option that uses Arabic numbers for the Quran text and English numbers for the translation). Layouts saved before this release keep producing the same output.
-- Offline database search now matches Arabic roots across scripts and diacritics (for example, فرق or frq finds Al-Furqan), on top of the existing fuzzy search.
+- Search now matches Arabic roots across scripts and diacritics (for example, فرق or frq finds Al-Furqan in the surah picker), on top of the existing fuzzy search in the surah, collection, and offline database pickers.
 - Fixed salutations not converting to ﷺ in downloaded QuranEnc text such as Al-Furqan 25:27: Quran Arabic text now goes through salutation normalization, and forms with a trailing footnote marker (…وسلم).[3]) and the Urdu-script صلی اللہ علیہ وسلم are recognized as well.
 
 ## 2.1.1
