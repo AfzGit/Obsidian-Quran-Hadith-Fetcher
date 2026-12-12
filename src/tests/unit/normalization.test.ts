@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeBlessing, normalizeArabicBlessing, normalizeStandaloneRa, applyEnglishReplacements, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, convertToRomanEnglish, modifyCodeSyntax, parseCustomReplacementRulesJson, serializeCustomReplacementRules, DEFAULT_REPLACEMENT_RULES } from '../../core/normalization';
+import { normalizeBlessing, normalizeArabicBlessing, normalizeStandaloneRa, applyEnglishReplacements, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, transformFetchedQuranAyah, convertToRomanEnglish, modifyCodeSyntax, parseCustomReplacementRulesJson, serializeCustomReplacementRules, DEFAULT_REPLACEMENT_RULES } from '../../core/normalization';
 
 const ALL_RULES=DEFAULT_REPLACEMENT_RULES.map(rule=>({...rule,enabled:true}));
 
@@ -298,4 +298,120 @@ test('Arabic normalization still applies NFKC when no salutation is present', ()
 test('multiple Arabic salutations are replaced in one pass', () => {
   assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم صلى الله عليه وسلم'), 'ﷺ ﷺ');
   assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم، صلى الله عليه وسلم'), 'ﷺ، ﷺ');
+});
+
+test('fetched Quran ayah normalizes Arabic, translation, and footnotes', () => {
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: false,
+    romanEnglish: false,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  const ayah = {
+    reference: { kind: 'quran' as const, surah: 25, startAyah: 27, endAyah: 27 },
+    arabic: 'وَقَالَ رَسُولُ اللهِ صلى الله عليه وسلم',
+    translation: { id: 'english_hilali_khan', language: 'en', name: 'Hilali and Khan', text: 'Muhammad SAW said Lord in Verse', providerId: 'quranenc' },
+    footnotes: [{ number: 3, text: 'The Prophet peace be upon him said' }],
+  };
+  const out = transformFetchedQuranAyah(ayah, options);
+  assert.equal(out.arabic, 'وَقَالَ رَسُولُ اللهِ ﷺ');
+  assert.equal(out.translation?.text, 'Muhammad ﷺ said Rabb in Ayah');
+  assert.equal(out.footnotes?.[0]?.text, 'The Prophet ﷺ said');
+  // Provider-owned objects stay untouched.
+  assert.equal(ayah.arabic, 'وَقَالَ رَسُولُ اللهِ صلى الله عليه وسلم');
+  assert.equal(ayah.translation.text, 'Muhammad SAW said Lord in Verse');
+  assert.equal(ayah.footnotes[0]!.text, 'The Prophet peace be upon him said');
+  assert.notEqual(out, ayah);
+  assert.notEqual(out.translation, ayah.translation);
+  assert.notEqual(out.footnotes, ayah.footnotes);
+});
+
+test('fetched Quran ayah Arabic normalization respects master and blessing toggles', () => {
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: false,
+    romanEnglish: false,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  const ayah = {
+    arabic: 'قَالَ رَسُولُ اللهِ صلى الله عليه وسلم',
+    translation: { text: 'Muhammad SAW said' },
+    footnotes: [{ text: 'SAW' }],
+  };
+  const off = transformFetchedQuranAyah(ayah, { ...options, textConversionsEnabled: false });
+  assert.equal(off.arabic, ayah.arabic);
+  assert.equal(off.translation?.text, ayah.translation.text);
+  assert.equal(off.footnotes?.[0]?.text, ayah.footnotes[0]?.text);
+
+  const noBlessing = transformFetchedQuranAyah(ayah, { ...options, blessingNormalization: false });
+  assert.equal(noBlessing.arabic, ayah.arabic);
+  assert.equal(noBlessing.translation?.text, 'Muhammad SAW said');
+  assert.equal(noBlessing.footnotes?.[0]?.text, 'SAW');
+});
+
+test('fetched Quran ayah normalization preserves existing ﷺ blessings', () => {
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: false,
+    romanEnglish: false,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  const ayah = {
+    arabic: 'قَالَ رَسُولُ اللهِ ﷺ',
+    translation: { text: 'Muhammad ﷺ said' },
+    footnotes: [{ text: '(ﷺ)' }],
+  };
+  const out = transformFetchedQuranAyah(ayah, options);
+  assert.equal(out.arabic, 'قَالَ رَسُولُ اللهِ ﷺ');
+  assert.equal(out.translation?.text, 'Muhammad ﷺ said');
+  assert.equal(out.footnotes?.[0]?.text, '(ﷺ)');
+  assert.equal(transformFetchedQuranAyah({ arabic: 'قَالَ رَسُولُ اللهِ (ﷺ)' }, options).arabic, 'قَالَ رَسُولُ اللهِ (ﷺ)');
+  assert.deepEqual(transformFetchedQuranAyah({}, options), {});
+});
+
+test('Hilali-Khan salutation with trailing footnote marker converts and preserves the marker', () => {
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: true,
+    romanEnglish: true,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  const input = 'he will say: "Oh! Would that I had taken a path with the Messenger (Muhammad صلى الله عليه وسلم).[3]';
+  assert.equal(
+    transformFetchedEnglishText(input, options),
+    'he will say: "Oh! Would that I had taken a path with the Messenger (Muhammad ﷺ).[3]',
+  );
+});
+
+test('Urdu-script salutation converts through the English pipeline', () => {
+  const options = {
+    textConversionsEnabled: true,
+    blessingNormalization: true,
+    raNormalization: true,
+    romanEnglish: true,
+    codeSyntaxMode: 'none' as const,
+    replacementRules: DEFAULT_REPLACEMENT_RULES,
+  };
+  assert.equal(normalizeBlessing('رسول (صلی اللہ علیہ وسلم) کی'), 'رسول (ﷺ) کی');
+  assert.equal(normalizeArabicBlessing('رسول صلی اللہ علیہ وسلم کی'), 'رسول ﷺ کی');
+  assert.equal(
+    transformFetchedEnglishText('رسول (صلی اللہ علیہ وسلم) کی راه اختیار کی ہوتی', options),
+    'رسول (ﷺ) کی راه اختیار کی ہوتی',
+  );
+});
+
+test('Arabic salutation with trailing footnote marker converts and preserves the marker', () => {
+  assert.equal(normalizeArabicBlessing('قال رسول الله صلى الله عليه وسلم.[1]'), 'قال رسول الله ﷺ.[1]');
+  assert.equal(
+    transformFetchedArabicText('صلى الله عليه وسلم.[1]', { textConversionsEnabled: true, blessingNormalization: true }),
+    'ﷺ.[1]',
+  );
 });

@@ -1,5 +1,5 @@
 const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FF]/g;
-const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا' };
+const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', '\u0649': '\u064A', '\u06CC': '\u064A', '\u06C1': '\u0647' };
 // Tatweel and the marks that can split the Arabic salutation phrase. Keep the
 // tatweel after every combining mark: a mark written directly after a base
 // character combines with it and is flagged by the community-plugin review.
@@ -11,16 +11,18 @@ function normalizeArabicToken(token: string): string {
   return token
     .replace(ARABIC_MARKS, '')
     .replace(/[ـ]/g, '')
-    .replace(/[ٱأإآ]/g, (character) => ARABIC_CANONICAL_MAP[character] ?? character)
+    .replace(/[\u0649\u06CC\u06C1ٱأإآ]/g, (character) => ARABIC_CANONICAL_MAP[character] ?? character)
     .replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
 }
 
-// Arabic salutations currently recognized:
+// Arabic salutations currently recognized (tokens are stored in canonical
+// form: ى U+0649 and Urdu ی U+06CC fold to ي, Urdu ھ U+06C1 folds to ه):
 //   • صلى الله عليه وسلم       → ﷺ
 //   • صلى الله عليه و سلم      → ﷺ
+//   • صلی اللہ علیہ وسلم (Urdu script) → ﷺ
 const ARABIC_PHRASES = [
-  ['صلى', 'الله', 'عليه', 'وسلم'],
-  ['صلى', 'الله', 'عليه', 'و', 'سلم'],
+  ['صلي', 'الله', 'عليه', 'وسلم'],
+  ['صلي', 'الله', 'عليه', 'و', 'سلم'],
 ];
 
 function protectExistingBlessings(text: string): { text: string; tokens: string[] } {
@@ -41,9 +43,14 @@ function normalizeArabicBlessingCore(text: string, restoreExisting = true, prote
   // Nothing to normalize unless a salutation marker or a protected placeholder is
   // present. The probe ignores the marks and tatweel that can sit between the
   // letters of the same phrase, so a fully vowelled source still takes the slow
-  // path. Returning the same NFKC-normalized text skips tokenization, which is
-  // the expensive part of this pipeline for ordinary Arabic prose.
-  if (!text.replace(SALUTATION_PROBE_MARKS, '').includes('صلى') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) {
+  // path. It also folds the Arabic/Urdu yeh and heh variants (see the canonical
+  // map) so Urdu-script salutations take the slow path too. Returning the same
+  // NFKC-normalized text skips tokenization, which is the expensive part of
+  // this pipeline for ordinary Arabic prose.
+  const probeText = text
+    .replace(SALUTATION_PROBE_MARKS, '')
+    .replace(/[\u0649\u06CC\u06C1]/g, (character) => ARABIC_CANONICAL_MAP[character] ?? character);
+  if (!probeText.includes('صلي') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) {
     return text.normalize('NFKC');
   }
   // Existing ﷺ and (ﷺ) are protected before NFKC so source text is preserved.
@@ -53,8 +60,11 @@ function normalizeArabicBlessingCore(text: string, restoreExisting = true, prote
     const raw = m[0];
     let leftTrim = 0;
     let rightTrim = raw.length;
-    while (leftTrim < rightTrim && /[\p{P}\p{S}]/u.test(raw[leftTrim]!)) leftTrim++;
-    while (rightTrim > leftTrim && /[\p{P}\p{S}]/u.test(raw[rightTrim - 1]!)) rightTrim--;
+    // The core is only used for phrase matching, so trim every edge character
+    // that is not a letter or mark (e.g. the `).[3]` in `وسلم).[3]`); the
+    // replacement span ends after the last letter, preserving that debris.
+    while (leftTrim < rightTrim && !/[\p{L}\p{M}]/u.test(raw[leftTrim]!)) leftTrim++;
+    while (rightTrim > leftTrim && !/[\p{L}\p{M}]/u.test(raw[rightTrim - 1]!)) rightTrim--;
     return {
       raw,
       start: (m.index ?? 0) + leftTrim,
@@ -566,4 +576,32 @@ export function transformFetchedHadithGrades<T extends NormalizableHadithGrade>(
 export function transformFetchedArabicText(text: string, options: Pick<FetchedTextTransformOptions, 'textConversionsEnabled' | 'blessingNormalization'>): string {
   if (!options.textConversionsEnabled || !options.blessingNormalization) return text;
   return normalizeArabicBlessing(text);
+}
+
+export interface NormalizableQuranFootnote {
+  text: string;
+}
+
+export interface NormalizableQuranTranslation {
+  text: string;
+}
+
+export interface NormalizableQuranAyah {
+  arabic?: string;
+  translation?: NormalizableQuranTranslation;
+  footnotes?: NormalizableQuranFootnote[];
+}
+
+/**
+ * Apply the fetched-text transformations to one Quran ayah: Arabic salutation
+ * normalization to the Arabic text, and the English pipeline to its translation
+ * and footnotes. Returns a copy so provider-owned objects stay untouched.
+ */
+export function transformFetchedQuranAyah<T extends NormalizableQuranAyah>(ayah: T, options: FetchedTextTransformOptions): T {
+  return {
+    ...ayah,
+    ...(ayah.arabic !== undefined ? { arabic: transformFetchedArabicText(ayah.arabic, options) } : {}),
+    ...(ayah.translation ? { translation: { ...ayah.translation, text: transformFetchedEnglishText(ayah.translation.text, options) } } : {}),
+    ...(ayah.footnotes ? { footnotes: ayah.footnotes.map(footnote => ({ ...footnote, text: transformFetchedEnglishText(footnote.text, options) })) } : {}),
+  };
 }

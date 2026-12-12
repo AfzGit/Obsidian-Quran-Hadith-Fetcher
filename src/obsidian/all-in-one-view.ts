@@ -2,7 +2,7 @@ import { Component, ItemView, MarkdownRenderer, Notice, Setting, setIcon, type T
 import { SURAH_NAMES } from '../core/quran';
 import { formatHadithCollectionLabel, hadithCollectionOrder } from '../core/catalog';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
-import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference, TafsirDefinition } from '../domain/models';
+import type { CollectionDefinition, HadithReference, OutputOptions, QuranMergeNumbering, QuranRangeBase, QuranReference, QuranTableNumbering, TafsirDefinition } from '../domain/models';
 import { groupTafsirDefinitions, type TafsirGroup } from '../core/tafsir';
 import { languageName, languageTextLabel } from '../core/languages';
 import type { PreviewNavigation, PreviewTarget } from './modals';
@@ -258,16 +258,56 @@ export class AllInOneView extends ItemView {
     });
     void this.loadTafsirOptions(bookSelect,languageSelect);
     if(this.host.debugMode()) this.toggle(this.quranPane,'Debug text',()=>this.quranOptions.debugText,value=>{this.quranOptions.debugText=value;},()=>this.saveQuranOptions());
+    // Base dropdown plus per-base sub-settings, mirroring the modal version:
+    // each base keeps its own persisted choices, and every change saves.
+    let syncAyahSubSettings:()=>void=()=>{};
     const formattingSetting=new Setting(this.quranPane).setName('Ayah formatting');
     setSettingNameIcon(formattingSetting,'text');
     formattingSetting.addDropdown(dropdown=>dropdown
       .addOptions({
-        'line-by-line':'Line by line','merged':'Merge Ayahs','merged-mushaf':'Merge Ayahs (Mushaf-like)',
-        'alternate':'Alternate Arabic / English','alternate-numbered':'Alternate Arabic / English with Numbering','numbered':'Line by line with numbering',
-        'table-aligned':'Side-by-side using tables','table-aligned-numbered':'Side-by-side with n.o (AR)','table-aligned-numbered-alt':'Side-by-side with n.o (EN)',
+        'line-by-line':'Line by line',
+        'merge-ayahs':'Merge Ayahs',
+        'side-by-side-table':'Side-by-side using tables',
       })
-      .setValue(this.quranOptions.quranRangeMode)
-      .onChange(value=>{this.quranOptions.quranRangeMode=value as OutputOptions['quranRangeMode'];void this.saveQuranOptions();}));
+      .setValue(this.quranOptions.quranRangeBase)
+      .onChange(value=>{
+        this.quranOptions.quranRangeBase=value as QuranRangeBase;
+        syncAyahSubSettings();
+        void this.saveQuranOptions();
+      }));
+    const lineAlternateSetting=new Setting(this.quranPane).setName('Alternate')
+      .addToggle(toggle=>toggle.setValue(this.quranOptions.quranLineByLineAlternate).onChange(value=>{this.quranOptions.quranLineByLineAlternate=value;void this.saveQuranOptions();}));
+    const lineNumberingSetting=new Setting(this.quranPane).setName('Numbering')
+      .addToggle(toggle=>toggle.setValue(this.quranOptions.quranLineByLineNumbering).onChange(value=>{this.quranOptions.quranLineByLineNumbering=value;void this.saveQuranOptions();}));
+    const mergeMushafSetting=new Setting(this.quranPane).setName('Mushaf-like')
+      .addToggle(toggle=>toggle.setValue(this.quranOptions.quranMergeMushafLike).onChange(value=>{this.quranOptions.quranMergeMushafLike=value;void this.saveQuranOptions();}));
+    const mergeNumberingSetting=new Setting(this.quranPane).setName('Numbering')
+      .addDropdown(dropdown=>dropdown
+        .addOptions({
+          'off':'Off (no numbers)',
+          'arabic':'Arabic numbers',
+          'english':'English numbers',
+          'both':'Both Arabic and English numbers',
+        })
+        .setValue(this.quranOptions.quranMergeNumbering)
+        .onChange(value=>{this.quranOptions.quranMergeNumbering=value as QuranMergeNumbering;void this.saveQuranOptions();}));
+    const tableNumberingSetting=new Setting(this.quranPane).setName('Numbering')
+      .addDropdown(dropdown=>dropdown
+        .addOptions({
+          'off':'Off (no numbers)',
+          'arabic':'Arabic numbers',
+          'english':'English numbers',
+        })
+        .setValue(this.quranOptions.quranTableNumbering)
+        .onChange(value=>{this.quranOptions.quranTableNumbering=value as QuranTableNumbering;void this.saveQuranOptions();}));
+    syncAyahSubSettings=()=>{
+      lineAlternateSetting.settingEl.toggleClass('qhf-hidden',this.quranOptions.quranRangeBase!=='line-by-line');
+      lineNumberingSetting.settingEl.toggleClass('qhf-hidden',this.quranOptions.quranRangeBase!=='line-by-line');
+      mergeMushafSetting.settingEl.toggleClass('qhf-hidden',this.quranOptions.quranRangeBase!=='merge-ayahs');
+      mergeNumberingSetting.settingEl.toggleClass('qhf-hidden',this.quranOptions.quranRangeBase!=='merge-ayahs');
+      tableNumberingSetting.settingEl.toggleClass('qhf-hidden',this.quranOptions.quranRangeBase!=='side-by-side-table');
+    };
+    syncAyahSubSettings();
   }
 
   private renderHadithPane():void{
