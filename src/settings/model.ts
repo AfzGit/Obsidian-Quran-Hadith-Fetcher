@@ -1,7 +1,7 @@
 import { DEFAULT_FORMATTING, type FormattingConfig } from '../core/formatting';
 import { DEFAULT_REPLACEMENT_RULES, type ReplacementRule } from '../core/normalization';
 import { QURAN_WEBSITES, type HadithLinkDestination, type QuranWebsite } from '../core/url';
-import type { OutputOptions, QuranRangeMode } from '../domain/models';
+import type { OutputOptions, QuranMergeNumbering, QuranRangeBase, QuranTableNumbering } from '../domain/models';
 import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
 
 export interface Settings {
@@ -47,13 +47,17 @@ export interface Settings {
 
 export const DEFAULT_QURAN_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:false, link:true,
-  quranRangeMode:'line-by-line', quranFootnotes:false, tafsir:false,
+  quranRangeBase:'line-by-line', quranLineByLineAlternate:false, quranLineByLineNumbering:false,
+  quranMergeMushafLike:false, quranMergeNumbering:'both', quranTableNumbering:'off',
+  quranFootnotes:false, tafsir:false,
   hadithSeparateIsnad:true, debugText:true,
 };
 
 export const DEFAULT_HADITH_OPTIONS: OutputOptions = {
   arabic:true, english:true, grading:true, link:true,
-  quranRangeMode:'line-by-line', quranFootnotes:false, tafsir:false,
+  quranRangeBase:'line-by-line', quranLineByLineAlternate:false, quranLineByLineNumbering:false,
+  quranMergeMushafLike:false, quranMergeNumbering:'both', quranTableNumbering:'off',
+  quranFootnotes:false, tafsir:false,
   hadithSeparateIsnad:true, debugText:true,
 };
 
@@ -108,13 +112,58 @@ export const DEFAULT_SETTINGS: Settings = {
   lastAllInOneTab:'quran', lastAllInOneSurah:1, lastAllInOneAyah:'1', lastAllInOneBook:'', lastAllInOneReference:'1',
 };
 
-function normalizeOptions(raw:unknown, defaults:OutputOptions):OutputOptions {
-  const rawSource=raw && typeof raw==='object' ? raw as (Partial<OutputOptions> & {quranMergeAyahs?:boolean;hadithMarkSanad?:unknown}) : {};
-  const {hadithMarkSanad:_removedHadithMarkSanad, ...source}=rawSource;
+/** Flat range modes persisted before the base + sub-setting layout. */
+const LEGACY_QURAN_RANGE_MODES = ['line-by-line','merged','merged-mushaf','alternate','alternate-numbered','numbered','table-aligned','table-aligned-numbered','table-aligned-numbered-alt'] as const;
+type LegacyQuranRangeMode = (typeof LEGACY_QURAN_RANGE_MODES)[number];
+
+const QURAN_RANGE_BASES: readonly QuranRangeBase[] = ['line-by-line','merge-ayahs','side-by-side-table'];
+const QURAN_MERGE_NUMBERINGS: readonly QuranMergeNumbering[] = ['off','arabic','english','both'];
+const QURAN_TABLE_NUMBERINGS: readonly QuranTableNumbering[] = ['off','arabic','english'];
+
+/**
+ * Lossless mapping from a legacy flat mode to the new base + sub-settings.
+ * Old merged modes took their Arabic-block digit style from the global
+ * `arabicAyahNumbers` formatting setting (Arabic-Indic when true, Western
+ * when false; the translation block was always Western), so merge numbering
+ * maps to 'both' for cfg=true and 'english' for cfg=false. That global lives
+ * outside OutputOptions, so callers must pass its normalized value in.
+ */
+function migrateLegacyRangeMode(mode:LegacyQuranRangeMode, arabicAyahNumbers:boolean):Partial<OutputOptions> {
+  const mergeNumbering:QuranMergeNumbering = arabicAyahNumbers ? 'both' : 'english';
+  switch(mode){
+    case 'line-by-line': return {quranRangeBase:'line-by-line',quranLineByLineAlternate:false,quranLineByLineNumbering:false};
+    case 'numbered': return {quranRangeBase:'line-by-line',quranLineByLineAlternate:false,quranLineByLineNumbering:true};
+    case 'alternate': return {quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:false};
+    case 'alternate-numbered': return {quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:true};
+    case 'merged': return {quranRangeBase:'merge-ayahs',quranMergeMushafLike:false,quranMergeNumbering:mergeNumbering};
+    case 'merged-mushaf': return {quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:mergeNumbering};
+    case 'table-aligned': return {quranRangeBase:'side-by-side-table',quranTableNumbering:'off'};
+    case 'table-aligned-numbered': return {quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'};
+    case 'table-aligned-numbered-alt': return {quranRangeBase:'side-by-side-table',quranTableNumbering:'english'};
+  }
+}
+
+function normalizeOptions(raw:unknown, defaults:OutputOptions, arabicAyahNumbers:boolean=true):OutputOptions {
+  const rawSource=raw && typeof raw==='object' ? raw as (Partial<OutputOptions> & {quranMergeAyahs?:boolean;quranRangeMode?:unknown;hadithMarkSanad?:unknown}) : {};
+  const {hadithMarkSanad:_removedHadithMarkSanad, quranRangeMode:legacyRangeMode, quranMergeAyahs:legacyMergeAyahs, ...source}=rawSource;
+  const legacyMode:LegacyQuranRangeMode|undefined =
+    (LEGACY_QURAN_RANGE_MODES as readonly unknown[]).includes(legacyRangeMode) ? legacyRangeMode as LegacyQuranRangeMode
+    : legacyMergeAyahs === true ? 'merged'
+    : undefined;
+  // A still-present legacy flat mode wins over the new fields for its own
+  // base (and this migration strips it, so the choice is made exactly once).
+  const migrated = legacyMode ? migrateLegacyRangeMode(legacyMode, arabicAyahNumbers) : {};
+  const pickBase=(value:unknown):QuranRangeBase=>QURAN_RANGE_BASES.includes(value as QuranRangeBase) ? value as QuranRangeBase : defaults.quranRangeBase;
+  const pickMergeNumbering=(value:unknown):QuranMergeNumbering=>QURAN_MERGE_NUMBERINGS.includes(value as QuranMergeNumbering) ? value as QuranMergeNumbering : defaults.quranMergeNumbering;
+  const pickTableNumbering=(value:unknown):QuranTableNumbering=>QURAN_TABLE_NUMBERINGS.includes(value as QuranTableNumbering) ? value as QuranTableNumbering : defaults.quranTableNumbering;
+  const pickBoolean=(value:unknown,fallback:boolean):boolean=>typeof value==='boolean' ? value : fallback;
   return { ...defaults, ...source,
-    quranRangeMode:(['line-by-line','merged','merged-mushaf','alternate','alternate-numbered','numbered','table-aligned','table-aligned-numbered','table-aligned-numbered-alt'] as const).includes(source.quranRangeMode as QuranRangeMode)
-      ? source.quranRangeMode as QuranRangeMode
-      : source.quranMergeAyahs === true ? 'merged' : defaults.quranRangeMode,
+    quranRangeBase:migrated.quranRangeBase ?? pickBase(source.quranRangeBase),
+    quranLineByLineAlternate:migrated.quranLineByLineAlternate ?? pickBoolean(source.quranLineByLineAlternate, defaults.quranLineByLineAlternate),
+    quranLineByLineNumbering:migrated.quranLineByLineNumbering ?? pickBoolean(source.quranLineByLineNumbering, defaults.quranLineByLineNumbering),
+    quranMergeMushafLike:migrated.quranMergeMushafLike ?? pickBoolean(source.quranMergeMushafLike, defaults.quranMergeMushafLike),
+    quranMergeNumbering:migrated.quranMergeNumbering ?? pickMergeNumbering(source.quranMergeNumbering),
+    quranTableNumbering:migrated.quranTableNumbering ?? pickTableNumbering(source.quranTableNumbering),
     quranFootnotes:source.quranFootnotes === true,
     tafsir:source.tafsir === true,
     hadithSeparateIsnad:source.hadithSeparateIsnad !== false,
@@ -185,7 +234,7 @@ function normalizeFormatting(raw: FormattingConfig): FormattingConfig {
  */
 export function migrateSettings(raw:unknown):Settings {
   if(!raw || typeof raw!=='object') return structuredClone(DEFAULT_SETTINGS);
-  const rawSource=raw as Partial<Settings> & {schemaVersion?:number;arabicEnabled?:boolean;englishEnabled?:boolean;hadithGradingEnabled?:boolean;linkInsertion?:boolean;quranMergeAyahs?:boolean;quranRangeMode?:QuranRangeMode;rabbConversion?:boolean;romanEnglish?:boolean;romanEnglishAyat?:boolean;disableAllTextConversions?:boolean;accessKeysInAllInOneEnabled?:boolean;};
+  const rawSource=raw as Partial<Settings> & {schemaVersion?:number;arabicEnabled?:boolean;englishEnabled?:boolean;hadithGradingEnabled?:boolean;linkInsertion?:boolean;quranMergeAyahs?:boolean;quranRangeMode?:string;rabbConversion?:boolean;romanEnglish?:boolean;romanEnglishAyat?:boolean;disableAllTextConversions?:boolean;accessKeysInAllInOneEnabled?:boolean;};
   const {arabicEnabled:_arabicEnabled,englishEnabled:_englishEnabled,hadithGradingEnabled:_hadithGradingEnabled,linkInsertion:_linkInsertion,rabbConversion:_legacyRabbConversion,romanEnglish:_sourceRomanEnglish,romanEnglishAyat:_legacyRomanEnglishAyat,disableAllTextConversions:_legacyDisableAllTextConversions,accessKeysInAllInOneEnabled:_removedAccessKeysInAllInOne, ...source}=rawSource;
   const legacyApiHadithDefault=source.schemaVersion !== undefined && source.schemaVersion < 8 && source.hadithProvider === 'hadith-api';
   const removedHadithProvider=source.hadithProvider === 'kafela' || source.hadithProvider === 'sahih-al-bukhari';
@@ -226,6 +275,10 @@ export function migrateSettings(raw:unknown):Settings {
   if (source.schemaVersion === undefined || source.schemaVersion < 19) {
     for (const id of COMMANDS_ENABLED_IN_V19) migratedCommandVisibility[id] = true;
   }
+  // Legacy merged modes encode their Arabic-block digits in this global, so
+  // it must be normalized before normalizeOptions maps those modes losslessly.
+  const normalizedFormatting=normalizeFormatting({...DEFAULT_FORMATTING,...source.formatting});
+  const arabicAyahNumbers=Boolean(normalizedFormatting.arabicAyahNumbers);
   return {
     ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:19, quranProvider:legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : (typeof source.quranProvider==='string' && source.quranProvider.trim() ? source.quranProvider : DEFAULT_SETTINGS.quranProvider),
     quranWebsite:normalizeQuranWebsite(source.quranWebsite),
@@ -233,7 +286,7 @@ export function migrateSettings(raw:unknown):Settings {
     hadithProvider:removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : (typeof source.hadithProvider==='string' && source.hadithProvider.trim() ? source.hadithProvider : DEFAULT_SETTINGS.hadithProvider),
     hadithLinkDestination:source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion),
-    formatting:normalizeFormatting({...DEFAULT_FORMATTING,...source.formatting}),
+    formatting:normalizedFormatting,
     quranLanguage:typeof source.quranLanguage==='string'&&source.quranLanguage.trim()?source.quranLanguage:'en',
     quranTranslation:typeof source.quranTranslation==='string'&&source.quranTranslation.trim()?source.quranTranslation:'hilali-khan',
     hadithLanguage:legacyApiHadithDefault||removedHadithProvider?'en':(typeof source.hadithLanguage==='string'&&source.hadithLanguage.trim()?source.hadithLanguage:'en'),
@@ -263,8 +316,8 @@ export function migrateSettings(raw:unknown):Settings {
     idleUnloadMinutes:normalizeIdleUnloadMinutes(source.idleUnloadMinutes,DEFAULT_SETTINGS.idleUnloadMinutes),
     tafsirFetchLimit:normalizeFetchLimit(source.tafsirFetchLimit,DEFAULT_SETTINGS.tafsirFetchLimit),
     commandVisibility:migratedCommandVisibility,
-    lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran),
-    lastHadithOptions:normalizeOptions(source.lastHadithOptions,legacyHadith),
+    lastQuranOptions:normalizeOptions(source.lastQuranOptions,legacyQuran,arabicAyahNumbers),
+    lastHadithOptions:normalizeOptions(source.lastHadithOptions,legacyHadith,arabicAyahNumbers),
     lastAllInOneTab:source.lastAllInOneTab==='hadith'?'hadith':'quran',
     lastAllInOneSurah:typeof source.lastAllInOneSurah==='number'&&Number.isInteger(source.lastAllInOneSurah)&&source.lastAllInOneSurah>=1&&source.lastAllInOneSurah<=114?source.lastAllInOneSurah:1,
     lastAllInOneAyah:typeof source.lastAllInOneAyah==='string'&&source.lastAllInOneAyah.trim()?source.lastAllInOneAyah:'1',

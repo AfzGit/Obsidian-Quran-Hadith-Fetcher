@@ -123,14 +123,37 @@ export interface HadithResult {
   source: SourceMetadata;
 }
 
-export type QuranRangeMode = 'line-by-line' | 'merged' | 'merged-mushaf' | 'alternate' | 'alternate-numbered' | 'numbered' | 'table-aligned' | 'table-aligned-numbered' | 'table-aligned-numbered-alt';
+/** Base Quran range layout chosen per fetch; sub-settings below are per-base. */
+export type QuranRangeBase = 'line-by-line' | 'merge-ayahs' | 'side-by-side-table';
+/**
+ * Merge-mode ayah numbering (digit style per block):
+ * - 'off': no numbers in either block.
+ * - 'arabic': Arabic-Indic numbers in both the Arabic and translation blocks.
+ * - 'english': Western numbers in both blocks.
+ * - 'both': Arabic-Indic numbers in the Arabic block and Western numbers in
+ *   the translation block simultaneously.
+ */
+export type QuranMergeNumbering = 'off' | 'arabic' | 'english' | 'both';
+/** Table-mode numbering: 'off' has no '#' column, 'arabic' puts it last with
+ * Arabic-Indic digits, 'english' puts it first with Western digits. */
+export type QuranTableNumbering = 'off' | 'arabic' | 'english';
 
 export interface OutputOptions {
   arabic: boolean;
   english: boolean;
   grading: boolean;
   link: boolean;
-  quranRangeMode: QuranRangeMode;
+  quranRangeBase: QuranRangeBase;
+  /** Line-by-line sub-setting: interleave Arabic/translation per ayah. */
+  quranLineByLineAlternate: boolean;
+  /** Line-by-line sub-setting: prefix each line with its ayah number. */
+  quranLineByLineNumbering: boolean;
+  /** Merge sub-setting: put each ayah number after its text (Mushaf-like). */
+  quranMergeMushafLike: boolean;
+  /** Merge sub-setting: which digit style each merged block uses. */
+  quranMergeNumbering: QuranMergeNumbering;
+  /** Table sub-setting: numbering column style. */
+  quranTableNumbering: QuranTableNumbering;
   quranFootnotes: boolean;
   tafsir: boolean;
   hadithSeparateIsnad: boolean;

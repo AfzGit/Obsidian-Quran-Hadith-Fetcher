@@ -7,13 +7,13 @@ const q:QuranResult={kind:'quran',reference:{kind:'quran',surah:2,startAyah:255,
 const h:HadithResult={kind:'hadith',reference:{kind:'hadith',collectionId:'bukhari',hadithNumber:1},collectionName:'Sahih Al-Bukhari',arabic:'AR',english:'EN',grades:[{id:'g',text:'Sahih',author:'Albani'}],source:{providerId:'hadith-unlocked',providerName:'Hadith Unlocked',sourceUrl:'https://example/bukhari:1',retrievedAt:'now'}};
 
 
-test('Quran range preserves requested block order',()=>{const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line'});assert.match(out,/AR1[\s\S]*AR2[\s\S]*AR3[\s\S]*EN1[\s\S]*EN2[\s\S]*EN3/);assert.match(out,/2:255-257/);});
+test('Quran range preserves requested block order',()=>{const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line'});assert.match(out,/AR1[\s\S]*AR2[\s\S]*AR3[\s\S]*EN1[\s\S]*EN2[\s\S]*EN3/);assert.match(out,/2:255-257/);});
 test('Quran formatting appends Tafsir and configurable footnote callouts',()=>{
   const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Explanation one.'}],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
-  const out=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'abstract'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'abstract'},{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-257/);
   assert.match(out,/>> Explanation one\./);
-  const custom=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'custom',tafsirCustomCalloutType:'study'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  const custom=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'custom',tafsirCustomCalloutType:'study'},{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(custom,/\[!Study\] Tafsir Ibn Kathir/);
 });
 
@@ -22,7 +22,7 @@ test('Quran Tafsir ranges render sibling callouts per ayah',()=>{
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First explanation.'},
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Second explanation.'},
   ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
-  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255\n>> First explanation\./);
   assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:256\n>> Second explanation\./);
   assert.doesNotMatch(out,/Tafsir Ibn Kathir Ayah/u);
@@ -32,7 +32,7 @@ test('Quran Tafsir preserves paragraph breaks inside callouts',()=>{
   const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First paragraph.\nSecond paragraph.'},
   ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
-  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(out,/>> First paragraph\.\n>>\n>> Second paragraph\./);
 });
 
@@ -41,14 +41,14 @@ test('Quran Tafsir keeps every ayah when callouts are disabled',()=>{
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'First explanation.'},
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Second explanation.'},
   ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
-  const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeMode:'line-by-line',tafsir:true});
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(out,/Tafsir Ibn Kathir, 2:255\nFirst explanation\./);
   assert.match(out,/Tafsir Ibn Kathir, 2:256\nSecond explanation\./);
 });
 
 test('Quran footnotes use the configured callout style',()=>{
   const result:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Note.'}]}]};
-  const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,footnoteCallout:'tip'},{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranFootnotes:true});
   assert.match(out,/>> \[!Tip\] Footnotes/);
 });
 
@@ -64,15 +64,15 @@ test('Callout first line has exactly one space after the callout marker',()=>{
 
 test('Callout can be disabled without leaving quote prefixes',()=>{
   const cfg={...DEFAULT_FORMATTING,callout:'none' as const};
-  const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line'});
+  const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line'});
   assert.match(out,/^\[Surah Al-Baqarah/);
   assert.doesNotMatch(out,/^>/m);
 });
 
 test('Quran link prepends Surah when the provider name omits it',()=>{
-  const out=formatQuran({...q,surahName:'Al-Baqarah'},DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'line-by-line'});
+  const out=formatQuran({...q,surahName:'Al-Baqarah'},DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'line-by-line'});
   assert.match(out,/\[Surah Al-Baqarah, 2:255-257\]/);
-  const already=formatQuran({...q,surahName:'Surah Al-Baqarah'},DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'line-by-line'});
+  const already=formatQuran({...q,surahName:'Surah Al-Baqarah'},DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'line-by-line'});
   assert.match(already,/\[Surah Al-Baqarah, 2:255-257\]/);
 });
 
@@ -95,98 +95,173 @@ test('Quran and Hadith separate Arabic and English with a blank quote line',()=>
 
 
 test('Quran ayah number formatting accepts custom closure symbols',()=>{
-  const out=formatQuran(q,{...DEFAULT_FORMATTING,ayahNumberOpen:'❰',ayahNumberClose:'❱',arabicAyahNumbers:true},{arabic:true,english:false,grading:false,quranRangeMode:'merged'});
+  const out=formatQuran(q,{...DEFAULT_FORMATTING,ayahNumberOpen:'❰',ayahNumberClose:'❱',arabicAyahNumbers:true},{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both'});
   assert.match(out,/❰٢٥٥❱/);
 });
 
 test('Quran ranged output supports merged ayahs with verse markers',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'merged'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both'});
   assert.match(out,/> \{⟪٢٥٥⟫ AR1 ⟪٢٥٦⟫ AR2 ⟪٢٥٧⟫ AR3\}\n>\n> \{⟪255⟫ EN1 ⟪256⟫ EN2 ⟪257⟫ EN3\}/);
 });
 
 test('Quran ranged output supports Mushaf-like merged ayahs with numbers after the text',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'merged-mushaf'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:'both'});
   assert.match(out,/> \{AR1 ⟪٢٥٥⟫ AR2 ⟪٢٥٦⟫ AR3 ⟪٢٥٧⟫\}\n>\n> \{EN1 ⟪255⟫ EN2 ⟪256⟫ EN3 ⟪257⟫\}/);
-  const onlyArabic=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:false,grading:false,quranRangeMode:'merged-mushaf'});
+  const onlyArabic=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:'english'});
   assert.match(onlyArabic,/> \{AR1 ⟪255⟫ AR2 ⟪256⟫ AR3 ⟪257⟫\}/);
 });
 
 
 
-test('Quran numbering uses Arabic digits by default and can be disabled',()=>{
-  const arabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'merged'});
+test('Quran merge numbering uses Arabic digits by default and can be disabled',()=>{
+  const arabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both'});
   assert.match(arabic,/⟪٢٥٥⟫ AR1/);
-  const englishDigits=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:false,grading:false,quranRangeMode:'merged'});
+  const englishDigits=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'english'});
   assert.match(englishDigits,/⟪255⟫ AR1/);
 });
 
+test('Quran merge numbering digit styles are per-block and override the global Arabic-digit flag',()=>{
+  // 'both' reproduces the former merged rendering with arabicAyahNumbers=true
+  // (Arabic-Indic Arabic block, Western translation block) even when the
+  // global flag is off: the per-fetch choice governs merge mode.
+  const both=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both'});
+  assert.match(both,/> \{⟪٢٥٥⟫ AR1 ⟪٢٥٦⟫ AR2 ⟪٢٥٧⟫ AR3\}\n>\n> \{⟪255⟫ EN1 ⟪256⟫ EN2 ⟪257⟫ EN3\}/);
+  // 'english' reproduces the former merged rendering with the flag off
+  // (Western digits in both blocks) even when the global flag is on.
+  const english=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:true},{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'english'});
+  assert.match(english,/> \{⟪255⟫ AR1 ⟪256⟫ AR2 ⟪257⟫ AR3\}\n>\n> \{⟪255⟫ EN1 ⟪256⟫ EN2 ⟪257⟫ EN3\}/);
+  // 'arabic' uses Arabic-Indic digits in both blocks, opposite of 'both'.
+  const arabicBoth=formatQuran(q,{...DEFAULT_FORMATTING,arabicAyahNumbers:false},{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'arabic'});
+  assert.match(arabicBoth,/> \{⟪٢٥٥⟫ AR1 ⟪٢٥٦⟫ AR2 ⟪٢٥٧⟫ AR3\}\n>\n> \{⟪٢٥٥⟫ EN1 ⟪٢٥٦⟫ EN2 ⟪٢٥٧⟫ EN3\}/);
+  // Mushaf-like ordering keeps the same per-block digit styles.
+  const mushafEnglish=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:'english'});
+  assert.match(mushafEnglish,/> \{AR1 ⟪255⟫ AR2 ⟪256⟫ AR3 ⟪257⟫\}\n>\n> \{EN1 ⟪255⟫ EN2 ⟪256⟫ EN3 ⟪257⟫\}/);
+  // 'off' merges the text with no ayah numbers in either block.
+  const off=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'off'});
+  assert.match(off,/> \{AR1 AR2 AR3\}\n>\n> \{EN1 EN2 EN3\}/);
+  assert.doesNotMatch(off,/⟪/);
+  const offMushaf=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:'off'});
+  assert.equal(offMushaf,off);
+});
+
+test('Quran line-by-line numbering follows the global Arabic-digit flag in both layouts',()=>{
+  const cfg={...DEFAULT_FORMATTING,arabicAyahNumbers:false};
+  const blocked=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineNumbering:true});
+  assert.match(blocked,/> 255: \{AR1\}\n> 256: \{AR2\}\n> 257: \{AR3\}\n>\n> 255: \{EN1\}\n> 256: \{EN2\}\n> 257: \{EN3\}/);
+  const alternating=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:true});
+  assert.match(alternating,/> 255: \{AR1\}\n>\n> 255: \{EN1\}\n>\n>\n> 256: \{AR2\}\n>\n> 256: \{EN2\}/);
+});
+
+test('Quran single-ayah output is unchanged by line-by-line and merge sub-settings',()=>{
+  const single:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[q.ayahs[0]!]};
+  const plain=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line'});
+  for(const extra of [
+    {quranLineByLineNumbering:true},
+    {quranLineByLineAlternate:true},
+    {quranLineByLineAlternate:true,quranLineByLineNumbering:true},
+    {quranRangeBase:'merge-ayahs' as const,quranMergeNumbering:'both' as const},
+    {quranRangeBase:'merge-ayahs' as const,quranMergeMushafLike:true,quranMergeNumbering:'english' as const},
+    {quranRangeBase:'merge-ayahs' as const,quranMergeNumbering:'arabic' as const},
+    {quranRangeBase:'merge-ayahs' as const,quranMergeNumbering:'off' as const},
+  ]){
+    assert.equal(formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,...extra}),plain);
+  }
+});
+
+test('Quran merge numbering works for Arabic-only and translation-only ranges and keeps footnotes',()=>{
+  const arabicOnlyBoth=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both'});
+  assert.match(arabicOnlyBoth,/> \{⟪٢٥٥⟫ AR1 ⟪٢٥٦⟫ AR2 ⟪٢٥٧⟫ AR3\}/);
+  const arabicOnlyEnglish=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'english'});
+  assert.match(arabicOnlyEnglish,/> \{⟪255⟫ AR1 ⟪256⟫ AR2 ⟪257⟫ AR3\}/);
+  const translationOnlyArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'arabic'});
+  assert.match(translationOnlyArabic,/> \{⟪٢٥٥⟫ EN1 ⟪٢٥٦⟫ EN2 ⟪٢٥٧⟫ EN3\}/);
+  const translationOnlyOff=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'off'});
+  assert.match(translationOnlyOff,/> \{EN1 EN2 EN3\}/);
+
+  const withFootnotes:QuranResult={...q,ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR255',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'The Rabb[1] of heaven.',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Rabb note.'}]},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'AR256',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'No compulsion.[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Another note.'}]},
+  ]};
+  const offWithNotes=formatQuran(withFootnotes,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'off',quranFootnotes:true});
+  assert.match(offWithNotes,/> \{AR255 AR256\}\n>\n> \{The Rabb\[1\] of heaven\. No compulsion\.\[2\]\}/);
+  assert.match(offWithNotes,/>> - \[1\]: Rabb note\.\n>> - \[2\]: Another note\./);
+});
+
+test('Quran table numbering reproduces the former table modes for a single ayah',()=>{
+  const single:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[q.ayahs[0]!]};
+  const arabic=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'});
+  assert.match(arabic,/> \| :--- \| ---: \| ---: \|\n> \| EN1 \| AR1 \| ٢٥٥ \|/);
+  const english=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'english'});
+  assert.match(english,/> \| :--- \| :--- \| ---: \|\n> \| 255 \| EN1 \| AR1 \|/);
+});
+
 test('Quran ranged output supports alternating Arabic and English',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'alternate'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true});
   assert.match(out,/> \{AR1\}\n>\n> \{EN1\}\n>\n>\n> \{AR2\}\n>\n> \{EN2\}/);
 });
 
 test('Quran ranged output supports alternating Arabic and English with numbering',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'alternate-numbered'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:true});
   assert.match(out,/> ٢٥٥: \{AR1\}\n>\n> 255: \{EN1\}\n>\n>\n> ٢٥٦: \{AR2\}\n>\n> 256: \{EN2\}/);
 });
 
 test('Quran ranged output supports numbered line-by-line blocks',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'numbered'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineNumbering:true});
   assert.match(out,/> ٢٥٥: \{AR1\}\n> ٢٥٦: \{AR2\}\n> ٢٥٧: \{AR3\}\n>\n> 255: \{EN1\}\n> 256: \{EN2\}\n> 257: \{EN3\}/);
 });
 test('Quran ranged output supports line-by-line Arabic then English blocks',()=>{
-  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line'});
+  const out=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line'});
   assert.match(out,/> \{AR1\}\n> \{AR2\}\n> \{AR3\}\n>\n> \{EN1\}\n> \{EN2\}\n> \{EN3\}/);
 });
 
 test('Quran table-aligned modes render one row per ayah',()=>{
-  const plain=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const plain=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(plain,/> \[!Quote\]/);
   assert.match(plain,/>\n> \| Translation \| Arabic \|\n> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|\n> \| EN2 \| AR2 \|\n> \| EN3 \| AR3 \|/);
 
-  const numbered=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered'});
+  const numbered=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'});
   assert.match(numbered,/> \| Translation \| Arabic \| # \|\n> \| :--- \| ---: \| ---: \|\n> \| EN1 \| AR1 \| ٢٥٥ \|\n> \| EN2 \| AR2 \| ٢٥٦ \|\n> \| EN3 \| AR3 \| ٢٥٧ \|/);
 
-  const alt=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  const alt=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'english'});
   assert.match(alt,/> \| # \| Translation \| Arabic \|\n> \| :--- \| :--- \| ---: \|\n> \| 255 \| EN1 \| AR1 \|\n> \| 256 \| EN2 \| AR2 \|\n> \| 257 \| EN3 \| AR3 \|/);
 });
 
 test('Quran side-by-side modes drop unselected columns',()=>{
-  const noTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned'});
+  const noTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(noTranslation,/> \| Arabic \|\n> \| ---: \|\n> \| AR1 \|/);
   assert.doesNotMatch(noTranslation,/\| Translation/);
 
-  const noArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const noArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(noArabic,/> \| Translation \|\n> \| :--- \|\n> \| EN1 \|/);
   assert.doesNotMatch(noArabic,/\| Arabic/);
 
-  const numberedNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned-numbered'});
+  const numberedNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'});
   assert.match(numberedNoTranslation,/> \| Arabic \| # \|\n> \| ---: \| ---: \|\n> \| AR1 \| ٢٥٥ \|/);
   assert.doesNotMatch(numberedNoTranslation,/\| Translation/);
 
-  const numberedNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned-numbered'});
+  const numberedNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'});
   assert.match(numberedNoArabic,/> \| Translation \| # \|\n> \| :--- \| ---: \|\n> \| EN1 \| ٢٥٥ \|/);
   assert.doesNotMatch(numberedNoArabic,/\| Arabic/);
 
-  const altNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  const altNoTranslation=formatQuran(q,DEFAULT_FORMATTING,{arabic:true,english:false,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'english'});
   assert.match(altNoTranslation,/> \| # \| Arabic \|\n> \| :--- \| ---: \|\n> \| 255 \| AR1 \|/);
   assert.doesNotMatch(altNoTranslation,/\| Translation/);
 
-  const altNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'table-aligned-numbered-alt'});
+  const altNoArabic=formatQuran(q,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'english'});
   assert.match(altNoArabic,/> \| # \| Translation \|\n> \| :--- \| :--- \|\n> \| 255 \| EN1 \|/);
   assert.doesNotMatch(altNoArabic,/\| Arabic/);
 });
 
 test('Quran table-aligned modes leave cells unwrapped',()=>{
   const cfg={...DEFAULT_FORMATTING,quranAyahOpen:'«',quranAyahClose:'»'};
-  const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const out=formatQuran(q,cfg,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(out,/> \| EN1 \| AR1 \|/);
   assert.doesNotMatch(out,/«EN1»/);
 });
 
 test('Quran table-aligned modes support a single ayah',()=>{
   const single:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},ayahs:[q.ayahs[0]!]};
-  const plain=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const plain=formatQuran(single,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(plain,/> \| :--- \| ---: \|\n> \| EN1 \| AR1 \|/);
   assert.match(plain,/2:255/);
   assert.doesNotMatch(plain,/2:255-257/);
@@ -198,7 +273,7 @@ test('Quran table cells escape pipes and replace line breaks',()=>{
     arabic:'AR|X',
     translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Line one | pipe\nline two',providerId:'quran-unlocked'},
   }]};
-  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.ok(out.includes('| Line one \\| pipe<br>line two | AR\\|X |'));
 });
 
@@ -208,7 +283,7 @@ test('Quran table cells do not double-escape an already escaped pipe',()=>{
     arabic:'AR\\|X',
     translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'a \\| b',providerId:'quran-unlocked'},
   }]};
-  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.ok(out.includes('| a \\| b | AR\\|X |'),out);
 });
 
@@ -217,17 +292,17 @@ test('Quran table rows handle translation-only and Arabic-only ayahs',()=>{
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Only translation',providerId:'quran-unlocked'}},
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'Only Arabic'},
   ]};
-  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.ok(out.includes('| Only translation |  |'));
   assert.ok(out.includes('|  | Only Arabic |'));
 });
 
 test('Quran table-aligned modes respect callout settings and keep footnotes',()=>{
-  const none=formatQuran(q,{...DEFAULT_FORMATTING,callout:'none'},{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const none=formatQuran(q,{...DEFAULT_FORMATTING,callout:'none'},{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.doesNotMatch(none,/^>/m);
   assert.ok(none.includes('\n\n| Translation | Arabic |'));
 
-  const tip=formatQuran(q,{...DEFAULT_FORMATTING,callout:'tip'},{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned'});
+  const tip=formatQuran(q,{...DEFAULT_FORMATTING,callout:'tip'},{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off'});
   assert.match(tip,/^> \[!Tip\]/);
   assert.match(tip,/> \| EN1 \| AR1 \|/);
 
@@ -237,7 +312,7 @@ test('Quran table-aligned modes respect callout settings and keep footnotes',()=
     translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},
     footnotes:[{number:1,text:'Note.'}],
   }]};
-  const notes=formatQuran(withNotes,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'table-aligned',quranFootnotes:true});
+  const notes=formatQuran(withNotes,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'side-by-side-table',quranTableNumbering:'off',quranFootnotes:true});
   assert.match(notes,/> \| Text\[1\] \| AR \|\n>\n>> \[!Note\] Footnotes/);
 });
 
@@ -301,10 +376,10 @@ test('Hadith grading renders compact single or nested multiple grades',()=>{
 
 test('Quran formatting optionally appends footnotes and keeps translation markers',()=>{
   const r:QuranResult={...q,reference:{...q.reference,startAyah:255,endAyah:255},ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'The Rabb[1] of the worlds.[2]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Rabb means Lord.'},{number:2,text:'A supporting narration.'}]}]};
-  const withNotes=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});
+  const withNotes=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranFootnotes:true});
   assert.match(withNotes,/> \{The Rabb\[1\] of the worlds\.\[2\]\}/);
   assert.match(withNotes,/\n>\n>> \[!Note\] Footnotes\n>> - \[1\]: Rabb means Lord\.\n>> - \[2\]: A supporting narration\./);
-  const withoutNotes=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:false});
+  const withoutNotes=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranFootnotes:false});
   assert.match(withoutNotes,/> \{The Rabb of the worlds\.\}/);
   assert.doesNotMatch(withoutNotes,/Footnotes:/);
 });
@@ -316,14 +391,14 @@ test('Quran ranged footnotes stay outside translation in both modes',()=>{
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR255',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'The Rabb[1] of heaven.[2]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Rabb note.'},{number:2,text:'Second note.'}]},
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'AR256',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'No compulsion.[1]',providerId:'quran-unlocked'},footnotes:[{number:1,text:'Another note.'}]},
   ]};
-  const merged=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'merged',quranFootnotes:true});
+  const merged=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both',quranFootnotes:true});
   assert.match(merged,/> \{⟪255⟫ The Rabb\[1\] of heaven\.\[2\] ⟪256⟫ No compulsion\.\[3\]\}/);
   assert.match(merged,/>> \[!Note\] Footnotes/);
   assert.match(merged,/>> - \[1\]: Rabb note\.\n>> - \[2\]: Second note\.\n>> - \[3\]: Another note\./);
   assert.doesNotMatch(merged,/First note.*No compulsion/s);
   assert.match(merged,/>> \[!Note\] Footnotes/);
 
-  const lines=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeMode:'line-by-line',quranFootnotes:true});
+  const lines=formatQuran(r,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranFootnotes:true});
   assert.match(lines,/> \{The Rabb\[1\] of heaven\.\[2\]\}\n> \{No compulsion\.\[3\]\}/);
   const lineTranslation = lines.split('\n>> [!Note] Footnotes')[0];
   assert.ok(lineTranslation);
@@ -336,7 +411,7 @@ test('Merged Quran ranges keep each ayah number attached to its own translation'
     {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR255',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'EN255',providerId:'quran-unlocked'}},
     {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'AR256',translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'EN256',providerId:'quran-unlocked'}},
   ]};
-  const out=formatQuran(r,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeMode:'merged',quranFootnotes:false});
+  const out=formatQuran(r,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'merge-ayahs',quranMergeNumbering:'both',quranFootnotes:false});
   assert.match(out,/> \{⟪255⟫ EN255 ⟪256⟫ EN256\}/);
 });
 

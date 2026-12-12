@@ -54,6 +54,12 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['convert-ra'],true);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranRangeBase,'line-by-line');
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranLineByLineAlternate,false);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranLineByLineNumbering,false);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranMergeMushafLike,false);
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranMergeNumbering,'both');
+  assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranTableNumbering,'off');
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.tafsir,false);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.debugText,true);
   assert.equal(DEFAULT_SETTINGS.lastHadithOptions.grading,true);
@@ -74,9 +80,77 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.formatting.traditionalHadithTerms,true);
 });
 
-test('migration preserves the Mushaf-like merged Quran range mode',()=>{
+test('migration maps the Mushaf-like merged Quran range mode to merge sub-settings',()=>{
   const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:'merged-mushaf'}});
-  assert.equal(migrated.lastQuranOptions.quranRangeMode,'merged-mushaf');
+  assert.equal(migrated.lastQuranOptions.quranRangeBase,'merge-ayahs');
+  assert.equal(migrated.lastQuranOptions.quranMergeMushafLike,true);
+  assert.equal(migrated.lastQuranOptions.quranMergeNumbering,'both');
+  assert.equal('quranRangeMode' in migrated.lastQuranOptions,false);
+});
+
+test('migration maps every legacy flat Quran range mode to base plus sub-settings',()=>{
+  const cases:Array<[string,Record<string,unknown>]> = [
+    ['line-by-line',{quranRangeBase:'line-by-line',quranLineByLineAlternate:false,quranLineByLineNumbering:false}],
+    ['numbered',{quranRangeBase:'line-by-line',quranLineByLineAlternate:false,quranLineByLineNumbering:true}],
+    ['alternate',{quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:false}],
+    ['alternate-numbered',{quranRangeBase:'line-by-line',quranLineByLineAlternate:true,quranLineByLineNumbering:true}],
+    ['merged',{quranRangeBase:'merge-ayahs',quranMergeMushafLike:false,quranMergeNumbering:'both'}],
+    ['merged-mushaf',{quranRangeBase:'merge-ayahs',quranMergeMushafLike:true,quranMergeNumbering:'both'}],
+    ['table-aligned',{quranRangeBase:'side-by-side-table',quranTableNumbering:'off'}],
+    ['table-aligned-numbered',{quranRangeBase:'side-by-side-table',quranTableNumbering:'arabic'}],
+    ['table-aligned-numbered-alt',{quranRangeBase:'side-by-side-table',quranTableNumbering:'english'}],
+  ];
+  for(const [mode,expected] of cases){
+    const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:mode}});
+    for(const [field,value] of Object.entries(expected)){
+      assert.equal((migrated.lastQuranOptions as unknown as Record<string,unknown>)[field],value,`${mode} -> ${field}`);
+    }
+    assert.equal('quranRangeMode' in migrated.lastQuranOptions,false,mode);
+  }
+});
+
+test('merged migration honors the global Arabic-digit flag for both values',()=>{
+  for(const [arabicAyahNumbers,mergeNumbering] of [[true,'both'],[false,'english']] as const){
+    for(const [mode,mushaf] of [['merged',false],['merged-mushaf',true]] as const){
+      const migrated=migrateSettings({schemaVersion:15,formatting:{arabicAyahNumbers},lastQuranOptions:{quranRangeMode:mode}});
+      assert.equal(migrated.lastQuranOptions.quranRangeBase,'merge-ayahs',mode);
+      assert.equal(migrated.lastQuranOptions.quranMergeMushafLike,mushaf,mode);
+      assert.equal(migrated.lastQuranOptions.quranMergeNumbering,mergeNumbering,`${mode} cfg=${arabicAyahNumbers}`);
+    }
+    // The legacy quranMergeAyahs fallback maps to plain (non-Mushaf) merged.
+    const legacy=migrateSettings({schemaVersion:15,formatting:{arabicAyahNumbers},lastQuranOptions:{quranMergeAyahs:true}});
+    assert.equal(legacy.lastQuranOptions.quranRangeBase,'merge-ayahs');
+    assert.equal(legacy.lastQuranOptions.quranMergeMushafLike,false);
+    assert.equal(legacy.lastQuranOptions.quranMergeNumbering,mergeNumbering);
+    assert.equal('quranMergeAyahs' in legacy.lastQuranOptions,false);
+  }
+  const noMerge=migrateSettings({schemaVersion:15,lastQuranOptions:{quranMergeAyahs:false}});
+  assert.equal(noMerge.lastQuranOptions.quranRangeBase,'line-by-line');
+});
+
+test('migration preserves per-base sub-settings together and rejects invalid values',()=>{
+  const migrated=migrateSettings({schemaVersion:19,lastQuranOptions:{
+    ...DEFAULT_SETTINGS.lastQuranOptions,
+    quranRangeBase:'merge-ayahs',quranLineByLineAlternate:true,quranLineByLineNumbering:true,
+    quranMergeMushafLike:true,quranMergeNumbering:'arabic',quranTableNumbering:'english',
+  }});
+  assert.equal(migrated.lastQuranOptions.quranRangeBase,'merge-ayahs');
+  assert.equal(migrated.lastQuranOptions.quranLineByLineAlternate,true);
+  assert.equal(migrated.lastQuranOptions.quranLineByLineNumbering,true);
+  assert.equal(migrated.lastQuranOptions.quranMergeMushafLike,true);
+  assert.equal(migrated.lastQuranOptions.quranMergeNumbering,'arabic');
+  assert.equal(migrated.lastQuranOptions.quranTableNumbering,'english');
+
+  const invalid=migrateSettings({schemaVersion:19,lastQuranOptions:{
+    quranRangeBase:'bogus',quranLineByLineAlternate:'yes',quranLineByLineNumbering:1,
+    quranMergeMushafLike:'no',quranMergeNumbering:'bogus',quranTableNumbering:'both',
+  } as any});
+  assert.equal(invalid.lastQuranOptions.quranRangeBase,'line-by-line');
+  assert.equal(invalid.lastQuranOptions.quranLineByLineAlternate,false);
+  assert.equal(invalid.lastQuranOptions.quranLineByLineNumbering,false);
+  assert.equal(invalid.lastQuranOptions.quranMergeMushafLike,false);
+  assert.equal(invalid.lastQuranOptions.quranMergeNumbering,'both');
+  assert.equal(invalid.lastQuranOptions.quranTableNumbering,'off');
 });
 
 test('migration keeps debug mode opt-in',()=>{
@@ -90,10 +164,11 @@ test('migration preserves the per-fetch debug text preference',()=>{
   assert.equal(migrated.lastHadithOptions.debugText,false);
 });
 
-test('migration preserves the table-aligned Quran range modes',()=>{
-  for(const mode of ['table-aligned','table-aligned-numbered','table-aligned-numbered-alt'] as const){
+test('migration preserves the table-aligned Quran range modes as table numbering',()=>{
+  for(const [mode,numbering] of [['table-aligned','off'],['table-aligned-numbered','arabic'],['table-aligned-numbered-alt','english']] as const){
     const migrated=migrateSettings({schemaVersion:15,lastQuranOptions:{...DEFAULT_SETTINGS.lastQuranOptions,quranRangeMode:mode}});
-    assert.equal(migrated.lastQuranOptions.quranRangeMode,mode);
+    assert.equal(migrated.lastQuranOptions.quranRangeBase,'side-by-side-table');
+    assert.equal(migrated.lastQuranOptions.quranTableNumbering,numbering);
   }
 });
 

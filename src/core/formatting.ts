@@ -1,4 +1,4 @@
-import type { HadithResult, QuranRangeMode, QuranResult } from '../domain/models';
+import type { HadithResult, QuranMergeNumbering, QuranRangeBase, QuranResult, QuranTableNumbering } from '../domain/models';
 import { formatScholarName } from './names';
 import { decodeHtmlEntities } from './html-entities';
 
@@ -36,6 +36,13 @@ export interface FormatOptions {
   arabic: boolean;
   english: boolean;
   grading: boolean;
+  /** Base Quran range layout; defaults to 'line-by-line' when omitted. */
+  quranRangeBase?: QuranRangeBase;
+  quranLineByLineAlternate?: boolean;
+  quranLineByLineNumbering?: boolean;
+  quranMergeMushafLike?: boolean;
+  quranMergeNumbering?: QuranMergeNumbering;
+  quranTableNumbering?: QuranTableNumbering;
 }
 
 export const DEFAULT_FORMATTING: FormattingConfig = {
@@ -164,8 +171,22 @@ function prepareQuranFootnotes(result: QuranResult): QuranFootnoteOutput {
   return { byAyah, footnotes };
 }
 
-function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; tafsir?: boolean; }): string[] {
-  const mode = options.quranRangeMode ?? 'line-by-line';
+function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranFootnotes?: boolean; tafsir?: boolean; }): string[] {
+  // The three base layouts below derive the former flat range modes exactly:
+  // line-by-line (+alternate/numbering), merged/merged-mushaf (merge), and the
+  // three table-aligned variants (table numbering off/arabic/english).
+  const base: QuranRangeBase = options.quranRangeBase ?? 'line-by-line';
+  const isRange = result.reference.startAyah !== result.reference.endAyah;
+  const lineByLineAlternate = options.quranLineByLineAlternate === true;
+  const lineByLineNumbering = options.quranLineByLineNumbering === true;
+  const mergeMushafLike = options.quranMergeMushafLike === true;
+  // The per-fetch merge numbering choice governs merge mode and takes
+  // precedence over the global cfg.arabicAyahNumbers there: 'both' is the
+  // former cfg=true rendering (Arabic-Indic Arabic block, Western translation
+  // block) and 'english' is the former cfg=false rendering (Western in both).
+  // Line-by-line numbering still follows cfg.arabicAyahNumbers, as before.
+  const mergeNumbering: QuranMergeNumbering = options.quranMergeNumbering ?? 'both';
+  const tableNumbering: QuranTableNumbering = options.quranTableNumbering ?? 'off';
   const ayahs = result.ayahs;
   const arabic = ayahs.filter(a => options.arabic && a.arabic);
   const english = ayahs.filter(a => options.english && a.translation);
@@ -175,14 +196,14 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
   const lines: string[] = [];
   const linePrefix = contentLinePrefix(cfg);
   const separator = separatorLine(cfg);
-  const tableMode = mode === 'table-aligned' || mode === 'table-aligned-numbered' || mode === 'table-aligned-numbered-alt';
+  const tableMode = base === 'side-by-side-table';
 
   if (tableMode) {
     const columns: Array<'translation' | 'arabic' | 'number'> = [];
-    if (mode === 'table-aligned') {
+    if (tableNumbering === 'off') {
       if (options.english) columns.push('translation');
       if (options.arabic) columns.push('arabic');
-    } else if (mode === 'table-aligned-numbered') {
+    } else if (tableNumbering === 'arabic') {
       if (options.english) columns.push('translation');
       if (options.arabic) columns.push('arabic');
       columns.push('number');
@@ -204,7 +225,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       const cells = {
         translation: tableCellText(translation),
         arabic: tableCellText(arabicText),
-        number: mode === 'table-aligned-numbered' ? formatAyahDigits(number, true) : String(number),
+        number: tableNumbering === 'arabic' ? formatAyahDigits(number, true) : String(number),
       };
       rows.push(columns.map(column => cells[column]));
     }
@@ -213,7 +234,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       const alignments: TableAlignment[] = columns.map(column => {
         if (column === 'translation') return 'left';
         if (column === 'arabic') return 'right';
-        return mode === 'table-aligned-numbered-alt' ? 'left' : 'right';
+        return tableNumbering === 'english' ? 'left' : 'right';
       });
       // Tables read best after a blank quoted line, matching the documented layout.
       lines.push(prefixCallout(cfg) ? separator : '');
@@ -221,20 +242,24 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       lines.push(wrapLine(tableSeparator(alignments), linePrefix, cfg.lineSuffix));
       for (const row of rows) lines.push(wrapLine(tableRow(row), linePrefix, cfg.lineSuffix));
     }
-  } else if (result.reference.startAyah !== result.reference.endAyah && (mode === 'merged' || mode === 'merged-mushaf')) {
-    const mushafOrder = mode === 'merged-mushaf';
-    const mergeAyah = (text: string, number: string): string => mushafOrder ? `${text} ${number}` : `${number} ${text}`;
+  } else if (isRange && base === 'merge-ayahs') {
+    // Digit style per block (see QuranMergeNumbering): the Arabic block is
+    // Arabic-Indic for 'arabic'/'both', the translation block only for
+    // 'arabic'; 'english' is Western in both and 'off' omits numbers entirely.
+    const arabicBlockArabicDigits = mergeNumbering === 'arabic' || mergeNumbering === 'both';
+    const translationBlockArabicDigits = mergeNumbering === 'arabic';
+    const mergeAyah = (text: string, number: string): string => mergeNumbering === 'off' ? text : mergeMushafLike ? `${text} ${number}` : `${number} ${text}`;
     if (arabic.length) {
-      const text = arabic.map(a => mergeAyah(a.arabic!, formatAyahNumber(a.reference.startAyah, cfg, cfg.arabicAyahNumbers))).join(' ');
+      const text = arabic.map(a => mergeAyah(a.arabic!, formatAyahNumber(a.reference.startAyah, cfg, arabicBlockArabicDigits))).join(' ');
       lines.push(wrapLine(`${cfg.quranAyahOpen}${text}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
     }
     if (english.length) {
       if (arabic.length) lines.push(separator);
-      const text = english.map(a => mergeAyah(quranTranslationText(a, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(a.reference.startAyah)), formatAyahNumber(a.reference.startAyah, cfg, false))).join(' ');
+      const text = english.map(a => mergeAyah(quranTranslationText(a, Boolean(options.quranFootnotes), footnoteOutput.byAyah.get(a.reference.startAyah)), formatAyahNumber(a.reference.startAyah, cfg, translationBlockArabicDigits))).join(' ');
       lines.push(wrapLine(`${cfg.quranAyahOpen}${text}${cfg.quranAyahClose}`, linePrefix, cfg.lineSuffix));
     }
-  } else if (result.reference.startAyah !== result.reference.endAyah && (mode === 'alternate' || mode === 'alternate-numbered')) {
-    const numbered = mode === 'alternate-numbered';
+  } else if (isRange && base === 'line-by-line' && lineByLineAlternate) {
+    const numbered = lineByLineNumbering;
     const byNumber = new Map(ayahs.map(ayah => [ayah.reference.startAyah, ayah]));
     const last = result.reference.endAyah;
     for (let number = result.reference.startAyah; number <= last; number++) {
@@ -251,7 +276,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       }
       if (number < last && (options.arabic || options.english)) { lines.push(separator); lines.push(separator); }
     }
-  } else if (result.reference.startAyah !== result.reference.endAyah && mode === 'numbered') {
+  } else if (isRange && base === 'line-by-line' && lineByLineNumbering) {
     const byNumber = new Map(ayahs.map(ayah => [ayah.reference.startAyah, ayah]));
     const last = result.reference.endAyah;
     const arabicLines: string[] = [];
@@ -336,7 +361,7 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
  * keeps provider response quirks out of the output contract and means every Quran
  * source produces the same Obsidian structure for equivalent domain data.
  */
-export function formatQuran(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranRangeMode?: QuranRangeMode; quranFootnotes?: boolean; tafsir?: boolean; }): string {
+export function formatQuran(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranFootnotes?: boolean; tafsir?: boolean; }): string {
   const target = `${result.reference.surah}:${result.reference.startAyah}`;
   const label = result.reference.startAyah === result.reference.endAyah ? target : `${result.reference.surah}:${result.reference.startAyah}-${result.reference.endAyah}`;
   const rawSurahName = result.surahName.trim();

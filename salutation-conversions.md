@@ -124,12 +124,15 @@ Examples:
 | `صلى الله عليه و سلم` | `ﷺ` |
 | `صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ` (with harakat) | `ﷺ` |
 | `(صلى الله عليه وسلم)` | `(ﷺ)` |
+| `صلی اللہ علیہ وسلم` (Urdu script) | `ﷺ` |
+| `(صلی اللہ علیہ وسلم)` (Urdu script) | `(ﷺ)` |
 
 Examples:
 
 - `قال رسول الله صلى الله عليه وسلم` → `قال رسول الله ﷺ`
 - `(Muhammad صلى الله عليه وسلم)` → `(Muhammad ﷺ)` (existing parentheses are kept)
 - `صلى الله عليه وسلم.` → `ﷺ.`
+- `رسول (صلی اللہ علیہ وسلم) کی` → `رسول (ﷺ) کی` (Urdu-script spelling)
 
 ## 6. Already-normalized forms (left exactly as written)
 

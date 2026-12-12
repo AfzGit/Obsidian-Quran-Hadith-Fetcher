@@ -8,7 +8,7 @@ import { formatHealthReport } from './core/health';
 import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
 import { debugLog, debugSourceLines, prependDebugCallout as formatDebugCallout, setDebugLoggingEnabled, type DebugSourceStatus } from './core/debug';
 import type { FetchSourceEvent } from './domain/provider';
-import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades } from './core/normalization';
+import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, transformFetchedQuranAyah } from './core/normalization';
 import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, expandHadithReferences, assertHadithFetchLimit, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
 import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
@@ -202,7 +202,8 @@ function createNormalizers(pluginSettings: Settings) {
   const normalizeEnglish = (text: string) => transformFetchedEnglishText(text, options);
   const normalizeArabic = (text: string) => transformFetchedArabicText(text, options);
   const normalizeGrades = <T extends {text:string; author?:string}>(grades:readonly T[]) => transformFetchedHadithGrades(grades, options);
-  return { normalizeEnglish, normalizeArabic, normalizeGrades };
+  const normalizeQuranAyah = (ayah:Ayah):Ayah => transformFetchedQuranAyah(ayah, options);
+  return { normalizeEnglish, normalizeArabic, normalizeGrades, normalizeQuranAyah };
 }
 
 export default class QuranHadithFetcherPlugin extends Plugin {
@@ -1318,18 +1319,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const providerResourceUrl=result.source.sourceUrl;
       if (!this.operations.isCurrent(id)) return;
 
-      const { normalizeEnglish, normalizeArabic } = createNormalizers(this.pluginSettings);
+      const { normalizeEnglish, normalizeArabic, normalizeQuranAyah } = createNormalizers(this.pluginSettings);
       // Copy only the objects this pipeline mutates instead of deep-cloning the
       // whole provider result (which can contain many ayahs and footnotes).
       const transformed:QuranResult = {
         ...result,
         ...(this.pluginSettings.romanEnglish ? {surahName:normalizeEnglish(result.surahName)} : {}),
-        ayahs: result.ayahs.map(ayah=>{
-          const next:Ayah={...ayah};
-          if(next.translation) next.translation={...next.translation,text:normalizeEnglish(next.translation.text)};
-          if(next.footnotes) next.footnotes=next.footnotes.map(footnote=>({...footnote,text:normalizeEnglish(footnote.text)}));
-          return next;
-        }),
+        ayahs: result.ayahs.map(ayah=>normalizeQuranAyah(ayah)),
         source:{...result.source},
       };
       let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;requestLines:string[]}|undefined;

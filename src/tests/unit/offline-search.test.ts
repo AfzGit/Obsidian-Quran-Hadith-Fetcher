@@ -31,6 +31,116 @@ test('offline search accepts fuzzy subsequences', () => {
   assert.equal(offlineSearchMatches(text, 'bukhari sunnah'), true);
 });
 
+test('offline search matches Latin root queries against Arabic labels', () => {
+  const text = offlineSearchText({
+    label: 'الفرقان',
+    providerId: 'quran-api',
+    providerName: 'Quran API',
+    kind: 'quran',
+  });
+  assert.equal(offlineSearchMatches(text, 'frq'), true);
+  assert.equal(offlineSearchMatches(text, 'الفرقان'), true);
+  assert.equal(offlineSearchMatches(text, 'frq quran'), true);
+});
+
+test('offline search matches Arabic root queries against Latin labels', () => {
+  const text = offlineSearchText({
+    label: 'Al-Furqan',
+    providerId: 'quran-api',
+    providerName: 'Quran API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(text, 'فرق'), true);
+  assert.equal(offlineSearchMatches(text, 'فرق tafsir'), true);
+  assert.equal(offlineSearchMatches(text, 'tafsir فرق'), true);
+});
+
+test('offline search ignores Arabic diacritics and tatweel on either side', () => {
+  const plain = offlineSearchText({
+    label: 'الفرقان',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(plain, 'فُرْقَان'), true);
+  assert.equal(offlineSearchMatches(plain, 'فرقـان'), true);
+  const vocalized = offlineSearchText({
+    label: 'الْفُرْقَانِ',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(vocalized, 'فرقان'), true);
+  assert.equal(offlineSearchMatches(vocalized, 'frq'), true);
+});
+
+test('offline search folds Arabic letter variants', () => {
+  const quran = offlineSearchText({
+    label: 'القرآن',
+    providerId: 'quran-api',
+    providerName: 'Quran API',
+    kind: 'quran',
+  });
+  assert.equal(offlineSearchMatches(quran, 'القران'), true);
+  const madrasa = offlineSearchText({
+    label: 'المدرسة',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(madrasa, 'مدرسه'), true);
+  const huda = offlineSearchText({
+    label: 'الهدى',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(huda, 'هدي'), true);
+});
+
+test('offline search folds Latin diacritics', () => {
+  const macron = offlineSearchText({
+    label: 'Al-Furqān',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(macron, 'furqan'), true);
+  assert.equal(offlineSearchMatches(macron, 'فرق'), true);
+  const plain = offlineSearchText({
+    label: 'Al-Furqan',
+    providerId: 'tafsir-api',
+    providerName: 'Tafsir API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(plain, 'furqān'), true);
+});
+
+test('offline root-word search still rejects tokens with no match', () => {
+  const bukhari = offlineSearchText({
+    label: 'Sahih Al-Bukhari',
+    providerId: 'sunnahcom',
+    providerName: 'Sunnah.com (December dataset)',
+    kind: 'hadith',
+  });
+  assert.equal(offlineSearchMatches(bukhari, 'frq'), false);
+  const arabicBukhari = offlineSearchText({
+    label: 'صحيح البخاري',
+    providerId: 'sunnahcom',
+    providerName: 'Sunnah.com',
+    kind: 'hadith',
+  });
+  assert.equal(offlineSearchMatches(arabicBukhari, 'فرق'), false);
+  const furqan = offlineSearchText({
+    label: 'Al-Furqan',
+    providerId: 'quran-api',
+    providerName: 'Quran API',
+    kind: 'tafsir',
+  });
+  assert.equal(offlineSearchMatches(furqan, 'xyz'), false);
+  assert.equal(offlineSearchMatches(furqan, 'فرق missing'), false);
+});
+
 test('offline search text excludes descriptions and includes provider kind', () => {
   const text = offlineSearchText({
     label: 'The Forty Hadith of Imam Nawawi',
