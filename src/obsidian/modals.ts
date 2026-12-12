@@ -319,7 +319,6 @@ function addAyahFormattingSettings(parent:HTMLElement, opts:OutputOptions, onCha
     .addToggle(t=>t.setValue(opts.quranMergeMushafLike).onChange(v=>{opts.quranMergeMushafLike=v;onChange?.();}));
   const mergeNumberingSetting=new Setting(parent)
     .setName('Numbering')
-    .setDesc('Arabic numbers use Arabic-Indic digits in both blocks, English numbers use Western digits in both, and Both uses Arabic-Indic for Arabic text with Western digits for the translation.')
     .addDropdown(d=>d
       .addOptions({
         'off':'Off (no numbers)',

@@ -282,7 +282,6 @@ export class AllInOneView extends ItemView {
     const mergeMushafSetting=new Setting(this.quranPane).setName('Mushaf-like')
       .addToggle(toggle=>toggle.setValue(this.quranOptions.quranMergeMushafLike).onChange(value=>{this.quranOptions.quranMergeMushafLike=value;void this.saveQuranOptions();}));
     const mergeNumberingSetting=new Setting(this.quranPane).setName('Numbering')
-      .setDesc('Arabic numbers use Arabic-Indic digits in both blocks, English numbers use Western digits in both, and Both uses Arabic-Indic for Arabic text with Western digits for the translation.')
       .addDropdown(dropdown=>dropdown
         .addOptions({
           'off':'Off (no numbers)',
