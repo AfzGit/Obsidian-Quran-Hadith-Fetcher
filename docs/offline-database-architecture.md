@@ -181,7 +181,7 @@ The runtime now uses the existing storage, download, verification, caching, and 
 
 - **Manifest discovery is implemented.** The plugin reads the static `data` manifest instead of the GitHub REST API and keeps the long-lived copy on disk.
 - **Catalog refresh is user-driven.** The manager opens from disk, reuses a catalog for 30 days, refreshes stale copies in the background, and exposes a manual **Refresh Catalog** action with step-by-step progress. Provider translation catalogs still use their shorter in-memory TTLs.
-- **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 32 MB and 12 parts. A part larger than that is re-read from disk and re-parsed on every fetch.
+- **Cache parsed installed data by revision more aggressively, or parse per Surah/book lazily.** `OfflineDatabaseMemoryCache` is capped at 64 MB / 12 parts on desktop and 24 MB / 6 parts on mobile. A part larger than the configured budget is re-read from disk and re-parsed on every fetch.
 - **Keep the installed JSON bundle path lean.** Bundles are decoded once during install and reused from the vault.
 - **Manifest ETag is implemented.** `HttpClient` can send request headers, and the manifest loader sends `If-None-Match` and reuses the cached copy on HTTP 304.
 - **Bundle Quran Project’s 114 Surah files into one dataset** (Task 3) to reduce metadata and request overhead.

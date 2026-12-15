@@ -392,8 +392,9 @@ src/
   core/       Formatting, transformations, URLs, caching, HTTP, and shared helpers
   domain/     Provider-independent models and interfaces
   parsing/    Reference parsing and validation
-  providers/  Quran and Hadith provider adapters and parsers
-  obsidian/   Obsidian UI, settings, and Vault storage adapters
+  providers/  Quran and Hadith provider adapters and parsers; shared helpers in shared.ts and books.ts
+  obsidian/   Obsidian UI, settings, and Vault storage adapters; shared UI builders in ui.ts,
+              all-in-one-shared.ts, and preview-ui.ts
   settings/   Defaults and persisted-settings migration
   tests/      Network-free unit tests
 scripts/      Release metadata, packaging, publishing, and Sunnah.com snapshot staging

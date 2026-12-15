@@ -18,23 +18,13 @@ export const COMMAND_DEFINITIONS = [
   { id:'normalize-salutations', name:'Normalize all salutations to ﷺ', defaultEnabled:true },
   { id:'convert-ra', name:'Convert Variants of RA used for the Sahaba to رَضِيَ اللهُ عَنْهُ', defaultEnabled:true },
   { id:'toggle-text-conversions', name:'Toggle Text Conversions', defaultEnabled:true },
-] as const;
-
-/**
- * Commands that were hidden by default before 1.9.0. Settings migration reveals
- * them once for existing profiles so the palette matches a fresh install; users
- * can hide any command again through the command visibility dialog.
- */
-export const COMMANDS_ENABLED_IN_V19:readonly CommandId[] = [
+] as const; export const COMMANDS_ENABLED_IN_V19:readonly CommandId[] = [
   'set-quran-provider','set-quran-language','set-quran-translation','set-quran-website',
   'set-hadith-provider','set-hadith-translation','set-hadith-website',
   'set-tafsir-provider','set-tafsir-book','set-tafsir-language',
   'manage-offline-databases','convert-ra','toggle-text-conversions',
-];
-
-export type CommandId = typeof COMMAND_DEFINITIONS[number]['id'];
+]; export type CommandId = typeof COMMAND_DEFINITIONS[number]['id'];
 export type CommandVisibility = Record<CommandId, boolean>;
-
 export function defaultCommandVisibility():CommandVisibility {
   return Object.fromEntries(COMMAND_DEFINITIONS.map(command => [command.id, command.defaultEnabled])) as CommandVisibility;
 }

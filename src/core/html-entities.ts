@@ -1,22 +1,22 @@
-/**
- * Decode the HTML entities providers emit. Numeric entities outside Unicode are
- * left literal instead of throwing, and `&amp;` is decoded last so escaped
- * markup such as `&amp;lt;b&amp;gt;` stays escaped text rather than becoming a
- * live tag.
- */
 function decodeCodePoint(match: string, value: number): string {
   const valid = Number.isInteger(value) && value >= 0 && value <= 0x10ffff && (value < 0xd800 || value > 0xdfff);
   return valid ? String.fromCodePoint(value) : match;
 }
-
+const ENTITY = /&#x([0-9a-f]+);|&#(\d+);|&nbsp;|&quot;|&apos;|&lt;|&gt;|&amp;/giu;
+/** Decode provider HTML entities in one pass; escaped markup stays literal. */
 export function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => decodeCodePoint(match, Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/gu, (match, decimal: string) => decodeCodePoint(match, Number(decimal)))
-    .replace(/&nbsp;/giu, ' ')
-    .replace(/&quot;|&#x22;/giu, '"')
-    .replace(/&#39;|&#x27;|&apos;/giu, "'")
-    .replace(/&lt;/giu, '<')
-    .replace(/&gt;/giu, '>')
-    .replace(/&amp;/giu, '&');
+  if (!value.includes('&')) return value;
+  return value.replace(ENTITY, (match, hex: string | undefined, decimal: string | undefined) => {
+    if (hex !== undefined) return decodeCodePoint(match, Number.parseInt(hex, 16));
+    if (decimal !== undefined) return decodeCodePoint(match, Number(decimal));
+    switch (match.toLowerCase()) {
+      case '&nbsp;': return ' ';
+      case '&quot;': return '"';
+      case '&apos;': return "'";
+      case '&lt;': return '<';
+      case '&gt;': return '>';
+      case '&amp;': return '&';
+      default: return match;
+    }
+  });
 }

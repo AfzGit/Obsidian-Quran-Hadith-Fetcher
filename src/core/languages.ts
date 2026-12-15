@@ -1,14 +1,4 @@
-/**
- * Accepted language identifiers: ISO 639-1/639-3 style codes, optionally with a
- * region or script tag such as `zh-hant` or `en-gb`.
- */
 const LANGUAGE_CODE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]+)?$/iu;
-
-/**
- * Provider catalogs are inconsistent: some use ISO codes, while others use
- * English names or the language's own native name. Canonicalize all of them to
- * the code that the rest of the plugin compares and filters on.
- */
 const LANGUAGE_ALIASES: Record<string, string> = {
   afar: 'aa', achinese: 'ace', afrikaans: 'af', akan: 'ak', albanian: 'sq', amharic: 'am',
   arabic: 'ar', assamese: 'as', azerbaijani: 'az', azeri: 'az', bambara: 'bm', bengali: 'bn',
@@ -30,23 +20,17 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   tajik: 'tg', tamil: 'ta', tatar: 'tt', telugu: 'te', thai: 'th', turkish: 'tr', twi: 'tw',
   uighur: 'ug', ukrainian: 'uk', urdu: 'ur', uyghur: 'ug', uzbek: 'uz', vietnamese: 'vi',
   xhosa: 'xh', yau: 'yau', yoruba: 'yo', zulu: 'zu',
-  // Quranpedia translation-book catalogs use native language names.
-  'français': 'fr', 'español': 'es', 'português': 'pt', deutsch: 'de',
-  italiano: 'it', 'türkçe': 'tr', 'bahasa indonesia': 'id', 'فارسی': 'fa', 'اردو': 'ur',
-  'বাংলা': 'bn', 'kurdî / كوردی': 'ku', 'پښتو': 'ps', bosanski: 'bs', shqip: 'sq',
-  'українська': 'uk', '中文': 'zh', 'uyƣurqə / ئۇيغۇرچە': 'ug', '日本語': 'ja',
-  '한국어': 'ko', 'vèneto': 'vec', 'қазақша': 'kk', 'ўзбек': 'uz',
-  'azərbaycanca / آذربايجان': 'az', 'тоҷикӣ': 'tg', 'हिन्दी': 'hi', 'മലയാളം': 'ml',
-  'ગુજરાતી': 'gu', 'मराठी': 'mr', 'తెలుగు': 'te', 'தமிழ்': 'ta', 'සිංහල': 'si',
-  'অসমীয়া': 'as', 'ភាសាខ្មែរ': 'km', 'नेपाली': 'ne', 'ไทย / phasa thai': 'th',
-  soomaaliga: 'so', 'هَوُسَ': 'ha', 'አማርኛ': 'am', 'yorùbá': 'yo', oromoo: 'om',
-  suomi: 'fi', nederlands: 'nl', 'norsk (bokmål / riksmål)': 'no',
-  polski: 'pl', 'română': 'ro', 'русский': 'ru', 'tatarça': 'tt', kiswahili: 'sw',
-  'bahasa melayu': 'ms', 'česky': 'cs', 'ދިވެހިބަސް': 'dv', svenska: 'sv',
+  'français': 'fr', 'español': 'es', 'português': 'pt', deutsch: 'de', italiano: 'it', 'türkçe': 'tr',
+  'bahasa indonesia': 'id', 'فارسی': 'fa', 'اردو': 'ur', 'বাংলা': 'bn', 'kurdî / كوردی': 'ku', 'پښتو': 'ps',
+  bosanski: 'bs', shqip: 'sq', 'українська': 'uk', '中文': 'zh', 'uyƣurqə / ئۇيغۇرچە': 'ug', '日本語': 'ja',
+  '한국어': 'ko', 'vèneto': 'vec', 'қазақша': 'kk', 'ўзбек': 'uz', 'azərbaycanca / آذربايجان': 'az', 'тоҷикӣ': 'tg',
+  'हिन्दी': 'hi', 'മലയാളം': 'ml', 'ગુજરાતી': 'gu', 'मराठी': 'mr', 'తెలుగు': 'te', 'தமிழ்': 'ta', 'සිංහල': 'si',
+  'অসমীয়া': 'as', 'ភាសាខ្មែរ': 'km', 'नेपाली': 'ne', 'ไทย / phasa thai': 'th', soomaaliga: 'so', 'هَوُسَ': 'ha',
+  'አማርኛ': 'am', 'yorùbá': 'yo', oromoo: 'om', suomi: 'fi', nederlands: 'nl',
+  'norsk (bokmål / riksmål)': 'no', polski: 'pl', 'română': 'ro', 'русский': 'ru', 'tatarça': 'tt',
+  kiswahili: 'sw', 'bahasa melayu': 'ms', 'česky': 'cs', 'ދިވެހިބަސް': 'dv', svenska: 'sv',
   'ქართული': 'ka', 'српски': 'sr', oluganda: 'lg', 'ߒߞߏ – ߞߊ߲ߡߊߛߙߋ': 'nqo', 'עברית': 'he',
-};
-
-const FALLBACK_LANGUAGE_NAMES: Record<string, string> = {
+}; const FALLBACK_LANGUAGE_NAMES: Record<string, string> = {
   aa: 'Afar', af: 'Afrikaans', ak: 'Akan', am: 'Amharic', ar: 'Arabic', as: 'Assamese',
   az: 'Azerbaijani', ber: 'Berber', bg: 'Bulgarian', bn: 'Bengali', bs: 'Bosnian', ca: 'Catalan',
   cs: 'Czech', da: 'Danish', de: 'German', dv: 'Divehi', en: 'English', eo: 'Esperanto',
@@ -64,56 +48,36 @@ const FALLBACK_LANGUAGE_NAMES: Record<string, string> = {
   xh: 'Xhosa', yau: 'Yau', yo: 'Yoruba', zh: 'Chinese', 'zh-hans': 'Chinese (Simplified)',
   'zh-hant': 'Chinese (Traditional)', zu: 'Zulu',
 };
-
-const displayNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl
-  ? new Intl.DisplayNames(['en'], { type: 'language' })
-  : null;
-
-/**
- * Canonicalize provider language labels into a stable comparison key. Providers may
- * vary in capitalization, use full names, or use native names; settings and UI
- * grouping need equivalent languages to compare consistently.
- */
+const displayNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
+const normalizeCache = new Map<string, string>();
 export function normalizeLanguageCode(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  // Quranpedia manifests escape slashes as `\/`; other catalogs use a normal
-  // slash and sometimes a non-breaking space around it.
+  const trimmed = value.trim(); if (!trimmed) return '';
   const normalized = trimmed.toLowerCase().replace(/\\\//gu, '/').replace(/\s+/gu, ' ');
-  return LANGUAGE_ALIASES[normalized] ?? (LANGUAGE_CODE_PATTERN.test(normalized) ? normalized : trimmed);
-}
-
-/**
- * Return a normalized language code when `value` is a recognizable code or a
- * known language name; otherwise return undefined so callers can drop it.
- */
-export function sanitizeLanguageCode(value: string): string | undefined {
+  const cached = normalizeCache.get(normalized);
+  if (cached !== undefined) return cached;
+  const result = LANGUAGE_ALIASES[normalized] ?? (LANGUAGE_CODE_PATTERN.test(normalized) ? normalized : trimmed);
+  if (normalizeCache.size >= 512) {
+    const oldest = normalizeCache.keys().next().value;
+    if (oldest !== undefined) normalizeCache.delete(oldest);
+  } normalizeCache.set(normalized, result); return result;
+} export function sanitizeLanguageCode(value: string): string | undefined {
   const code = normalizeLanguageCode(value).toLowerCase();
   return code && LANGUAGE_CODE_PATTERN.test(code) ? code : undefined;
 }
-
-export function isValidLanguageCode(value: string): boolean {
-  return sanitizeLanguageCode(value) !== undefined;
-}
-
+export function isValidLanguageCode(value: string): boolean { return sanitizeLanguageCode(value) !== undefined; }
+const languageNameCache = new Map<string, string>();
 export function languageName(value: string): string {
   const code = normalizeLanguageCode(value);
-  const key = code.toLowerCase();
-  try {
+  const cacheKey = `${value}\u0000${code}`;
+  const cached = languageNameCache.get(cacheKey);
+  if (cached !== undefined) return cached; const key = code.toLowerCase();
+  let result = FALLBACK_LANGUAGE_NAMES[key] || (value.trim() || code); try {
     const display = displayNames?.of(code);
-    // Intl returns the code itself for tags it has no display name for.
-    if (display && display.toLowerCase() !== key) return display;
-  } catch {
-    // Unknown/non-BCP-47 language labels are already human-readable.
-  }
-  return FALLBACK_LANGUAGE_NAMES[key] || (value.trim() || code);
+    if (display && display.toLowerCase() !== key) result = display;
+  } catch { /* Unknown/non-BCP-47 labels are already human-readable. */ }
+  if (languageNameCache.size >= 512) {
+    const oldest = languageNameCache.keys().next().value;
+    if (oldest !== undefined) languageNameCache.delete(oldest);
+  } languageNameCache.set(cacheKey, result); return result;
 }
-
-/**
- * Label for the translation toggle in fetch dialogs. The configured
- * translation language decides the label, so a French translation reads
- * `French Text` rather than the hard-coded `English text`.
- */
-export function languageTextLabel(value: string): string {
-  return `${languageName(value)} Text`;
-}
+export function languageTextLabel(value: string): string { return `${languageName(value)} Text`; }

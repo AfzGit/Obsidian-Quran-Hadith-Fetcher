@@ -37,7 +37,7 @@ The project uses `actions/checkout@v7` and `actions/setup-node@v7`, Node.js 22 i
 CI runs when a commit is pushed to `main`, for every pull request, or when manually started from the **Actions → CI → Run workflow** page. It installs the locked dependencies and runs these steps in order:
 
 1. `npm run check` — TypeScript type-checking.
-2. `npm test` — compiles and runs the network-free Node unit tests.
+2. `npm test` — compiles and runs the network-free Node unit tests plus the `scripts/tools/*.test.mjs` suites.
 3. `npm run build` — creates `main.js`.
 4. `npm run release:check` - checks version and release metadata consistency, and requires the built `main.js` to exist without Node filesystem access (run `npm run build` first).
 

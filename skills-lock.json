@@ -343,6 +343,13 @@
       "source": "backnotprop/pstack",
       "sourceType": "github"
     },
+    "security-review": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "7a02e03ea28c9c2ec8ca5c07e191542b737f674f6d02ce34d4918df2b9b07b35",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
     "setup-pstack": {
       "commit": "16c0dd4f8ba0b3a56e73216298948df6950f2d55",
       "computedHash": "baf9d7047e72867fa213afcb9673da1e2518c540cccea4f46b3038b1fe15ce36",

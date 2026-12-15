@@ -74,32 +74,39 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | Module | Responsibility |
 |---|---|
 | `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing, and bounded 403 response bodies for provider-specific fallbacks |
+| `timeout.ts` | `withAbort`/`withTimeout` promise helpers used by the HTTP layer |
 | `operation.ts` | Cancels the previous user operation when a new one starts; prevents stale results from updating the editor |
 | `cache.ts` | Shared provider-fair LRU cache, single-flight network de-duplication, persistent cache (single implementation, v2 writes with legacy v1 reads), cache-key generation |
 | `idle.ts` | Shared idle-unload policy: TTL reading, size threshold, and book-size estimate |
 | `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
+| `zip.ts` | Gzip decompression through `DecompressionStream` with the bundled `fflate` fallback |
 | `formatting.ts` | Converts domain results into Obsidian Markdown callouts and blocks |
-| `normalization.ts` | Salutations, transliteration, RA wording, and configurable replacement rules |
+| `normalization.ts` | Salutations, transliteration, RA wording, configurable replacement rules, and plain-ASCII fast paths |
 | `hadith-references.ts` | Expands ranges, probes Sahih Muslim lettered narrations, normalizes missing-reference errors |
+| `hadith-errors.ts` | Missing, failed, and in-progress Hadith callout formatting |
 | `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
-| `render-queue.ts` | Serializes preview renders and coalesces/throttles them |
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
+| `preview-links.ts` | Extracts copyable Markdown, autolink, and bare-URL links from preview text |
 | `access-keys.ts` | Alt/Option access-key chord parsing and label-letter selection |
 | `data-manifest.ts` | Rolling `data` release manifest validation, definitions, asset URLs, caching, and update-state calculation |
 | `offline-bundle.ts` | Validation for bundled one-file database parts before the store splits them |
 | `offline-catalog.ts` | Offline label normalization, ISO language inference, duplicate removal, and edition disambiguation |
-| `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type |
-| `offline-search.ts` | Fuzzy, order-independent offline catalog search and `provider (Kind)` labels |
+| `offline-catalog-cache.ts` | Cached catalog parsing/serialization, freshness checks, and installed-only merge helpers |
+| `offline-filter.ts` | Shared type/language/downloaded filters for every offline edition type; memoizes per-definition categories and language codes |
+| `offline-search.ts` | Fuzzy, order-independent offline catalog search and `provider (Kind)` labels; caches normalized text and compiled queries |
 | `offline-feedback.ts` | Download/install/remove notice text and source-domain helpers |
 | `offline-cache.ts` | Installed manifest and parsed-part cache with estimated-heap accounting, platform budgets, idle sweep, and per-part invalidation |
+| `offline-access.ts` | Installed-database availability check used by providers |
+| `offline-requirements.ts` | Required offline databases and fetch-limit guidance messages |
+| `smart-download.ts` | Smart Download decision and published-dataset lookup |
 | `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
 | `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
 | `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |
 | `url.ts` | Quran and Hadith source-link templates and destination overrides |
-| `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions |
+| `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions; language code and display-name lookups are cached |
 | `errors.ts` | `AppError` with user-facing messages and error kinds |
-| `scripts/tools/data-manifest-builder.mjs` | Deterministic manifest versioning and formatting for publishing |
-| `scripts/tools/publish-inputs.mjs` | Publishing path and dataset-ID validation |
+| `html-entities.ts` | Single-pass provider HTML entity decoding |
+| `debug.ts` | Debug callout formatting and diagnostic logging |
 
 ### Parsing and validation
 
@@ -168,6 +175,8 @@ Provider implementations own:
 - Collection/translation metadata.
 - Offline database definitions.
 - Health-check endpoint choice.
+
+Shared helpers keep common adapter behavior out of individual providers. `src/providers/shared.ts` holds object/string guards, health and result/source builders, cache checks, MCP envelope parsing, grade parsing, and Hadith range helpers. `src/providers/books.ts` holds the bounded whole-book cache with idle unloading and the shared offline → Smart Download → memory → persistent → network loading chain.
 
 `main.ts` creates one `ProviderFairCacheStore` for every provider that caches results: 512 entries total with a 64-entry per-provider share. Single-flight guards stay per provider. Whole-book providers keep at most two books plus their indexes and accept an optional idle policy; `main.ts` runs a 15-second sweep that drops books unused past the setting and releases the matching parsed store part. `cacheEnabled=false` bypasses retention and clears the store’s parsed parts immediately.
 
@@ -265,6 +274,8 @@ Hadith collection catalogs are bundled in each provider and never fetched online
 
 Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
 
+Bounded process-local caches also back the catalog and text helpers: `offline-search.ts` caches normalized haystacks and compiled query tokens, `offline-filter.ts` memoizes per-definition categories and language codes, and `languages.ts` caches normalized codes and display names. These caches only speed repeated lookups and never change matching or display results.
+
 ## Cancellation and error handling
 
 - Every command begins an `OperationManager` operation. Starting another cancels the previous operation.
@@ -280,11 +291,16 @@ Cache write failures are best-effort and must not turn a successful fetch into a
 
 - `modals.ts` — input, provider selection, options, preview, offline download prompt, and health-related dialogs.
 - `all-in-one-view.ts` — workspace-tab fetcher with controls and live preview side by side.
+- `all-in-one-shared.ts` — shared Quran/Hadith pane builders, provider-reference state, and Tafsir selector population for the modal and view.
+- `preview-ui.ts` — shared preview section controls, rendered-view toggle, and navigation sync.
+- `render-queue.ts` — serializes preview renders and coalesces/throttles them.
 - `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, and General.
+- `ui.ts` — shared settings/button/modal/progress helpers, `PluginModal`, and Ayah formatting controls.
 - `offline-store.ts` — vault adapter implementation of the offline database store.
-- `persistent-json-store.ts` - vault-backed persistent JSON cache.
-- `access-keys.ts` - Alt/Option access-key controller for modals and the All-in-one view.
-- `icons.ts` - shared Obsidian icon helpers.
+- `offline-catalog-store.ts` — vault-backed `offline-catalog.json` persistence.
+- `persistent-json-store.ts` — vault-backed persistent JSON cache.
+- `access-keys.ts` — Alt/Option access-key controller for modals and the All-in-one view.
+- `icons.ts` — shared Obsidian icon helpers.
 
 The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. In the rendered view, right-clicking a link copies that link and right-clicking elsewhere copies all links from the preview; the raw view intercepts only a right-click that lands on a link, leaving its normal text context menu elsewhere. Raw Markdown discovery handles inline links, autolinks, and bare URLs with `core/preview-links.ts`. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
@@ -316,6 +332,8 @@ Provider results are normalized before formatting:
 
 Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The side-by-side range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, keep each Ayah on one row, and remove the translation or Arabic column when that output is disabled.
 
+Normalization uses a quick plain-ASCII path and combined English salutation patterns so ordinary passages avoid unnecessary regex and Unicode work; accepted inputs and outputs are unchanged.
+
 Debug mode starts the formatted result with a top-level `> [!Bug]` callout. Repeated preview fetches replace that block rather than leaving stale or nested copies. Quran and Tafsir providers report each ayah's source through the optional `FetchContext.reportSource` hook, so ranges can mix 🌐 online, 💾 offline, and ⚡ cache entries with accurate per-ayah labels. Hadith ranges insert the block only after the first item settles and then update it as each item resolves, so the preview opens without a fully populated callout. Per-item source lines use ✅/❌ success markers and 🌐/💾/⚡ online/offline/cache markers; the provider, resource, request, and offline-database details remain in the same callout. The global setting exposes a per-fetch **Debug text** option, and debug output appears only when both are enabled. The HTTP client keeps a bounded request log so diagnostics can name the exact URLs used for the fetch; offline results add the installed database ID and vault-relative database folder instead of pretending a network URL was used.
 
 ## Testing
@@ -329,7 +347,7 @@ Tests are network-free:
 - Formatters, parsers, migrations, navigation, normalization, and health reporting are tested directly.
 - Mobile guardrails reject Node/Electron imports and regex lookbehind in runtime code.
 
-`npm test` compiles the test project and runs every `*.test.js` file. CI runs type-checking, tests, build, and release metadata validation.
+`npm test` compiles the test project, runs every unit `*.test.js` file, and runs the `scripts/tools/*.test.mjs` suites. CI runs type-checking, tests, build, and release metadata validation.
 
 ## Build and release
 

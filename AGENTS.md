@@ -8,7 +8,7 @@ Node 22+ (CI uses 22), npm.
 
 - `npm ci` — install.
 - `npm run check` — `tsc --noEmit`. The only typecheck that covers `src/main.ts` and `src/obsidian/`.
-- `npm test` — wipes `dist-test/`, compiles `tsconfig.test.json`, runs `node --test "dist-test/tests/**/*.test.js"` plus `scripts/tools/data-manifest-builder.test.mjs`.
+- `npm test` — wipes `dist-test/`, compiles `tsconfig.test.json`, runs `node --test "dist-test/tests/**/*.test.js"` plus the `scripts/tools/*.test.mjs` suites.
 - `npm run build` — esbuild `src/main.ts` → `main.js` (CommonJS, `obsidian` external). `main.js` is gitignored and must be rebuilt after source changes.
 - `npm run release:check` — validates release metadata; `release:package` fills `release/`; `release:prepare` runs check, test, build, check, package.
 - One test file: `npm run clean:test && npx tsc -p tsconfig.test.json && node --test dist-test/tests/unit/references.test.js` (compiled path).
@@ -28,7 +28,7 @@ CI order: `check` → `test` → `build` → `release:check`. Run that before ha
 
 ## Layout and flow
 
-`src/main.ts` is the composition root and holds all command orchestration; most behavior changes start there. `core/` provider-neutral services, `domain/` contracts and models, `parsing/` reference grammar and bounds, `providers/<id>/` adapter + parser pairs, `obsidian/` UI and vault adapters, `settings/` defaults and migration.
+`src/main.ts` is the composition root and holds all command orchestration; most behavior changes start there. `core/` provider-neutral services, `domain/` contracts and models, `parsing/` reference grammar and bounds, `providers/<id>/` adapter + parser pairs, `obsidian/` UI and vault adapters, `settings/` defaults and migration. Shared helpers live in `providers/shared.ts`, `providers/books.ts`, `obsidian/ui.ts`, `obsidian/all-in-one-shared.ts`, and `obsidian/preview-ui.ts`.
 
 Quran ranges are constrained to a single surah; cross-surah fetching is not modeled. Hadith ranges expand to one request per number, so limits apply to the expanded count.
 
@@ -36,7 +36,7 @@ Quran ranges are constrained to a single surah; cross-surah fetching is not mode
 
 `.opencode/skills/` carries two project-local skills:
 
-- `verify-quran-hadith-fetcher` — doctor, live provider probe (`scripts/run-probe.mjs`, needs network), and vault deploy. Its feature map records what is UI-only and therefore not drivable here.
+- `verify-quran-hadith-fetcher` — doctor, live provider probe (`.opencode/skills/verify-quran-hadith-fetcher/scripts/run-probe.mjs`, needs network), and vault deploy. Its feature map records what is UI-only and therefore not drivable here.
 - `verify-quran-reference-integrity` — exhaustive check that `validateQuranReference` accepts exactly the real domain and that labels round-trip through `parseQuranReference`.
 
 ## Multi-Agent Orchestration
