@@ -19,7 +19,7 @@ import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMe
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
 import {
-  PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, fillOptions, modalActions, normalizeRangeInput, progressPercent, progressText,
+  PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, modalActions, normalizeRangeInput, progressPercent, progressText,
 } from './ui';
 import {
   populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane, setTafsirSelectorsUnavailable, type ProviderReferenceState,
@@ -464,8 +464,9 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     }else menu.addItem(item=>item.setTitle(`Copy links (${links.length})`).setIcon('copy').onClick(()=>{void this.copyPreviewLinks(links);})); menu.showAtMouseEvent(event);
   };
   private previewContextLinks(event:MouseEvent):PreviewLink[]{
-    if(this.renderedView && event.target instanceof Element){
-      const anchor=event.target.closest('a[href]'); const href=anchor?.getAttribute('href')?.trim();
+    const target=event.targetNode;
+    if(this.renderedView && target?.instanceOf(Element)){
+      const anchor=target.closest<HTMLAnchorElement>('a[href]'); const href=anchor?.getAttribute('href')?.trim();
       if(anchor && href && href!=='#' && !href.toLowerCase().startsWith('javascript:')) return [{label:anchor.textContent?.trim() || href,url:href}];
       const anchors=this.preview?.renderedEl.querySelectorAll<HTMLAnchorElement>('a[href]');
       if(anchors?.length){

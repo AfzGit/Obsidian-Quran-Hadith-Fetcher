@@ -3,7 +3,7 @@ import type { Ayah, ProviderCapabilities, ProviderMetadata, QuranReference, Qura
 import type { HttpClient } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
-import { cachedSurahCovers, isRecord, makeAyah, providerHealth, quranResult, reportQuranAyahs, sliceQuranResult, str, translationValue } from '../shared';
+import { cachedSurahCovers, isRecord, makeAyah, providerHealth, reportQuranAyahs, sliceQuranResult, str, translationValue } from '../shared';
 const BASE = 'https://ummahapi.com/api/quran';
 const TRANSLATIONS: Array<{ id: string; language: string; name: string }> = [
   { id: 'sahih_international', language: 'en', name: 'Saheeh International' }, { id: 'pickthall', language: 'en', name: 'Pickthall' },

@@ -125,7 +125,7 @@ function buildSearchHaystack(text: string, lower: boolean): { haystack: string; 
       starts.push(position); ends.push(position + character.length);
     } position += character.length;
   } return { haystack, starts, ends };
-} const ASCII_ONLY = /^[\x00-\x7F]*$/u;
+} const ASCII_ONLY = /^\p{ASCII}*$/u;
 function replaceCustomLiteral(text: string, source: string, replacement: string, caseSensitive: boolean): string {
   if (!source) return text;
   const needle = caseSensitive ? source : source.toLocaleLowerCase('en-US');

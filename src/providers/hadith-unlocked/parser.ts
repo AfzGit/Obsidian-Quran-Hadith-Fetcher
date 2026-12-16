@@ -62,8 +62,8 @@ export function buildHadithUnlockedBookIndex(raw: unknown): HadithUnlockedBookIn
     const section = entry.section?.toLowerCase();
     if (section && !bySection.has(section)) bySection.set(section, item); });
   return { byRef, byNumber, bySection }; }
-function apiCandidates(raw: unknown): HadithUnlockedItem[] { if (Array.isArray(raw)) return raw.filter(isRecord) as HadithUnlockedItem[];
-  if (isRecord(raw) && Array.isArray(raw.result)) return raw.result.filter(isRecord) as HadithUnlockedItem[];
+function apiCandidates(raw: unknown): HadithUnlockedItem[] { if (Array.isArray(raw)) return raw.filter(isRecord);
+  if (isRecord(raw) && Array.isArray(raw.result)) return raw.result.filter(isRecord);
   return isRecord(raw) ? [raw] : []; }
 function pickItem(raw: unknown, reference: HadithReference): HadithUnlockedItem | undefined { const entries = bookEntries(raw);
   if (entries) { const exact = entries.find(entry => itemMatchesReference(entry.item, reference));
@@ -116,7 +116,7 @@ interface McpHadithRecord { reference?: unknown; number?: unknown;
   metadata?: unknown; }
 function mcpRecord(raw: unknown): McpHadithRecord | undefined { const structured = mcpEnvelope(raw, 'Hadith Unlocked', str).structured;
   const records = structured && Array.isArray(structured.records) ? structured.records : [];
-  return records.find(isRecord) as McpHadithRecord | undefined; }
+  return records.find(isRecord); }
 export const hadithUnlockedMcpErrorMessage = (raw: unknown): string | undefined => mcpEnvelope(raw, 'Hadith Unlocked', str).error;
 export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
   const record = mcpRecord(raw);

@@ -8,7 +8,7 @@ function splitEnglishIsnad(text: string | undefined): { isnad?: string; text?: s
   const match = /^([^:\r\n]*:)(?:(?:[ \t]*\r?\n[ \t]*)|(?=\S))([\s\S]+)$/u.exec(text);
   return match ? { isnad: match[1]!.trim(), text: match[2]!.trim() || undefined } : { text }; }
 function normalizeGrades(value: unknown): Array<{ name?: string; grade?: string }> { if (!Array.isArray(value)) return [];
-  return value.flatMap(g => { if (!asRecord(g)) return [];
+  return value.flatMap((entry: unknown) => { const g = asRecord(entry); if (!g) return [];
     const grade = str(g.grade) ?? str(g.text) ?? str(g.grade_en) ?? str(g.grade_ar);
     const name = str(g.name) ?? str(g.grader) ?? str(g.author) ?? str(g.source) ?? str(g.name_en) ?? str(g.name_ar) ?? str(g.grader_en) ?? str(g.grader_ar);
     return grade ? [{ name, grade }] : []; }); }

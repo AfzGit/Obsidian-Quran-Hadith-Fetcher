@@ -17,7 +17,7 @@ export function createSetting(parent:HTMLElement, name?:string, options:SettingO
   if(options.icon) setSettingNameIcon(setting, options.icon);
   if(options.cls) setting.settingEl.addClass(options.cls); return setting; }
 export function fillOptions(dropdown:DropdownComponent, options:OptionList):DropdownComponent {
-  if(Array.isArray(options)){ for(const [value,text] of options) dropdown.addOption(value,text); }
+  if(Array.isArray(options)){ for(const [value,text] of options as ReadonlyArray<readonly [string,string]>) dropdown.addOption(value,text); }
   else dropdown.addOptions(options as Record<string,string>); return dropdown; }
 export function addToggle(parent:HTMLElement, name:string, value:boolean, onChange:(value:boolean)=>unknown, options:SettingOptions={}):Setting {
   return createSetting(parent,name,options).addToggle(toggle=>toggle.setValue(value).onChange(onChange)); }

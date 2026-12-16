@@ -19,7 +19,7 @@ interface CachedAyah { surahName: string; ayah: Ayah; }
 function editionsFrom(raw: unknown): Edition[] { const data = asRecord(raw)?.data;
   return Array.isArray(data) ? data.filter((x): x is Edition => typeof x === 'object' && x !== null) : []; }
 function surahFrom(raw: unknown): SurahResponse | undefined { const data = asRecord(asRecord(raw)?.data);
-  return data ? data as SurahResponse : undefined; }
+  return data ? data : undefined; }
 function ayahEditionsFrom(raw: unknown): AyahEditionResponse[] { const data = asRecord(raw)?.data;
   if (Array.isArray(data)) return data.filter((x): x is AyahEditionResponse => typeof x === 'object' && x !== null);
   return asRecord(data) ? [data as AyahEditionResponse] : []; }

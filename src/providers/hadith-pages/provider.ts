@@ -5,7 +5,7 @@ import { AppError } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
-import { asRecord, cachedHadithRange, fetchHadithRangeBatches, isRecord, numericHadithRange, providerHealth, sourceFor, str } from '../shared';
+import { asRecord, cachedHadithRange, fetchHadithRangeBatches, isRecord, numericHadithRange, providerHealth, scalarText, sourceFor, str } from '../shared';
 const BASE = 'https://hadithapi.pages.dev/api';
 const TRANSLATION: TranslationDefinition = { id: 'en', language: 'en', name: 'English', providerId: 'hadith-pages' };
 const COLLECTIONS: readonly CollectionDefinition[] = [
@@ -54,7 +54,7 @@ export class HadithPagesProvider implements HadithProvider {
     if (!isRecord(json)) throw new AppError(`Hadith ${reference.hadithNumber} was not found in Sunan An-Nasa'i.`, 'parse');
     const target = String(reference.hadithNumber).trim().toLowerCase();
     const item = ((json.hadiths as unknown[] | undefined) ?? []).find(value => { const record = asRecord(value);
-      return Boolean(record) && String(record?.hadithnumber ?? '').trim().toLowerCase() === target;
+      return Boolean(record) && (scalarText(record?.hadithnumber) ?? '').trim().toLowerCase() === target;
     }) as { hadithnumber?: unknown; text?: unknown } | undefined;
     const english = clean(item?.text);
     if (!english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in Sunan An-Nasa'i.`, 'parse');

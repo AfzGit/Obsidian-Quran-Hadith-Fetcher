@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0
+
+- Reduced the plugin's source code by about half by sharing repeated provider and UI code. The built `main.js` is about 11% smaller, and every existing feature and setting remains available.
+- Made repeated offline catalog searches much faster, and improved offline filtering, cache reads, Hadith formatting, and common text cleanup. Online fetches still depend mainly on provider response times.
+- Added the official Obsidian ESLint plugin with its recommended rules, fixed every reported issue, and made linting part of CI and the release check.
+- Updated the architecture and publishing docs for the shared helpers, current cache budgets, and the full test and lint commands.
+
 ## 2.1.2
 
 - Ayah formatting now offers three layouts — Line by line, Merge Ayahs, and Side-by-side using tables — each showing only its own options (Alternate, Numbering, Mushaf-like, and Arabic/English/Both number styles, including a new Merge option that uses Arabic numbers for the Quran text and English numbers for the translation). Layouts saved before this release keep producing the same output.

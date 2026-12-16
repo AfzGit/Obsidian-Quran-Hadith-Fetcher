@@ -161,7 +161,7 @@ export function migrateSettings(raw:unknown):Settings {
   if (source.schemaVersion === undefined || source.schemaVersion < 19) for (const id of COMMANDS_ENABLED_IN_V19) migratedCommandVisibility[id] = true;
   // Legacy merged modes encode their Arabic-block digits in this global.
   const normalizedFormatting=normalizeFormatting({...DEFAULT_FORMATTING,...source.formatting}), arabicAyahNumbers=Boolean(normalizedFormatting.arabicAyahNumbers);
-  const quranWebsite = typeof source.quranWebsite === 'string' && QURAN_WEBSITE_IDS.has(source.quranWebsite) ? source.quranWebsite as QuranWebsite : DEFAULT_SETTINGS.quranWebsite;
+  const quranWebsite = typeof source.quranWebsite === 'string' && QURAN_WEBSITE_IDS.has(source.quranWebsite) ? source.quranWebsite : DEFAULT_SETTINGS.quranWebsite;
   const customQuranUrl = typeof source.customQuranUrl === 'string' && source.customQuranUrl.trim() ? source.customQuranUrl : DEFAULT_SETTINGS.customQuranUrl;
   const hadithLinkDestination:HadithLinkDestination = source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination;
   const quranProvider = legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : nonBlank(source.quranProvider, DEFAULT_SETTINGS.quranProvider);

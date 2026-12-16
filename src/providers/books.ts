@@ -15,7 +15,7 @@ export class BookCache<TIndex = unknown> { readonly books = new Map<string, Book
   get(id: string): BookEntry | undefined { return this.books.get(id); }
   promote(id: string): void { const entry = this.books.get(id); if (!entry) return; this.books.delete(id); this.books.set(id, entry); this.touch(id); }
   remember(id: string, data: unknown, revision?: string | null): void { this.books.delete(id); this.books.set(id, { revision, data }); this.touch(id); this.evictBooks(); }
-  evictBooks(): void { while (this.books.size > this.maxBooks) { const oldest = this.books.keys().next().value as string | undefined;
+  evictBooks(): void { while (this.books.size > this.maxBooks) { const oldest = this.books.keys().next().value;
       if (oldest === undefined) break;
       this.books.delete(oldest); this.indexes.delete(oldest); this.lastUsed.delete(oldest); this.estimatedBytes.delete(oldest); } }
   isIdle(id: string): boolean { return isIdleSince(this.lastUsed.get(id), this.now(), idleTtlMs(this.idle)); }
@@ -35,7 +35,7 @@ export class BookCache<TIndex = unknown> { readonly books = new Map<string, Book
     return existing.index; }
   rememberIndex(id: string, source: unknown, index: TIndex, entries: number): void {
     this.indexes.set(id, { source, index }); this.estimatedBytes.set(id, estimatedBookBytes(entries)); this.touch(id);
-    while (this.indexes.size > this.maxBooks) { const oldest = this.indexes.keys().next().value as string | undefined;
+    while (this.indexes.size > this.maxBooks) { const oldest = this.indexes.keys().next().value;
       if (oldest === undefined) break;
       this.indexes.delete(oldest); } }
   removeIndex(id: string): void { this.indexes.delete(id); } }

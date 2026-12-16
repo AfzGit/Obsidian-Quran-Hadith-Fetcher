@@ -344,10 +344,12 @@ export class FetcherSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
     },{desc:description});
     if(current==='custom'){
-      addText(containerEl,`${name} opening`,String(formatting[openKey] ?? ''),async v=>{
+      const openValue=typeof formatting[openKey]==='string' ? formatting[openKey] : '';
+      const closeValue=typeof formatting[closeKey]==='string' ? formatting[closeKey] : '';
+      addText(containerEl,`${name} opening`,openValue,async v=>{
         formatting[openKey]=v; await this.plugin.saveSettings();
       },{desc:'Character placed before the formatted value.'});
-      addText(containerEl,`${name} closing`,String(formatting[closeKey] ?? ''),async v=>{
+      addText(containerEl,`${name} closing`,closeValue,async v=>{
         formatting[closeKey]=v; await this.plugin.saveSettings();
       },{desc:'Character placed after the formatted value.'}); }
   }
@@ -360,7 +362,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     while(el){
       if(!seen.has(el)){ seen.add(el); elements.push(el); }
       el=el.parentElement; }
-    if(document.scrollingElement instanceof HTMLElement && !seen.has(document.scrollingElement)) elements.push(document.scrollingElement); return elements; }
+    const scrollingElement=activeDocument.scrollingElement;
+    if(scrollingElement?.instanceOf(HTMLElement) && !seen.has(scrollingElement)) elements.push(scrollingElement); return elements; }
   private captureSettingsScroll():Array<{element:HTMLElement;top:number;left:number}> {
     const host=this.getSettingsScrollHost();
     return [host,...this.getSettingsScrollElements().filter(el=>el!==host)]
@@ -371,7 +374,8 @@ export class FetcherSettingTab extends PluginSettingTab {
   }
   /** Preserve every relevant settings scroll container during a setting save. */
   private preserveSettingsScroll<T>(action:()=>T|Promise<T>):Promise<T> {
-    const positions=this.captureSettingsScroll(); const active=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const positions=this.captureSettingsScroll(); const activeElement=activeDocument.activeElement;
+    const active=activeElement?.instanceOf(HTMLElement) ? activeElement : null;
     const restore=()=>{
       this.restoreSettingsScroll(positions);
       if(active?.isConnected){ try{ active.focus({preventScroll:true}); }catch{ active.focus(); } }
@@ -470,7 +474,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       toggle.setAttribute('aria-label',action); toggle.setAttribute('title',action); toggle.toggleClass('qhf-conversion-toggle-active',rule.enabled);
       toggle.empty(); toggle.createSpan({cls:'qhf-conversion-toggle-track'}).createSpan({cls:'qhf-conversion-toggle-thumb'}); card.toggleClass('qhf-replacement-disabled',!rule.enabled);
     }; toggle.addEventListener('click',()=>{ rule.enabled=!rule.enabled; syncToggle(); void this.plugin.saveSettings(); }); syncToggle(); }
-  private resolveBracketStyle(stored:string|undefined,open:string,close:string,presets:Record<string,[string,string]>,keys=Object.keys(presets)):string|'custom' {
+  private resolveBracketStyle(stored:string|undefined,open:string,close:string,presets:Record<string,[string,string]>,keys=Object.keys(presets)):string {
     if(stored) return stored;
     for(const key of keys){ const pair=presets[key]; if(pair && open===pair[0] && close===pair[1]) return key; }
     return 'custom'; }

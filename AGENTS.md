@@ -7,13 +7,14 @@ Obsidian community plugin (TypeScript + esbuild). Architecture: `docs/architectu
 Node 22+ (CI uses 22), npm.
 
 - `npm ci` — install.
+- `npm run lint` — ESLint with the official `eslint-plugin-obsidianmd` recommended rules.
 - `npm run check` — `tsc --noEmit`. The only typecheck that covers `src/main.ts` and `src/obsidian/`.
 - `npm test` — wipes `dist-test/`, compiles `tsconfig.test.json`, runs `node --test "dist-test/tests/**/*.test.js"` plus the `scripts/tools/*.test.mjs` suites.
 - `npm run build` — esbuild `src/main.ts` → `main.js` (CommonJS, `obsidian` external). `main.js` is gitignored and must be rebuilt after source changes.
-- `npm run release:check` — validates release metadata; `release:package` fills `release/`; `release:prepare` runs check, test, build, check, package.
+- `npm run release:check` — validates release metadata; `release:package` fills `release/`; `release:prepare` runs lint, check, test, build, check, package.
 - One test file: `npm run clean:test && npx tsc -p tsconfig.test.json && node --test dist-test/tests/unit/references.test.js` (compiled path).
 
-CI order: `check` → `test` → `build` → `release:check`. Run that before handing off. There is no lint or format script; do not invent one.
+CI order: `lint` → `check` → `test` → `build` → `release:check`. Run that before handing off.
 
 ## Non-obvious constraints
 
