@@ -1,6 +1,6 @@
 {
 	"name": "quran-hadith-fetcher",
-	"version": "2.2.2",
+	"version": "2.2.3",
 	"private": true,
 	"description": "Fetch Quran and Hadith passages into the active Obsidian note from selectable online providers or installed offline databases. Choose translations, fetch single passages or ranges, insert source links and consistent formatting, and optionally standardize common Islamic text variants.",
 	"scripts": {
@@ -21,8 +21,7 @@
 		"eslint": "^9.39.5",
 		"eslint-plugin-obsidianmd": "^0.6.0",
 		"obsidian": "1.13.1",
-		"typescript": "^5.8.3",
-		"typescript-eslint": "^8.76.0"
+		"typescript": "^5.8.3"
 	},
 	"dependencies": {
 		"fflate": "^0.8.3"

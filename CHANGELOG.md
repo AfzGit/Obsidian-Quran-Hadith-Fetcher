@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.3
+
+- Made the plugin's lint setup load on every supported tooling version, so automated source review no longer stops before it can complete. No plugin features or settings changed.
+
 ## 2.2.2
 
 - Fixed the Community plugin directory's automatic source review still stopping before it could complete. Local helper files and build scripts no longer confuse the review's TypeScript analysis. No plugin features or settings changed.
