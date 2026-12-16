@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.4
+
+- Removed the built-in lint setup added in 2.2.0, which was stopping the Community directory's automatic source review with a fatal error. The plugin itself is unchanged.
+
 ## 2.2.3
 
 - Made the plugin's lint setup load on every supported tooling version, so automated source review no longer stops before it can complete. No plugin features or settings changed.

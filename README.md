@@ -157,7 +157,6 @@ You need Node.js 22 or newer and npm:
 
 ```bash
 npm ci
-npm run lint
 npm run check
 npm test
 npm run build
