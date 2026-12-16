@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1
+
+- Fixed the Community plugin directory's automatic source review failing to complete, so this update can pass review and reach users again. No features or settings changed.
+
 ## 2.2.0
 
 - Reduced the plugin's source code by about half by sharing repeated provider and UI code. The built `main.js` is about 11% smaller, and every existing feature and setting remains available.
