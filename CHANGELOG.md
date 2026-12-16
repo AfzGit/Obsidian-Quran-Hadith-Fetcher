@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2
+
+- Fixed the Community plugin directory's automatic source review still stopping before it could complete. Local helper files and build scripts no longer confuse the review's TypeScript analysis. No plugin features or settings changed.
+
 ## 2.2.1
 
 - Fixed the Community plugin directory's automatic source review failing to complete, so this update can pass review and reach users again. No features or settings changed.

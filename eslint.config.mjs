@@ -13,7 +13,6 @@ export default defineConfig([
     'build.mjs',
     'versions.json',
     'package-lock.json',
-    'scripts/types',
     'src/tests',
   ]),
   ...obsidianmd.configs.recommended,

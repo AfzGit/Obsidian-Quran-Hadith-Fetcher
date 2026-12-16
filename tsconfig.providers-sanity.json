@@ -1,4 +1,0 @@
-{
-  "compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noUncheckedIndexedAccess":true,"isolatedModules":true,"skipLibCheck":true,"types":[],"lib":["ES2022","DOM"]},
-  "include":["src/core/**/*.ts","src/domain/**/*.ts","src/parsing/**/*.ts","src/settings/**/*.ts","src/providers/**/*.ts","scripts/types/obsidian-http-stub.d.ts"]
-}
