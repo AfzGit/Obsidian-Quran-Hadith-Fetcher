@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.5
+
+- Fixed the Community directory's automatic source review stopping with a fatal error, caused by a settings-heading code pattern from the 2.2.0 refactor that crashes older review tooling. Restored the official lint checks in a form that loads on every supported tooling version. No features or settings changed.
+
 ## 2.2.4
 
 - Removed the built-in lint setup added in 2.2.0, which was stopping the Community directory's automatic source review with a fatal error. The plugin itself is unchanged.

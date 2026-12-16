@@ -36,10 +36,11 @@ The project uses `actions/checkout@v7` and `actions/setup-node@v7`, Node.js 22 i
 
 CI runs when a commit is pushed to `main`, for every pull request, or when manually started from the **Actions → CI → Run workflow** page. It installs the locked dependencies and runs these steps in order:
 
-1. `npm run check` — TypeScript type-checking.
-2. `npm test` — compiles and runs the network-free Node unit tests plus the `scripts/tools/*.test.mjs` suites.
-3. `npm run build` — creates `main.js`.
-4. `npm run release:check` - checks version and release metadata consistency, and requires the built `main.js` to exist without Node filesystem access (run `npm run build` first).
+1. `npm run lint` — checks the plugin against the official Obsidian ESLint rules.
+2. `npm run check` — TypeScript type-checking.
+3. `npm test` — compiles and runs the network-free Node unit tests plus the `scripts/tools/*.test.mjs` suites.
+4. `npm run build` — creates `main.js`.
+5. `npm run release:check` - checks version and release metadata consistency, and requires the built `main.js` to exist without Node filesystem access (run `npm run build` first).
 
 Use the Actions page to inspect logs. A failed job identifies the step that needs attention. Fix the source or metadata, push the fix (or update the pull request), and let CI run again. CI does not publish a release.
 
@@ -53,7 +54,7 @@ The workflow checks out the tagged commit, installs dependencies, runs `npm run 
 - `manifest.json`
 - `styles.css`
 
-`release:prepare` runs type-checking, unit tests, build, metadata validation, and packaging. The generated `release/` directory is ignored by Git. The workflow extracts release notes from the matching `CHANGELOG.md` section.
+`release:prepare` runs linting, type-checking, unit tests, build, metadata validation, and packaging. The generated `release/` directory is ignored by Git. The workflow extracts release notes from the matching `CHANGELOG.md` section.
 
 This workflow is not manually dispatched. To publish, push a new version tag after its commit is on `main`. The workflow does not submit the plugin to the Obsidian Community directory; that is a separate one-time step described below.
 
@@ -75,6 +76,7 @@ This workflow is not manually dispatched. To publish, push a new version tag aft
 
    ```bash
    npm ci
+   npm run lint
    npm run check
    npm test
    npm run build

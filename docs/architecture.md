@@ -347,7 +347,7 @@ Tests are network-free:
 - Formatters, parsers, migrations, navigation, normalization, and health reporting are tested directly.
 - Mobile guardrails reject Node/Electron imports and regex lookbehind in runtime code.
 
-`npm test` compiles the test project, runs every unit `*.test.js` file, and runs the `scripts/tools/*.test.mjs` suites. CI runs type-checking, tests, build, and release metadata validation.
+`npm test` compiles the test project, runs every unit `*.test.js` file, and runs the `scripts/tools/*.test.mjs` suites. CI runs the official Obsidian ESLint rules, type-checking, tests, build, and release metadata validation.
 
 ## Build and release
 

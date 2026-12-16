@@ -72,7 +72,7 @@ export class FetcherSettingTab extends PluginSettingTab {
   override getSettingDefinitions():SettingDefinitionItem[] { return []; }
   private renderAll():void {
     const token=++this.displayToken; const {containerEl}=this;
-    containerEl.empty(); containerEl.addClass('qhf-settings-root'); createSetting(containerEl,'Quran & Hadith Fetcher',{icon:'book-open'}).setHeading();
+    containerEl.empty(); containerEl.addClass('qhf-settings-root'); const titleSetting=createSetting(containerEl,'Quran & Hadith Fetcher',{icon:'book-open'}); titleSetting.setHeading();
     this.renderSettingsTabs(containerEl); const content=containerEl.createDiv({cls:'qhf-settings-tab-content',attr:{role:'tabpanel'}});
     this.renderActiveTab(content,token); linkifySettingDescriptions(containerEl); const pending=this.pendingScrollPosition;
     if(!pending) return; const restore=()=>{ const host=this.getSettingsScrollHost(); host.scrollTop=pending.top; host.scrollLeft=pending.left; };
@@ -111,7 +111,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     if(tab===this.activeTab) return; this.activeTab=tab; this.pendingScrollPosition=undefined; this.renderAll(); const host=this.getSettingsScrollHost();
     const resetScroll=()=>{ host.scrollTop=0; host.scrollLeft=0; }; window.requestAnimationFrame(()=>{ resetScroll(); window.requestAnimationFrame(resetScroll); }); }
   private renderSectionHeading(containerEl:HTMLElement,text:string,description:string,icon:IconName):void {
-    const heading=containerEl.createDiv({cls:'qhf-settings-section-heading'}); createSetting(heading,text,{icon}).setHeading();
+    const heading=containerEl.createDiv({cls:'qhf-settings-section-heading'}); const sectionSetting=createSetting(heading,text,{icon}); sectionSetting.setHeading();
     if(description) heading.createDiv({text:description,cls:'qhf-settings-section-description'}); }
   private renderProviderSettings(containerEl:HTMLElement,token:number):void {
     const settings=this.plugin.pluginSettings; const quranUrl=this.plugin.getQuranProviderSummaries().find(p=>p.id===settings.quranProvider)?.url ?? 'Unknown';
