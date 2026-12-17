@@ -1,5 +1,6 @@
 import { App, setIcon } from 'obsidian';
 import type { ReferenceAliasEntryRef, ReferenceMatcherConfig } from '../core/reference-matcher';
+import { hadithCollectionOrder } from '../core/catalog';
 import {
   aliasConflictLabels,
   aliasMatchesTestWord,
@@ -22,6 +23,17 @@ function conflictTitle(conflicts: readonly string[]): string {
   return `Conflicts with: ${conflicts.join('; ')}`;
 }
 
+/** Alias rows follow Surah number or Hadith index so Bukhari, Muslim, ... come first. */
+function sortedAliasEntries(config: ReferenceMatcherConfig, kind: 'surah' | 'hadith'): ReferenceAliasEntryRef[] {
+  const entries = referenceMatcherEntries(config).filter(entry => entry.kind === kind);
+  if (kind === 'hadith') {
+    entries.sort((a, b) => hadithCollectionOrder(String(a.id)) - hadithCollectionOrder(String(b.id)) || a.entry.name.localeCompare(b.entry.name));
+  } else {
+    entries.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+  return entries;
+}
+
 /** Table of Surah and Hadith entries with editable aliases and JSON import/export. */
 export class ReferenceAliasesModal extends PluginModal {
   private tableWrap!: HTMLElement;
@@ -37,7 +49,7 @@ export class ReferenceAliasesModal extends PluginModal {
   private renderTable(): void {
     this.tableWrap.empty();
     const config = this.host.getConfig();
-    const entries = referenceMatcherEntries(config).filter(entry => entry.kind === this.kind);
+    const entries = sortedAliasEntries(config, this.kind);
     const owners = buildReferenceAliasIndex(config);
     const table = this.tableWrap.createEl('table', { cls: 'qhf-alias-table' });
     const thead = table.createEl('thead');
@@ -103,7 +115,7 @@ export class AliasEditModal extends PluginModal {
   override onOpen(): void {
     this.prepare('Edit Aliases');
     this.modalEl.addClass('qhf-alias-edit-modal');
-    this.entries = referenceMatcherEntries(this.host.getConfig()).filter(entry => entry.kind === this.kind);
+    this.entries = sortedAliasEntries(this.host.getConfig(), this.kind);
     this.currentIndex = Math.max(0, Math.min(this.currentIndex, this.entries.length - 1));
     this.loadEntry();
     this.renderAll();
@@ -309,7 +321,7 @@ export class AliasEditModal extends PluginModal {
 
   private async navigate(delta: number): Promise<void> {
     await this.persistDraft();
-    this.entries = referenceMatcherEntries(this.host.getConfig()).filter(entry => entry.kind === this.kind);
+    this.entries = sortedAliasEntries(this.host.getConfig(), this.kind);
     const nextIndex = this.currentIndex + delta;
     if (nextIndex < 0 || nextIndex >= this.entries.length) return;
     this.currentIndex = nextIndex;

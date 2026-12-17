@@ -1,7 +1,7 @@
 import type { CollectionDefinition, TranslationDefinition } from '../domain/models';
-import { normalizeArabicDigits, normalizeArabicText } from './arabic';
+import { isAsciiText, normalizeArabicDigits, normalizeArabicText } from './arabic';
 import { normalizeAliasKey } from './reference-normalization';
-import { DEFAULT_REFERENCE_MATCHER_CONFIG, compileAliasRegex, regexMatchesToken, type ReferenceMatcherConfig } from './reference-matcher';
+import { DEFAULT_REFERENCE_MATCHER_CONFIG, combineRegexPatterns, compileAliasRegex, isRegexToken, type ReferenceMatcherConfig } from './reference-matcher';
 export { normalizeAliasKey };
 const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'>> = {
   bukhari: {name:'Sahih Al-Bukhari',author:'Imam Muhammad Ibn Ismail Al-Bukhari'},
@@ -172,51 +172,31 @@ export function createHadithCollectionMatcher(
   config: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG,
 ): HadithCollectionMatcher {
   const sorted = [...collections].sort((a, b) => hadithCollectionOrder(a.id) - hadithCollectionOrder(b.id) || a.name.localeCompare(b.name));
-  const aliases = new Map<string, string[]>();
-  const regexRules: Array<{ regex: RegExp; id: string }> = [];
+  const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
+  const targetIds = new Map<string, string[]>();
+  const addTargetId = (target: string, id: string): void => {
+    let ids = targetIds.get(target);
+    if (!ids) { ids = []; targetIds.set(target, ids); }
+    if (!ids.includes(id)) ids.push(id);
+  };
+  const orderIds = new Map<number, string[]>();
+  for (const collection of sorted) {
+    const canonical = canonicalHadithCollectionId(collection.id);
+    addTargetId(collection.id, collection.id);
+    addTargetId(canonical, collection.id);
+    const order = hadithCollectionOrder(collection.id);
+    const ids = orderIds.get(order);
+    if (ids) ids.push(collection.id); else orderIds.set(order, [collection.id]);
+  }
+  const idsForTarget = (target: string): string[] => targetIds.get(target) ?? [];
+  const entryIdsByKey = new Map<string, string[]>();
   const addAlias = (value: string | undefined, id: string): void => {
     if (!value) return;
     const key = normalizeAliasKey(value);
     if (!key) return;
-    const existing = aliases.get(key);
-    if (!existing) aliases.set(key, [id]);
+    const existing = entryIdsByKey.get(key);
+    if (!existing) entryIdsByKey.set(key, [id]);
     else if (!existing.includes(id)) existing.push(id);
-  };
-  for (const entry of config.hadith) {
-    addAlias(entry.id, entry.id);
-    addAlias(entry.name, entry.id);
-    for (const alias of entry.aliases) addAlias(alias, entry.id);
-    for (const pattern of entry.regexAliases ?? []) {
-      const regex = compileAliasRegex(pattern);
-      if (regex) regexRules.push({ regex, id: entry.id });
-    }
-  }
-  const idsForTarget = (target: string): string[] => sorted
-    .filter(collection => collection.id === target || canonicalHadithCollectionId(collection.id) === target)
-    .map(collection => collection.id);
-  const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
-  const resolveExact = (rawToken: string): string[] | null => {
-    const token = normalizeArabicDigits(rawToken).trim();
-    if (!token) return null;
-    const indexMatch = /^(?:h|ح)(\d{1,3})$/iu.exec(token);
-    if (indexMatch) {
-      const index = Number(indexMatch[1]);
-      const matches = sorted.filter(collection => hadithCollectionOrder(collection.id) === index).map(collection => collection.id);
-      return matches.length === 1 ? [matches[0]!] : null;
-    }
-    const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
-    const ramz = HADITH_ARABIC_RAMZ[ramzKey];
-    if (ramz !== undefined) {
-      const targets = typeof ramz === 'string' ? [ramz] : ramz;
-      const ids = unique(targets.flatMap(target => idsForTarget(target)));
-      return ids.length ? ids : null;
-    }
-    const key = normalizeAliasKey(token);
-    if (!key) return null;
-    const entryIds = unique(aliases.get(key) ?? []);
-    if (entryIds.length !== 1) return null;
-    const ids = unique(idsForTarget(entryIds[0]!));
-    return ids.length ? ids : null;
   };
   const SIX_BOOKS = new Set(['bukhari', 'muslim', 'abudawud', 'tirmidhi', 'nasai', 'ibnmajah']);
   const entryPriority = (id: string): number => {
@@ -224,30 +204,100 @@ export function createHadithCollectionMatcher(
     if (SIX_BOOKS.has(canonical)) return 0;
     return hadithCollectionOrder(canonical) <= 10 ? 1 : 2;
   };
+  const regexRules: Array<{ regex: RegExp; id: string; priority: number; ids: string[] }> = [];
+  const regexPatterns: string[] = [];
+  for (const entry of config.hadith) {
+    addAlias(entry.id, entry.id);
+    addAlias(entry.name, entry.id);
+    for (const alias of entry.aliases) addAlias(alias, entry.id);
+    const priority = entryPriority(entry.id);
+    const ids = unique(idsForTarget(entry.id));
+    for (const pattern of entry.regexAliases ?? []) {
+      const regex = compileAliasRegex(pattern);
+      if (regex) { regexRules.push({ regex, id: entry.id, priority, ids }); regexPatterns.push(pattern); }
+    }
+  }
+  const combinedRegex = combineRegexPatterns(regexPatterns);
+  const exactByKey = new Map<string, string[]>();
+  for (const [key, entryIds] of entryIdsByKey) {
+    if (entryIds.length !== 1) continue;
+    const ids = unique(idsForTarget(entryIds[0]!));
+    if (ids.length) exactByKey.set(key, ids);
+  }
+  const EXACT_CACHE_LIMIT = 2000;
+  const exactCache = new Map<string, string[] | null>();
+  const resolveExact = (rawToken: string): string[] | null => {
+    const cachedExact = exactCache.get(rawToken);
+    if (cachedExact !== undefined) return cachedExact;
+    const token = normalizeArabicDigits(rawToken).trim();
+    let result: string[] | null = null;
+    if (token) {
+      const first = token.charCodeAt(0);
+      const restLength = token.length - 1;
+      let hIndexMatched = false;
+      if ((first === 72 || first === 104 || first === 0x062d) && restLength >= 1 && restLength <= 3) {
+        let allDigits = true;
+        for (let index = 1; index < token.length; index++) {
+          const code = token.charCodeAt(index);
+          if (code < 48 || code > 57) { allDigits = false; break; }
+        }
+        if (allDigits) {
+          hIndexMatched = true;
+          const matches = orderIds.get(Number(token.slice(1)));
+          result = matches?.length === 1 ? [matches[0]!] : null;
+        }
+      }
+      if (!hIndexMatched) {
+        let ramz: string | readonly string[] | undefined;
+        if (!isAsciiText(token)) {
+          const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
+          ramz = HADITH_ARABIC_RAMZ[ramzKey];
+        }
+        if (ramz !== undefined) {
+          const targets = typeof ramz === 'string' ? [ramz] : ramz;
+          const ids = unique(targets.flatMap(target => idsForTarget(target)));
+          result = ids.length ? ids : null;
+        } else {
+          const key = normalizeAliasKey(token);
+          const ids = key ? exactByKey.get(key) : undefined;
+          result = ids ? [...ids] : null;
+        }
+      }
+    }
+    if (exactCache.size >= EXACT_CACHE_LIMIT) {
+      const oldest = exactCache.keys().next().value;
+      if (oldest !== undefined) exactCache.delete(oldest);
+    }
+    exactCache.set(rawToken, result);
+    return result;
+  };
+  const REGEX_CACHE_LIMIT = 2000;
   const regexCache = new Map<string, string[] | null>();
   const resolveRegex = (rawToken: string): string[] | null => {
     const token = normalizeArabicDigits(rawToken).trim();
     if (!token) return null;
-    if (regexCache.has(token)) return regexCache.get(token)!;
-    const matched = new Map<string, string[]>();
-    for (const rule of regexRules) {
-      if (!regexMatchesToken(rule.regex, token)) continue;
-      if (matched.has(rule.id)) continue;
-      const ids = unique(idsForTarget(rule.id));
-      if (ids.length) matched.set(rule.id, ids);
-    }
+    const cachedRegex = regexCache.get(token);
+    if (cachedRegex !== undefined) return cachedRegex;
     let result: string[] | null = null;
-    if (matched.size) {
+    if (isRegexToken(token) && (!combinedRegex || combinedRegex.test(token))) {
       let bestPriority = Number.POSITIVE_INFINITY;
-      const best: Array<[string, string[]]> = [];
-      for (const entry of matched) {
-        const priority = entryPriority(entry[0]);
-        if (priority < bestPriority) { bestPriority = priority; best.length = 0; best.push(entry); }
-        else if (priority === bestPriority) best.push(entry);
+      let best: string[][] = [];
+      const seenIds = new Set<string>();
+      for (const rule of regexRules) {
+        if (rule.priority > bestPriority) continue;
+        if (!rule.regex.test(token)) continue;
+        if (seenIds.has(rule.id)) continue;
+        seenIds.add(rule.id);
+        if (!rule.ids.length) continue;
+        if (rule.priority < bestPriority) { bestPriority = rule.priority; best = [rule.ids]; }
+        else best.push(rule.ids);
       }
-      result = best.length === 1 ? best[0]![1] : null;
+      result = best.length === 1 ? best[0]! : null;
     }
-    if (regexCache.size >= 500) { const oldest = regexCache.keys().next().value; if (oldest !== undefined) regexCache.delete(oldest); }
+    if (regexCache.size >= REGEX_CACHE_LIMIT) {
+      const oldest = regexCache.keys().next().value;
+      if (oldest !== undefined) regexCache.delete(oldest);
+    }
     regexCache.set(token, result);
     return result;
   };

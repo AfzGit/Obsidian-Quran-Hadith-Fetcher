@@ -15,6 +15,10 @@ your saved output options:
 
 ## Reference syntax
 
+The easiest syntax is `surah:ayah` for Qur'an (`1:1`) and `H{book-index}:hadith`
+for Hadith (`H1:1`). Named forms such as `bukhari:1` are optional advanced
+aliases.
+
 You can mix Qur'an and Hadith references in the same selection, and line
 wraps or multiple lines are fine:
 

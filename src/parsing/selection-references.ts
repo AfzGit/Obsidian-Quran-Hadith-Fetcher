@@ -19,41 +19,83 @@ export interface ScannedReferenceToken {
 const LETTER = /\p{L}/u;
 const SPACE = /\s/u;
 const MARK = /\p{M}/u;
-const isDigit = (value: string | undefined): boolean => value !== undefined && value >= '0' && value <= '9';
-const isLatinLetter = (value: string | undefined): boolean => value !== undefined && ((value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z'));
+const isDigitChar = (value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  const code = value.charCodeAt(0);
+  return code >= 48 && code <= 57;
+};
+const isLatinLetterChar = (value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  const code = value.charCodeAt(0);
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+};
+const isLetterChar = (value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  const code = value.charCodeAt(0);
+  if (code < 128) return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  return LETTER.test(value);
+};
+const isMarkChar = (value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  return value.charCodeAt(0) >= 128 && MARK.test(value);
+};
+const isSpaceChar = (value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  const code = value.charCodeAt(0);
+  if (code === 32 || (code >= 9 && code <= 13)) return true;
+  return code >= 128 && SPACE.test(value);
+};
 const isRangeDash = (value: string | undefined): boolean => value === '-' || value === '–' || value === '—';
 const skipSpaces = (text: string, index: number, limit: number): number => {
   let cursor = index;
-  while (cursor < limit && (text[cursor] === ' ' || text[cursor] === '\t')) cursor++;
+  while (cursor < limit) {
+    const code = text.charCodeAt(cursor);
+    if (code !== 32 && code !== 9) break;
+    cursor++;
+  }
   return cursor;
 };
-const hadithMatcherCache = new WeakMap<readonly CollectionDefinition[], WeakMap<ReferenceMatcherConfig, ReturnType<typeof createHadithCollectionMatcher>>>();
-const scanCache = new WeakMap<readonly CollectionDefinition[], WeakMap<ReferenceMatcherConfig, Map<string, ScannedReferenceToken[]>>>();
-const MAX_SCAN_CACHE_LINES = 2000;
-function getScanCache(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): Map<string, ScannedReferenceToken[]> {
-  let byConfig = scanCache.get(collections);
-  if (!byConfig) { byConfig = new WeakMap(); scanCache.set(collections, byConfig); }
-  let byLine = byConfig.get(config);
-  if (!byLine) { byLine = new Map(); byConfig.set(config, byLine); }
-  return byLine;
+interface DetectionEngine {
+  matcher: ReturnType<typeof createHadithCollectionMatcher>;
+  surahMatcher: ReturnType<typeof createSurahMatcher>;
+  scanCache: Map<string, ScannedReferenceToken[]>;
 }
-function getHadithMatcher(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): ReturnType<typeof createHadithCollectionMatcher> {
-  let byConfig = hadithMatcherCache.get(collections);
-  if (!byConfig) { byConfig = new WeakMap(); hadithMatcherCache.set(collections, byConfig); }
-  let matcher = byConfig.get(config);
-  if (!matcher) { matcher = createHadithCollectionMatcher(collections, config); byConfig.set(config, matcher); }
-  return matcher;
+const MAX_SCAN_CACHE_LINES = 2000;
+const engineCache = new WeakMap<ReferenceMatcherConfig, Map<string, DetectionEngine>>();
+const collectionsKeyCache = new WeakMap<readonly CollectionDefinition[], string>();
+
+/** Stable key for a provider's collection list so repeated lookups reuse caches. */
+export function referenceCollectionsKey(collections: readonly CollectionDefinition[]): string {
+  const cached = collectionsKeyCache.get(collections);
+  if (cached !== undefined) return cached;
+  let key = '';
+  for (const collection of collections) key += `${collection.id}\u0001${collection.name}\u0000`;
+  collectionsKeyCache.set(collections, key);
+  return key;
+}
+
+function getEngine(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): DetectionEngine {
+  let byCollections = engineCache.get(config);
+  if (!byCollections) { byCollections = new Map(); engineCache.set(config, byCollections); }
+  const key = referenceCollectionsKey(collections);
+  let engine = byCollections.get(key);
+  if (!engine) {
+    if (byCollections.size >= 16) byCollections.clear();
+    engine = { matcher: createHadithCollectionMatcher(collections, config), surahMatcher: createSurahMatcher(config), scanCache: new Map() };
+    byCollections.set(key, engine);
+  }
+  return engine;
 }
 const ARABIC_SURAH_WORD = 'سورة';
 /** `سورة` is not part of selected-reference syntax; only the Surah name itself matches. */
 function precededBySuratWord(text: string, start: number): boolean {
   let cursor = start;
-  while (cursor > 0 && SPACE.test(text[cursor - 1]!)) cursor--;
+  while (cursor > 0 && isSpaceChar(text[cursor - 1])) cursor--;
   if (cursor < ARABIC_SURAH_WORD.length) return false;
   const wordStart = cursor - ARABIC_SURAH_WORD.length;
   if (text.slice(wordStart, cursor) !== ARABIC_SURAH_WORD) return false;
   const before = text[wordStart - 1];
-  return before === undefined || !LETTER.test(before);
+  return before === undefined || !isLetterChar(before);
 }
 
 /** Stable identity used for duplicate suppression. */
@@ -67,15 +109,15 @@ export function selectedReferenceIdentity(reference: SelectedReference): string 
 
 function parseQuranToken(digits: string, original: string, colon: number): ScannedReferenceToken | null {
   const next = digits[colon + 1];
-  if (!isDigit(next)) return null;
+  if (!isDigitChar(next)) return null;
   let left = colon;
-  while (left > 0 && isDigit(digits[left - 1])) left--;
+  while (left > 0 && isDigitChar(digits[left - 1])) left--;
   const before = digits[left - 1];
-  if (before !== undefined && (LETTER.test(before) || isDigit(before) || before === ':')) return null;
+  if (before !== undefined && (isLetterChar(before) || isDigitChar(before) || before === ':')) return null;
   const surahText = digits.slice(left, colon);
   if (surahText.length < 1 || surahText.length > 3) return null;
   let right = colon + 1;
-  while (right < digits.length && isDigit(digits[right])) right++;
+  while (right < digits.length && isDigitChar(digits[right])) right++;
   const ayahText = digits.slice(colon + 1, right);
   if (ayahText.length < 1 || ayahText.length > 3) return null;
   let end = right;
@@ -84,14 +126,14 @@ function parseQuranToken(digits: string, original: string, colon: number): Scann
   if (isRangeDash(digits[dashStart])) {
     let cursor = skipSpaces(digits, dashStart + 1, digits.length);
     const endStart = cursor;
-    while (cursor < digits.length && isDigit(digits[cursor])) cursor++;
+    while (cursor < digits.length && isDigitChar(digits[cursor])) cursor++;
     const endText = digits.slice(endStart, cursor);
     if (endText.length < 1 || endText.length > 3) return null;
     endAyah = Number(endText);
     end = cursor;
   }
   const after = digits[end];
-  if (after !== undefined && (LETTER.test(after) || isDigit(after) || after === ':')) return null;
+  if (after !== undefined && (isLetterChar(after) || isDigitChar(after) || after === ':')) return null;
   const surah = Number(surahText);
   return {
     start: left,
@@ -104,13 +146,13 @@ function parseQuranToken(digits: string, original: string, colon: number): Scann
 interface NumberSpec { end: number; text: string; }
 
 function parseNumberPart(digits: string, start: number): { end: number; text: string } | null {
-  if (!isDigit(digits[start])) return null;
+  if (!isDigitChar(digits[start])) return null;
   let cursor = start;
   let digitsCount = 0;
-  while (cursor < digits.length && isDigit(digits[cursor])) { cursor++; digitsCount++; }
+  while (cursor < digits.length && isDigitChar(digits[cursor])) { cursor++; digitsCount++; }
   if (digitsCount < 1 || digitsCount > 6) return null;
   let suffixCount = 0;
-  while (cursor < digits.length && isLatinLetter(digits[cursor])) {
+  while (cursor < digits.length && isLatinLetterChar(digits[cursor])) {
     if (suffixCount >= 2) return null;
     cursor++; suffixCount++;
   }
@@ -131,15 +173,40 @@ function parseHadithNumberSpec(digits: string, start: number): NumberSpec | null
     text = `${first.text}-${second.text}`;
   }
   const after = digits[end];
-  if (after !== undefined && (LETTER.test(after) || isDigit(after) || after === ':')) return null;
+  if (after !== undefined && (isLetterChar(after) || isDigitChar(after) || after === ':')) return null;
   return { end, text };
 }
 
 function parseQuranRangeSpec(text: string): { start: number; end: number } | null {
-  const match = /^(\d{1,3})(?:-(\d{1,3}))?$/u.exec(text);
-  if (!match) return null;
-  const start = Number(match[1]);
-  return { start, end: match[2] ? Number(match[2]) : start };
+  let index = 0;
+  let start = 0;
+  let digits = 0;
+  while (index < text.length) {
+    const code = text.charCodeAt(index);
+    if (code < 48 || code > 57) break;
+    start = start * 10 + (code - 48);
+    digits++;
+    if (digits > 3) return null;
+    index++;
+  }
+  if (digits === 0) return null;
+  let end = start;
+  if (index < text.length) {
+    if (text.charCodeAt(index) !== 45) return null;
+    index++;
+    let endDigits = 0;
+    end = 0;
+    while (index < text.length) {
+      const code = text.charCodeAt(index);
+      if (code < 48 || code > 57) return null;
+      end = end * 10 + (code - 48);
+      endDigits++;
+      if (endDigits > 3) return null;
+      index++;
+    }
+    if (endDigits === 0) return null;
+  }
+  return { start, end };
 }
 
 function expandNumericHadithRange(reference: HadithReference): HadithReference[] {
@@ -157,27 +224,81 @@ function expandNumericHadithRange(reference: HadithReference): HadithReference[]
   return [reference];
 }
 
+function parseHadithNumberSpecPart(raw: string): number | string {
+  let allDigits = true;
+  for (let index = 0; index < raw.length; index++) {
+    const code = raw.charCodeAt(index);
+    if (code < 48 || code > 57) { allDigits = false; break; }
+  }
+  return allDigits ? Number(raw) : raw.toLowerCase();
+}
+
+function isSimpleCollectionId(collectionId: string): boolean {
+  if (!collectionId.length) return false;
+  for (let index = 0; index < collectionId.length; index++) {
+    const code = collectionId.charCodeAt(index);
+    if ((code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 45 || code === 95) continue;
+    return false;
+  }
+  return true;
+}
+
 function buildHadithReferences(collectionIds: readonly string[], numberOf: string): HadithReference[] {
+  const dash = numberOf.indexOf('-');
+  const startText = dash === -1 ? numberOf : numberOf.slice(0, dash);
+  const endText = dash === -1 ? undefined : numberOf.slice(dash + 1);
+  const startNumber = parseHadithNumberSpecPart(startText);
+  const endNumber = endText === undefined ? startNumber : parseHadithNumberSpecPart(endText);
+  const numericRange = typeof startNumber === 'number' && typeof endNumber === 'number'
+    && Number.isInteger(startNumber) && Number.isInteger(endNumber) && endNumber >= startNumber;
   const references: HadithReference[] = [];
   for (const collectionId of collectionIds) {
-    const parsed = parseHadithReference(`${collectionId}:${numberOf}`);
-    if (parsed) references.push(...expandNumericHadithRange(parsed));
+    if (!isSimpleCollectionId(collectionId)) {
+      const parsed = parseHadithReference(`${collectionId}:${numberOf}`);
+      if (parsed) references.push(...expandNumericHadithRange(parsed));
+      continue;
+    }
+    if (numericRange) {
+      for (let number = startNumber; number <= endNumber; number++) {
+        references.push({ kind: 'hadith', collectionId, hadithNumber: number });
+      }
+      continue;
+    }
+    references.push({
+      kind: 'hadith', collectionId, hadithNumber: startNumber,
+      ...(endNumber !== startNumber ? { endHadithNumber: endNumber } : {}),
+    });
   }
   return references;
+}
+
+type BookResolution = { collectionIds: readonly string[] } | { surah: number } | null;
+
+function resolveBookToken(
+  bookText: string,
+  matcher: ReturnType<typeof createHadithCollectionMatcher>,
+  surahMatcher: ReturnType<typeof createSurahMatcher>,
+): BookResolution {
+  const collectionIds = matcher.resolveExact(bookText);
+  if (collectionIds?.length) return { collectionIds };
+  const surah = surahMatcher.resolveExact(bookText);
+  if (surah !== null) return { surah };
+  const regexSurahs = surahMatcher.resolveRegexMatches(bookText);
+  if (regexSurahs.length > 1) return null;
+  if (regexSurahs.length === 1) return { surah: regexSurahs[0]! };
+  const regexCollections = matcher.resolveRegex(bookText);
+  return regexCollections?.length ? { collectionIds: regexCollections } : null;
 }
 
 /** Scan one line for Qur'an and Hadith references, preserving order and offsets. */
 export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): ScannedReferenceToken[] {
   if (!text || !text.includes(':')) return [];
-  const cache = getScanCache(collections, matcherConfig);
+  const engine = getEngine(collections, matcherConfig);
+  const cache = engine.scanCache;
   const cached = cache.get(text);
-  if (cached) {
-    cache.delete(text); cache.set(text, cached);
-    return cached;
-  }
+  if (cached) return cached;
   const digits = normalizeArabicDigits(text);
-  const matcher = getHadithMatcher(collections, matcherConfig);
-  const surahMatcher = createSurahMatcher(matcherConfig);
+  const { matcher, surahMatcher } = engine;
   const tokens: ScannedReferenceToken[] = [];
   let index = 0;
   while (index < digits.length) {
@@ -185,21 +306,21 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
     const colon = index;
     const previous = digits[colon - 1];
     const next = digits[colon + 1];
-    if (previous === undefined || next === undefined || SPACE.test(previous) || SPACE.test(next)) { index++; continue; }
-    if (!isDigit(next)) { index++; continue; }
+    if (previous === undefined || next === undefined || isSpaceChar(previous) || isSpaceChar(next)) { index++; continue; }
+    if (!isDigitChar(next)) { index++; continue; }
 
     let token: ScannedReferenceToken | null = null;
-    if (isDigit(previous)) {
+    if (isDigitChar(previous)) {
       let runStart = colon;
-      while (runStart > 0 && isDigit(digits[runStart - 1])) runStart--;
+      while (runStart > 0 && isDigitChar(digits[runStart - 1])) runStart--;
       const beforeRun = digits[runStart - 1];
       const startsHIndex = beforeRun === 'h' || beforeRun === 'H' || beforeRun === 'ح';
-      if (!startsHIndex && !(beforeRun !== undefined && LETTER.test(beforeRun))) {
+      if (!startsHIndex && !(beforeRun !== undefined && isLetterChar(beforeRun))) {
         token = parseQuranToken(digits, text, colon);
       }
       if (!token && startsHIndex) {
         const beforeH = digits[runStart - 2];
-        if (beforeH === undefined || (!LETTER.test(beforeH) && !isDigit(beforeH))) {
+        if (beforeH === undefined || (!isLetterChar(beforeH) && !isDigitChar(beforeH))) {
           const numberSpec = parseHadithNumberSpec(digits, colon + 1);
           if (numberSpec) {
             const bookText = digits.slice(runStart - 1, colon);
@@ -213,59 +334,48 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
       }
     }
 
-    const previousAfterMarks = (() => {
-      if (previous === undefined) return undefined;
-      if (LETTER.test(previous)) return previous;
-      if (!MARK.test(previous)) return previous;
-      let cursor = colon - 1;
-      while (cursor >= 0 && MARK.test(digits[cursor]!)) cursor--;
-      return cursor >= 0 ? digits[cursor] : undefined;
-    })();
-    if (!token && previousAfterMarks !== undefined && LETTER.test(previousAfterMarks)) {
-      const numberSpec = parseHadithNumberSpec(digits, colon + 1);
-      if (numberSpec) {
-        const quranRange = parseQuranRangeSpec(numberSpec.text);
-        const resolveBook = (bookText: string): { collectionIds: readonly string[] } | { surah: number } | null => {
-          const collectionIds = matcher.resolveExact(bookText);
-          if (collectionIds?.length) return { collectionIds };
-          const surah = surahMatcher.resolveExact(bookText);
-          if (surah !== null) return { surah };
-          const regexSurahs = surahMatcher.resolveRegexMatches(bookText);
-          if (regexSurahs.length > 1) return null;
-          if (regexSurahs.length === 1) return { surah: regexSurahs[0]! };
-          const regexCollections = matcher.resolveRegex(bookText);
-          return regexCollections?.length ? { collectionIds: regexCollections } : null;
-        };
-        let candidateStart = colon;
-        while (candidateStart > 0) {
-          const character = digits[candidateStart - 1]!;
-          if (LETTER.test(character) || MARK.test(character) || isDigit(character) || character === ' ' || character === '\t'
-            || character === "'" || character === '’' || character === 'ʼ' || character === '-' || character === '_') candidateStart--;
-          else break;
-        }
-        for (let position = candidateStart; position < colon; position++) {
-          const previousCharacter = digits[position - 1];
-          if (position !== candidateStart && previousCharacter !== undefined && !SPACE.test(previousCharacter)) continue;
-          const start = skipSpaces(digits, position, colon);
-          if (start >= colon) continue;
-          const firstCharacter = digits[start];
-          if (firstCharacter === undefined || SPACE.test(firstCharacter) || MARK.test(firstCharacter) || isDigit(firstCharacter)) continue;
-          const bookText = digits.slice(start, colon);
-          const resolution = resolveBook(bookText);
-          if (!resolution) continue;
-          if ('collectionIds' in resolution) {
-            const references = buildHadithReferences(resolution.collectionIds, numberSpec.text);
-            if (!references.length) continue;
-            token = { start, end: numberSpec.end, raw: text.slice(start, numberSpec.end), references };
+    if (!token) {
+      let previousAfterMarks: string | undefined = previous;
+      if (previousAfterMarks !== undefined && !isLetterChar(previousAfterMarks) && isMarkChar(previousAfterMarks)) {
+        let cursor = colon - 1;
+        while (cursor >= 0 && isMarkChar(digits[cursor])) cursor--;
+        previousAfterMarks = cursor >= 0 ? digits[cursor] : undefined;
+      }
+      if (previousAfterMarks !== undefined && isLetterChar(previousAfterMarks)) {
+        const numberSpec = parseHadithNumberSpec(digits, colon + 1);
+        if (numberSpec) {
+          const quranRange = parseQuranRangeSpec(numberSpec.text);
+          let candidateStart = colon;
+          while (candidateStart > 0) {
+            const character = digits[candidateStart - 1]!;
+            if (isLetterChar(character) || isMarkChar(character) || isDigitChar(character) || character === ' ' || character === '\t'
+              || character === "'" || character === '’' || character === 'ʼ' || character === '-' || character === '_') candidateStart--;
+            else break;
+          }
+          for (let position = candidateStart; position < colon; position++) {
+            const previousCharacter = digits[position - 1];
+            if (position !== candidateStart && previousCharacter !== undefined && !isSpaceChar(previousCharacter)) continue;
+            const start = skipSpaces(digits, position, colon);
+            if (start >= colon) continue;
+            const firstCharacter = digits[start];
+            if (firstCharacter === undefined || isSpaceChar(firstCharacter) || isMarkChar(firstCharacter) || isDigitChar(firstCharacter)) continue;
+            const bookText = digits.slice(start, colon);
+            const resolution = resolveBookToken(bookText, matcher, surahMatcher);
+            if (!resolution) continue;
+            if ('collectionIds' in resolution) {
+              const references = buildHadithReferences(resolution.collectionIds, numberSpec.text);
+              if (!references.length) continue;
+              token = { start, end: numberSpec.end, raw: text.slice(start, numberSpec.end), references };
+              break;
+            }
+            if (!quranRange) break;
+            if (precededBySuratWord(digits, start)) continue;
+            token = {
+              start, end: numberSpec.end, raw: text.slice(start, numberSpec.end),
+              references: [{ kind: 'quran', surah: resolution.surah, startAyah: quranRange.start, endAyah: quranRange.end }],
+            };
             break;
           }
-          if (!quranRange) break;
-          if (precededBySuratWord(digits, start)) continue;
-          token = {
-            start, end: numberSpec.end, raw: text.slice(start, numberSpec.end),
-            references: [{ kind: 'quran', surah: resolution.surah, startAyah: quranRange.start, endAyah: quranRange.end }],
-          };
-          break;
         }
       }
     }

@@ -330,6 +330,30 @@ test('regex accepts Surah names and Arabic names, and test words match literals/
   assert.equal(aliasMatchesTestWord('hadith', '^bkr[a-z]$', true, 'Bk"r', config), false);
 });
 
+test('regex prefilter falls back for backreferences and exact H indexes and ramz still resolve', () => {
+  const base = getDefaultReferenceMatcherConfig();
+  const surah2 = base.surahs.findIndex(entry => entry.number === 2);
+  const backref = withReferenceEntryAliases(base, 'surah', surah2, [], ['^(a)\\1$']);
+  assert.deepEqual(soleRef('aa:1', TEST_COLLECTIONS, backref), q(2, 1));
+  assert.deepEqual(soleRef('ab:1', TEST_COLLECTIONS, backref), null);
+  const hadithMatcher = createHadithCollectionMatcher(TEST_COLLECTIONS);
+  assert.deepEqual(hadithMatcher.resolve('H1'), ['bukhari']);
+  assert.deepEqual(hadithMatcher.resolve('h01'), ['bukhari']);
+  assert.deepEqual(hadithMatcher.resolve('H2'), ['muslim']);
+  assert.equal(hadithMatcher.resolve('H999'), null);
+  assert.deepEqual(hadithMatcher.resolve('خ'), ['bukhari']);
+  assert.deepEqual(hadithMatcher.resolve('ن'), ['nasai']);
+});
+
+test('ASCII alias normalization matches full normalization for articles, case, and punctuation', () => {
+  assert.equal(normalizeAliasKey('BKR'), 'bkr');
+  assert.equal(normalizeAliasKey('AlBaqarah'), 'baqarah');
+  assert.equal(normalizeAliasKey('AL-ANFAL'), 'anfal');
+  assert.equal(normalizeAliasKey('alaq'), 'alaq');
+  assert.equal(normalizeAliasKey('al'), '');
+  assert.equal(normalizeAliasKey('an'), '');
+});
+
 test('settings migration keeps custom matcher configs and falls back for invalid ones', () => {
   const migrated = migrateSettings({});
   assert.equal(migrated.referenceMatcher.surahs.length, 114);
