@@ -356,31 +356,42 @@ controls: enable or disable it, choose the modifier key (`Only by command`,
 Action setting. While Quick Lens is enabled, holding the chosen modifier
 underlines and highlights recognized references in the editor; with **Only by
 command**, the **Toggle Quick Lens Lookup** command turns Quick Lens on or
-off. Clicking a highlighted reference previews or inserts it using
-the same preview, formatting, and replace-line/insert-below behavior as the
-selected-reference commands. The highlight extends around the reference over
-up to two surrounding spaces without underlining nearby text. Hovering a
-highlight shows a tooltip such as **Click to preview Sahih Al-Bukhari:1** or
-**Click to insert Surah Al-Baqarah, 2:255**. Quick Lens **Appearances** settings (below a divider in the Quick Lens tab)
-let you customize **Recognized text color** (unset by default, inheriting the
-Obsidian theme), **Underline** (on by default), **Bold** (off), and
-**Background** (on by default). Colors can be reset with a reset icon; underline
-inherits the text color and there is no separate underline color. When active, a colored magnifying-glass icon
-appears in the status bar; clicking it asks whether to disable Quick Lens
-Lookup.
+off. The main reference forms are `1:1` for Qur'an and `H1:1` for Hadith by
+book index; named forms such as `bukhari:1` are optional advanced aliases.
+Clicking a highlighted reference previews or inserts it using the same
+preview, formatting, and replace-line/insert-below behavior as the
+selected-reference commands, while the cursor shows a loading indicator until
+the fetch finishes. Only clicks on the highlighted span trigger Quick Lens;
+the highlight extends around the reference over up to two surrounding spaces
+without underlining nearby text, and references inside Markdown links are not
+highlighted. Hovering a highlight shows a tooltip such as **Click to preview
+Sahih Al-Bukhari:1** or **Click to insert Surah Al-Baqarah, 2:255**.
 
-The **Reference aliases** row in the Quick Lens tab opens the editable
-Surah/Hadith alias table. Each row has the name, assigned aliases, and an
-**Edit** button. Conflicts are highlighted red with a hover explanation. The
-**Reference aliases JSON** row directly below provides JSON import/export.
-The edit modal lets you add aliases as a list with **Add alias**, pressing
-Enter creates the next input for continuous entry, and comma-separated input
-is normalized to clean `alias, alias` form. Tick **Regex** beside an input to
-add it as a regular-expression alias instead of a literal alias; regex
-aliases are shown as `/pattern/`, exported under `regexAliases`, and must
-match the complete clean word before `:`—spaces, quotes, and other symbols
-break the match. Previous/Next moves between entries without leaving the
-editor.
+Quick Lens **Appearances** settings sit below a divider in the Quick Lens tab
+and let you customize **Recognized text color** (unset by default, inheriting
+the Obsidian theme), **Underline** (on by default), **Bold** (off), and
+**Background** (on by default). Colors can be reset with a reset icon;
+underline inherits the text color and there is no separate underline color.
+When active, a colored magnifying-glass icon appears in the status bar;
+clicking it asks whether to disable Quick Lens Lookup.
+
+The separate **Edit Surah Aliases** and **Edit Hadith Aliases** rows open the
+editable alias tables, and **Reference aliases JSON** below them imports or
+exports both tables together. Each row has the name, assigned aliases, and an
+**Edit** button. Hadith rows are sorted by **Hadith Index**, starting with
+Sahih Al-Bukhari, Sahih Muslim, Sunan An-Nasa'i, and continuing in the same
+order used by `H1:1`, `H2:1`, and the Hadith book list. Conflicts are
+highlighted red with a hover explanation. The edit modal lets you add aliases
+as a list with **Add alias**, pressing Enter creates the next input for
+continuous entry, and comma-separated input is normalized to clean
+`alias, alias` form. Tick **Regex** beside an input to add it as a
+regular-expression alias instead of a literal alias; regex aliases are shown
+as `/pattern/`, exported under `regexAliases`, and must match the complete
+clean word before `:`—spaces, quotes, and other symbols break the match.
+Regex rows include a comma-separated test-word box that turns green or red
+without saving the test words. Previous/Next moves between entries without
+leaving the editor. See [Reference detection](reference-detection.md) for the
+full alias table, priority rules, and examples.
 
 Lists used to choose providers, translations, Surahs, or Hadith collections
 support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the

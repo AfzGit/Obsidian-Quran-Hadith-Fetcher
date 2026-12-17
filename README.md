@@ -152,6 +152,7 @@ In plugin windows you can move around entirely from the keyboard:
 
 - [Details and reference](docs/details.md) — how each source behaves, offline books in full, every formatting choice, preview and keyboard fine print, and how offline datasets are published.
 - [Selected reference commands](docs/selected-references.md) — mixed Qur'an/Hadith syntax, Arabic names and abbreviations, book roots and indexes, and insertion rules.
+- [Reference detection](docs/reference-detection.md) — the main syntax (`1:1` for Qur'an, `H1:1` for Hadith), the full alias tables, regex rules, priority, and examples.
 - [How the plugin is put together](docs/architecture.md)
 - [How offline books work inside](docs/offline-database-architecture.md)
 - [Releasing the plugin](docs/PUBLISHING.md)

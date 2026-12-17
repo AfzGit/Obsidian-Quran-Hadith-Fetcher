@@ -104,7 +104,11 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `smart-download.ts` | Smart Download decision and published-dataset lookup |
 | `list-navigation.ts` | Ctrl/Alt+J/K detection for suggestion-list navigation |
 | `health.ts` | Consolidated provider-health reporting with HTTP/error codes |
-| `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order |
+| `catalog.ts` | Canonical Hadith collection names, IDs, aliases, and display order; cached Hadith exact/regex matchers with priority tiers and Arabic ramz |
+| `reference-matcher.ts` | Bundled/editable Surah and Hadith alias configuration, regex compilation, combined-regex fast rejection, conflict checks, and canonical-name indexes |
+| `reference-normalization.ts` | Case-, punctuation-, Arabic-diacritic-, and article-insensitive alias keys with an ASCII fast path |
+| `surah-matcher.ts` | Cached Surah exact/regex matcher built from the alias configuration |
+| `quick-lens.ts` | Quick Lens modifier/action/style rules, cached line spans and tooltips, and highlight appearance helpers |
 | `url.ts` | Quran and Hadith source-link templates and destination overrides |
 | `quran.ts`, `languages.ts`, `names.ts`, `tafsir.ts`, `commands.ts` | Shared metadata, labels, and command definitions; language code and display-name lookups are cached |
 | `errors.ts` | `AppError` with user-facing messages and error kinds |
@@ -116,7 +120,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 `src/parsing/` handles user input without performing I/O.
 
 - `references.ts` parses `surah:ayah`, Ayah ranges, Hadith numbers, letter suffixes, collection aliases, comma-separated references, and extended Sunnah.com-style numbers.
-- `selection-references.ts` scans selected text (or the current line) for mixed Qur'an/Hadith references, including Arabic numerals, Arabic book names/ramz, root-spelled book names, and `H`/`ح` book indexes; it also plans replacement-vs-insert-below edits for direct insertion.
+- `selection-references.ts` scans selected text (or the current line) for mixed Qur'an/Hadith references, including Arabic numerals, Arabic book names/ramz, root-spelled book names, and `H`/`ح` book indexes; it reuses cached per-config/provider detection engines and scan results, and also plans replacement-vs-insert-below edits for direct insertion.
+- `src/data/reference-matcher.json` is the bundled default alias table for all 114 Surahs and 41 Hadith collections; edits replace the in-memory configuration, which invalidates matcher caches naturally.
 - `validation.ts` checks Quran bounds, Hadith collection membership, reference syntax, alphabetic-range limits, and configured fetch limits.
 
 Parsing and validation are separate so modals can validate input and providers remain focused on retrieval.
@@ -292,7 +297,7 @@ Hadith collection catalogs are bundled in each provider and never fetched online
 
 Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
 
-Bounded process-local caches also back the catalog and text helpers: `offline-search.ts` caches normalized haystacks and compiled query tokens, `offline-filter.ts` memoizes per-definition categories and language codes, and `languages.ts` caches normalized codes and display names. These caches only speed repeated lookups and never change matching or display results.
+Bounded process-local caches also back the catalog, text, and detection helpers: `offline-search.ts` caches normalized haystacks and compiled query tokens, `offline-filter.ts` memoizes per-definition categories and language codes, `languages.ts` caches normalized codes and display names, and the Quick Lens/reference-detection path caches exact and regex matches, canonical name indexes, line scans, Quick Lens spans, and hover tooltips. These caches only speed repeated lookups and never change matching or display results.
 
 ## Cancellation and error handling
 
@@ -312,7 +317,9 @@ Bounded process-local caches also back the catalog and text helpers: `offline-se
 - `all-in-one-shared.ts` — shared Quran/Hadith pane builders, provider-reference state, and Tafsir selector population for the modal and view.
 - `preview-ui.ts` — shared preview section controls, rendered-view toggle, and navigation sync.
 - `render-queue.ts` — serializes preview renders and coalesces/throttles them.
-- `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, and General.
+- `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, Quick Lens, and General.
+- `quick-lens-extension.ts` — CodeMirror extension that highlights recognizable references, handles Quick Lens clicks/tooltips, and shows the loading cursor.
+- `reference-alias-modals.ts` — Surah/Hadith alias tables and the alias editor; Hadith rows follow the Hadith index order and regex rows include test-word validation.
 - `ui.ts` — shared settings/button/modal/progress helpers, `PluginModal`, and Ayah formatting controls.
 - `offline-store.ts` — vault adapter implementation of the offline database store.
 - `offline-catalog-store.ts` — vault-backed `offline-catalog.json` persistence.
@@ -369,7 +376,7 @@ Tests are network-free:
 
 ## Build and release
 
-- `build.mjs` bundles `src/main.ts` with esbuild into CommonJS `main.js`, targeting ES2020 and externalizing `obsidian`.
+- `build.mjs` bundles `src/main.ts` with esbuild into CommonJS `main.js`, targeting ES2022 with UTF-8 string output and externalizing `obsidian` and CodeMirror packages.
 - `scripts/check-release.mjs` validates version metadata across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`, and rejects a missing `main.js` or one that accesses the Node filesystem.
 - `scripts/package-release.mjs` copies the three Obsidian release files into `release/`.
 - `.github/workflows/release.yml` runs on `x.y.z` tags, packages the plugin, attests assets, extracts notes from `CHANGELOG.md`, and publishes the GitHub release.
