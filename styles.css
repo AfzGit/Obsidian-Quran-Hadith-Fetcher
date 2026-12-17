@@ -225,17 +225,10 @@
 .qhf-provider-offline-files-list li { margin: 0.2rem 0; }
 
 .qhf-quick-lens-highlight {
-  text-decoration-line: underline;
-  text-decoration-style: solid;
-  text-decoration-color: currentColor;
-  text-decoration-thickness: 2px;
+  text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-skip-ink: none;
-  background-color: var(--text-selection);
   background-color: color-mix(in srgb, var(--qhf-ql-bg-color, var(--interactive-accent)) 18%, transparent);
   border-radius: 6px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
   cursor: pointer;
 }
 .qhf-quick-lens-status { display: inline-flex; align-items: center; justify-content: center; color: var(--interactive-accent); cursor: pointer; padding: 0 0.25rem; }
@@ -254,7 +247,7 @@
 .qhf-alias-assigned { overflow-wrap: anywhere; line-height: 1.55; }
 .qhf-alias-row-actions { width: 1%; white-space: nowrap; }
 .qhf-alias-empty { color: var(--text-muted); }
-.qhf-alias-conflict { color: var(--text-error) !important; background-color: color-mix(in srgb, var(--text-error) 16%, transparent); border-color: var(--text-error) !important; border-radius: 4px; }
+.modal .qhf-alias-conflict.qhf-alias-conflict { color: var(--text-error); background-color: color-mix(in srgb, var(--text-error) 16%, transparent); border-color: var(--text-error); border-radius: 4px; }
 .qhf-alias-token.qhf-alias-conflict { padding: 0 0.2rem; }
 .qhf-alias-edit-modal { width: min(95vw, 900px); font-size: 0.92em; }
 .qhf-alias-edit-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
@@ -265,9 +258,9 @@
 .qhf-alias-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.35rem; }
 .qhf-alias-edit-row.qhf-alias-regex-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
 .qhf-alias-edit-input, .qhf-alias-test-input { width: 100%; min-width: 0; }
-.qhf-alias-test-input.qhf-alias-test-match { border-color: var(--text-success, #2e7d32) !important; box-shadow: 0 0 0 1px var(--text-success, #2e7d32); background-color: color-mix(in srgb, var(--text-success, #2e7d32) 12%, transparent); }
-.qhf-alias-test-input.qhf-alias-test-mismatch { border-color: var(--text-error) !important; box-shadow: 0 0 0 1px var(--text-error); background-color: color-mix(in srgb, var(--text-error) 12%, transparent); }
-.qhf-alias-edit-input.qhf-alias-conflict { border-color: var(--text-error) !important; box-shadow: 0 0 0 1px var(--text-error); }
+.modal .qhf-alias-test-input.qhf-alias-test-match { border-color: var(--text-success, #2e7d32); box-shadow: 0 0 0 1px var(--text-success, #2e7d32); background-color: color-mix(in srgb, var(--text-success, #2e7d32) 12%, transparent); }
+.modal .qhf-alias-test-input.qhf-alias-test-mismatch { border-color: var(--text-error); box-shadow: 0 0 0 1px var(--text-error); background-color: color-mix(in srgb, var(--text-error) 12%, transparent); }
+.modal .qhf-alias-edit-input.qhf-alias-conflict { border-color: var(--text-error); box-shadow: 0 0 0 1px var(--text-error); }
 .qhf-alias-remove { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0.35rem; }
 .qhf-alias-remove svg { width: 1em; height: 1em; }
 .qhf-alias-edit-actions { margin-top: 0.65rem; }
@@ -275,9 +268,9 @@
 .qhf-alias-regex-check { margin: 0; }
 .qhf-alias-regex-token { font-family: var(--font-monospace); font-size: 0.95em; }
 
-.qhf-quick-lens-highlight.qhf-ql-no-underline { text-decoration-line: none; }
+.qhf-quick-lens-highlight.qhf-ql-no-underline { text-decoration: none; }
 .qhf-quick-lens-highlight.qhf-ql-bold { font-weight: 700; }
 .qhf-quick-lens-highlight.qhf-ql-bg-off { background-color: transparent; }
 .qhf-quick-lens-highlight.qhf-ql-color-on { color: var(--qhf-ql-text-color); }
 
-body.qhf-quick-lens-loading, body.qhf-quick-lens-loading * { cursor: progress !important; }
+body.qhf-quick-lens-loading.qhf-quick-lens-loading, body.qhf-quick-lens-loading.qhf-quick-lens-loading * { cursor: progress; }

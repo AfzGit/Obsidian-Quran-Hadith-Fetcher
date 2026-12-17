@@ -372,7 +372,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         button.onClick(()=>this.exportReferenceAliases());
       });
     containerEl.createEl('hr');
-    createSetting(containerEl,'Appearances',{icon:'palette'}).setHeading();
+    const appearancesSetting=createSetting(containerEl,'Appearances',{icon:'palette'}); appearancesSetting.setHeading();
     this.renderQuickLensAppearanceSettings(containerEl);
   }
   private renderQuickLensAppearanceSettings(containerEl:HTMLElement):void {
