@@ -81,6 +81,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
 | `zip.ts` | Gzip decompression through `DecompressionStream` with the bundled `fflate` fallback |
 | `formatting.ts` | Converts domain results into Obsidian Markdown callouts and blocks |
+| `copy.ts` | Plain-text clean-copy conversion (strips callouts, quote markers, links, and Markdown syntax) and copy-behavior option validation |
 | `normalization.ts` | Salutations, transliteration, RA wording, configurable replacement rules, and plain-ASCII fast paths |
 | `hadith-references.ts` | Expands ranges, probes Sahih Muslim lettered narrations, normalizes missing-reference errors |
 | `hadith-errors.ts` | Missing, failed, and in-progress Hadith callout formatting |
@@ -222,6 +223,10 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 7. `formatHadith` or `formatHadithRange` renders the found narrations for that line; missing or failed numbers become their own `[!Error]` callout without closing the preview or disturbing other lines. Each error callout keeps its existing title and detail lines and adds `> Resource: {full URL}` immediately below the title.
 8. The preview supports navigation, range resizing, Go-to updates, copy, and insertion. A newer navigation or fetch supersedes older results through a render generation guard, and navigation starts a fresh operation if the current one was cancelled.
 
+### Selected references
+
+`Fetch and Preview the Selected References` and `Directly Fetch and Insert Selected References` read the editor selection (or the current line when nothing is selected), scan each line with `parsing/selection-references.ts`, deduplicate references, validate them, and fetch Qur'an and Hadith entries with the saved last output options. Results keep the original reference order. The preview command combines every callout and disables navigation controls when both kinds are present; the direct command plans replace-line or insert-below edits for reference-only and text-containing lines respectively. Invalid or failed references produce error callouts and notifications without stopping other references. See `docs/selected-references.md` for user-facing syntax and insertion rules.
+
 ### All-in-one fetcher
 
 The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
@@ -309,7 +314,7 @@ The preview is editable Markdown with a rendered mode. Both views show their own
 
 Command dispatch suppresses duplicate in-flight executions of the same command, and command-owned modals are tracked by flow key so a new Quran, Hadith, All-in-one, settings, or offline-manager modal closes the previous modal in that flow instead of stacking.
 
-Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five; right-click Copy copies without closing. The Go-to field is editable and tracks the currently displayed reference.
+Previous/Next navigate by the visible range step; right-click shifts the range by one. New pages open at the top or bottom depending on direction, and shifting jumps to the newly included narration. **Go** jumps to the top. Right-click range buttons change by five. The persisted `copyBehavior` setting (`default`, `without-callout`, `clean-button`, or `right-click-clean`) controls whether Copy uses `core/copy.ts` clean conversion, whether the preview shows a separate **Copy (clean)** button, and whether right-click Copy strips markup without closing; the modal and All-in-one view share the same controls. The Go-to field is editable and tracks the currently displayed reference.
 
 Plugin modals and the All-in-one view install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller in `src/obsidian/access-keys.ts` removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
 
@@ -319,7 +324,7 @@ The All-in-one view reuses the same controller with `suppressOtherKeybinds` and 
 
 `src/settings/model.ts` defines persisted settings, defaults, output defaults, and `migrateSettings()`.
 
-Migration is a pure transform: no network or filesystem access. Every persisted field needs a default, validation, and a migration path when its name or meaning changes. `schemaVersion` records the current schema.
+Migration is a pure transform: no network or filesystem access. Every persisted field needs a default, validation, and a migration path when its name or meaning changes. `schemaVersion` records the current schema. `copyBehavior` defaults to `default`; unknown saved values are dropped during migration.
 
 Settings are written through a serialized queue in `main.ts` so rapid UI changes cannot race `saveData()`.
 
@@ -333,7 +338,7 @@ Provider results are normalized before formatting:
 4. `formatQuran`, `formatHadith`, or `formatHadithRange` builds Markdown.
 5. The preview target displays or inserts the Markdown.
 
-Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. The side-by-side range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, keep each Ayah on one row, and remove the translation or Arabic column when that output is disabled.
+Formatting owns callout structure, quote prefixes, Ayah numbering, range modes, footnotes, Tafsir callouts, grading lines, and link labels. Providers must never return preformatted Markdown. Consecutive Tafsir Ayahs with identical explanation text are grouped into one range callout; distinct explanations keep their own headings. The side-by-side range modes use labeled columns (`Translation | Arabic`, `Translation | Arabic | #`, or `# | Translation | Arabic`), omit trailing colons from ayah numbers, escape literal pipes, turn internal line breaks into `<br>`, keep each Ayah on one row, and remove the translation or Arabic column when that output is disabled.
 
 Normalization uses a quick plain-ASCII path and combined English salutation patterns so ordinary passages avoid unnecessary regex and Unicode work; accepted inputs and outputs are unchanged.
 

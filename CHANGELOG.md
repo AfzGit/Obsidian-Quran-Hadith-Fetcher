@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added **Fetch and Preview the Selected References** and **Directly Fetch and Insert Selected References** for mixed Qur'an and Hadith references in a selection or the current line, with Arabic numerals, Arabic book names and ramz, Latin book-root variants, `H`/`ح` book indexes, duplicate suppression, failure notifications, and replacement/insert-below insertion rules. See [selected references](docs/selected-references.md).
+- Added **Copy behavior** under Formatting with clean copy modes that strip callouts, quote markers, links, and Markdown formatting. The preview can add a separate **Copy (clean)** button or make right-click Copy strip formatting without closing.
+- Grouped repeated Tafsir explanation text for consecutive Ayahs into one range callout instead of repeating the same text for every Ayah.
+- Surah and Hadith book pickers now match Arabic names and aliases, and the reference parsers accept Arabic-Indic and Persian numerals.
+
 ## 2.2.5
 
 - Fixed the Community directory's automatic source review stopping with a fatal error, caused by a settings-heading code pattern from the 2.2.0 refactor that crashes older review tooling. Restored the official lint checks in a form that loads on every supported tooling version. No features or settings changed.

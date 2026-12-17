@@ -105,7 +105,7 @@ For ranges of Ayahs you pick one of three layouts, and each layout shows only it
 
 Each layout remembers your choices separately. Single Ayahs always come out the same simple way, whatever you picked.
 
-Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
+Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. **Copy behavior** under **Settings → Formatting** can make Copy strip callouts and Markdown formatting, add a separate **Copy (clean)** button, or make right-click Copy strip the formatting without closing the preview. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
 
 Fetched text also gets tidied up a little on the way in: salutations can become ﷺ, honorifics for the Companions become their standard Arabic form, and extra spaces are cleaned up. You can turn all of that off in **Settings → Text Conversions** if you prefer the text exactly as the source gives it. [What exactly gets converted, and the debug view](docs/details.md#output-formatting-and-text-conversions) are covered in the details.
 
@@ -133,7 +133,7 @@ These can be switched on or off in settings (**Command palette commands**):
 
 ## Settings and Shortcuts
 
-Settings sit in four tabs — **Providers**, **Formatting**, **Text Conversions**, and **General** — covering sources and translations, links, layout, the text tidying, fetch limits, and offline books. The two main fetch commands and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
+Settings sit in four tabs — **Providers**, **Formatting**, **Text Conversions**, and **General** — covering sources and translations, links, layout, copy behavior, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
 
 In plugin windows you can move around entirely from the keyboard:
 
@@ -149,6 +149,7 @@ In plugin windows you can move around entirely from the keyboard:
 ## For the Curious
 
 - [Details and reference](docs/details.md) — how each source behaves, offline books in full, every formatting choice, preview and keyboard fine print, and how offline datasets are published.
+- [Selected reference commands](docs/selected-references.md) — mixed Qur'an/Hadith syntax, Arabic names and abbreviations, book roots and indexes, and insertion rules.
 - [How the plugin is put together](docs/architecture.md)
 - [How offline books work inside](docs/offline-database-architecture.md)
 - [Releasing the plugin](docs/PUBLISHING.md)

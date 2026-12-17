@@ -237,7 +237,10 @@ is hidden when the selected provider has no footnote data. Hadith output can
 separate the chain of narration (Isnaad) from the text; hadith-api English
 text with a colon immediately followed by text is split onto its own quoted
 line. Formatting settings include a default-on traditional terminology
-option for Sahih, Hasan, and Isnaad.
+option for Sahih, Hasan, and Isnaad. When consecutive Ayahs share the same
+Tafsir explanation, it is shown once under a range label such as
+`2:255-256` instead of repeating the same text for every Ayah; an
+explanation that changes between Ayahs gets its own heading.
 
 **Debug mode** is off by default at the bottom of **Settings → General**.
 When enabled, fetched Quran and Hadith output options show a **Debug text**
@@ -297,16 +300,30 @@ opens the previous range at its bottom; **Go** jumps to the top. Right-click
 **Previous** or **Next** shifts the entire selected range by one step while
 preserving its length, then jumps to the top or bottom respectively.
 Right-click **Decrease Range** or **Increase Range** changes the range by
-five steps. Right-click **Copy** copies without closing the preview. In the
-rendered preview, right-click a link to copy that link, or right-click
-elsewhere to copy all links as a newline-separated list. In the raw Markdown
-view, right-click directly on a link to copy it. The **All-in-one fetcher**
-commands show these controls together with the Quran or Hadith book and
-reference inputs, either in a dialog or in a workspace tab. Both versions
-also include **Tafsir provider**, **Tafsir book**, and **Tafsir language**
-selectors below the Ayah input for choosing the source, work, and language
-used when the Tafsir option is enabled; the selectors are hidden while
-Tafsir is off.
+five steps. **Copy behavior** under **Settings → Formatting** controls how
+Copy works: **Default** copies the Markdown as-is, **Copy without callout**
+strips callouts, quote markers, links, and other Markdown so the text pastes
+cleanly into plain-text apps, **Add “Copy (clean)” button** keeps normal Copy
+and shows an extra clean-copy button, and **Right-click Copy without
+callout** makes right-clicking Copy strip the formatting without closing the
+preview. Clean copies keep text content while removing markup, turning
+tables into tab-separated text. Right-clicking the regular Copy button copies
+without closing the preview. In the rendered preview, right-click a link
+to copy that link, or right-click elsewhere to copy all links as a
+newline-separated list. In the raw Markdown view, right-click directly on a
+link to copy it. The **All-in-one fetcher** commands show these controls
+together with the Quran or Hadith book and reference inputs, either in a
+dialog or in a workspace tab. Both versions also include **Tafsir
+provider**, **Tafsir book**, and **Tafsir language** selectors below the Ayah
+input for choosing the source, work, and language used when the Tafsir
+option is enabled; the selectors are hidden while Tafsir is off.
+
+**Fetch and Preview the Selected References** uses the same preview for every
+reference found in the selection or current line. When a selection mixes
+Qur'an and Hadith, navigation controls such as Go to, Previous/Next, range
+controls, and Back are disabled while Copy and Insert remain available.
+**Directly Fetch and Insert Selected References** skips the preview and
+applies the insertion rules described in [selected references](selected-references.md).
 
 Lists used to choose providers, translations, Surahs, or Hadith collections
 support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the
