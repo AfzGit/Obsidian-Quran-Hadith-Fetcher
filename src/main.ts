@@ -70,7 +70,8 @@ function referenceDetectionNotice(reference:string):DocumentFragment {
   const fragment=createFragment();
   fragment.append(`Failed to find reference ${reference}, see `);
   const link=createEl('a',{text:'Reference detection',href:REFERENCE_DETECTION_URL,attr:{target:'_blank',rel:'noopener noreferrer'}});
-  fragment.append(link,' to understand usage');
+  fragment.append(link,' to understand usage. You can additionally add custom aliases under ');
+  fragment.append(createEl('code',{text:'Quran and Hadith Fetcher settings > Quick Lens > Edit Surah/Hadith Aliases'}));
   return fragment;
 }
 const QURAN_PROVIDER_DEFAULTS: Record<string,[string,string]> = {
