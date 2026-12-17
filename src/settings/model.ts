@@ -3,13 +3,14 @@ import { DEFAULT_REPLACEMENT_RULES, type ReplacementRule } from '../core/normali
 import { QURAN_WEBSITES, type HadithLinkDestination, type QuranWebsite } from '../core/url';
 import type { OutputOptions, QuranMergeNumbering, QuranRangeBase, QuranTableNumbering } from '../domain/models';
 import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
+import { DEFAULT_COPY_BEHAVIOR, isCopyBehavior, type CopyBehavior } from '../core/copy';
 
 export interface Settings {
   schemaVersion:number; quranProvider:string; hadithProvider:string; quranLanguage:string; quranTranslation:string;
   hadithLanguage:string; hadithTranslation:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranWebsite:QuranWebsite; hadithLinkDestination:HadithLinkDestination; customQuranUrl:string;
   formatting:FormattingConfig; replacementRules:ReplacementRule[];
-  blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean;
+  blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean; copyBehavior:CopyBehavior;
   promptHadithBookDownload:boolean; smartDownloadDatabases:boolean; offlineLanguageFilter:string;
   romanEnglish:boolean; raNormalization:boolean; textConversionsEnabled:boolean;
   quranFetchLimit:number; hadithFetchLimit:number;
@@ -60,7 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''},
   replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
-  blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
+  blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, idleUnloadMinutes:5, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
@@ -178,7 +179,7 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : nonBlank(source.tafsirProvider,DEFAULT_SETTINGS.tafsirProvider),
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : nonBlank(source.tafsirId,DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : nonBlank(source.tafsirLanguage,DEFAULT_SETTINGS.tafsirLanguage),
-    accessKeysEnabled:boolOr(source.accessKeysEnabled,DEFAULT_SETTINGS.accessKeysEnabled), debugMode:source.debugMode === true, cacheEnabled:boolOr(source.cacheEnabled,DEFAULT_SETTINGS.cacheEnabled),
+    accessKeysEnabled:boolOr(source.accessKeysEnabled,DEFAULT_SETTINGS.accessKeysEnabled), copyBehavior:isCopyBehavior(source.copyBehavior) ? source.copyBehavior : DEFAULT_SETTINGS.copyBehavior, debugMode:source.debugMode === true, cacheEnabled:boolOr(source.cacheEnabled,DEFAULT_SETTINGS.cacheEnabled),
     blessingNormalization:boolOr(source.blessingNormalization,DEFAULT_SETTINGS.blessingNormalization),
     promptHadithBookDownload:boolOr(source.promptHadithBookDownload,DEFAULT_SETTINGS.promptHadithBookDownload),
     smartDownloadDatabases:boolOr(source.smartDownloadDatabases,DEFAULT_SETTINGS.smartDownloadDatabases),

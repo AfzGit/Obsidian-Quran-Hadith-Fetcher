@@ -15,6 +15,7 @@ import { setButtonIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 import { CoalescingRenderQueue } from './render-queue';
 import { findPreviewLinkAt, previewLinkMenuLabel, previewLinksCopyText, type PreviewLink } from '../core/preview-links';
+import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
@@ -380,7 +381,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   private navigation:PreviewNavigation={}; private currentReference='';
   private readonly renderQueue=new CoalescingRenderQueue(
     ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()), error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),150);
-  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
+  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly copyBehavior:CopyBehavior='default', onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
     super(app); this.markdown=markdown; this.navigation={onBack,onPrevious,onNext,onDecreaseRange,onIncreaseRange,onGoTo}; }
   setMarkdown(markdown:string):void{
     if(markdown===this.markdown){ if(this.preview) this.preview.textarea.value=markdown; return; }
@@ -491,13 +492,18 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   override onOpen():void{
     this.prepare('Preview'); this.renderComponent.load(); this.modalEl.addClass('qhf-preview-modal'); const toggleRow=this.contentEl.createDiv({cls:'qhf-preview-toggle-row'});
     createRenderedViewToggle(toggleRow,this.renderedView,value=>{void this.setRenderedView(value);});
-    const copyText=async(closeAfterCopy:boolean):Promise<void>=>{
+    const copyText=async(clean:boolean,closeAfterCopy:boolean):Promise<void>=>{
       try{
         // Clipboard.writeText is the cross-platform Web API recommended by Obsidian.
-        if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.'); await navigator.clipboard.writeText(this.preview?.textarea.value ?? this.markdown);
-        if(closeAfterCopy) this.close(); new Notice('Copied to clipboard.');
+        if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+        const source=this.preview?.textarea.value ?? this.markdown;
+        await navigator.clipboard.writeText(clean ? markdownToPlainText(source) : source);
+        if(closeAfterCopy) this.close(); new Notice(clean ? 'Copied without callout.' : 'Copied to clipboard.');
       }catch{ new Notice('Could not copy to clipboard.'); }
     };
+    const copyTitle=this.copyBehavior==='without-callout' ? 'Copy without callout and close. Right-click to copy without closing the preview.'
+      : this.copyBehavior==='right-click-clean' ? 'Copy and close. Right-click to copy without callout without closing the preview.'
+      : 'Copy and close. Right-click to copy without closing the preview.';
     const preview=createPreviewSection({
       parent:this.contentEl, rows:30, value:this.markdown, goToValue:this.currentReference, onInput:textarea=>{
         this.markdown=textarea.value; this.sectionsReady=false;
@@ -511,8 +517,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
         getShiftNext:()=>this.navigation.onShiftNext ? ()=>{this.pendingScroll='bottom';this.navigation.onShiftNext?.();} : undefined,
         getDecreaseBy5:()=>this.navigation.onDecreaseRangeBy5 ? ()=>{this.navigation.onDecreaseRangeBy5?.();} : undefined,
         getIncreaseBy5:()=>this.navigation.onIncreaseRangeBy5 ? ()=>{this.navigation.onIncreaseRangeBy5?.();} : undefined,
-        onBack:this.navigation.onBack ? ()=>{this.close();this.navigation.onBack?.();} : undefined, onCopy:fromContextMenu=>{void copyText(!fromContextMenu);},
-        onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.close(); this.onInsert(value); }, copyTitle:'Copy and close. Right-click to copy without closing the preview.',
+        onBack:this.navigation.onBack ? ()=>{this.close();this.navigation.onBack?.();} : undefined, onCopy:action=>{void copyText(action.clean,!action.fromContextMenu);},
+        onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.close(); this.onInsert(value); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
       }, }); this.preview=preview;
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
     this.syncNavigation();

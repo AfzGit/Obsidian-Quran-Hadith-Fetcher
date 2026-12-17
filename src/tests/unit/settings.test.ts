@@ -21,6 +21,7 @@ test('command palette defaults expose every command',()=>{
 
 test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.schemaVersion,19);
+  assert.equal(DEFAULT_SETTINGS.copyBehavior,'default');
   assert.equal(DEFAULT_SETTINGS.quranProvider,'alquran-cloud');
   assert.equal(DEFAULT_SETTINGS.hadithProvider,'hadith-api');
   assert.equal(DEFAULT_SETTINGS.quranLanguage,'en');
@@ -506,4 +507,12 @@ test('smart download defaults on and preserves an explicit opt-out',()=>{
   assert.equal(migrateSettings({schemaVersion:17}).smartDownloadDatabases,true);
   assert.equal(migrateSettings({schemaVersion:18,smartDownloadDatabases:false}).smartDownloadDatabases,false);
   assert.equal(migrateSettings({schemaVersion:18,smartDownloadDatabases:true}).smartDownloadDatabases,true);
+});
+
+test('copy behavior migrates safely',()=>{
+  assert.equal(migrateSettings({schemaVersion:19}).copyBehavior,'default');
+  assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'without-callout'}).copyBehavior,'without-callout');
+  assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'clean-button'}).copyBehavior,'clean-button');
+  assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'right-click-clean'}).copyBehavior,'right-click-clean');
+  assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'bogus'}).copyBehavior,'default');
 });
