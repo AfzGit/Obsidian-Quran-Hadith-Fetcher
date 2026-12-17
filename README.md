@@ -73,6 +73,7 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Quran  | [UmmahAPI](https://ummahapi.com/api/docs) | Arabic text and translations                                                        |
 | Quran  | [Quranpedia](https://api.quranpedia.net/) | Arabic text and translations, including footnotes                                   |
 | Quran  | [QuranEnc](https://quranenc.com/en/home) | Arabic text and English translations, including footnotes                           |
+| Quran  | [Tanzil](https://tanzil.net/trans/) | Six Arabic Quran text types and translations from tanzil.net; Uthmani is recommended and offline copies can be installed |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api) | Many books and languages, with Arabic and English text                              |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com) | 36 books with Arabic and English; every book can also be downloaded for offline use |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json) | 17 books with Arabic and English text                                               |
@@ -105,7 +106,7 @@ For ranges of Ayahs you pick one of three layouts, and each layout shows only it
 
 Each layout remembers your choices separately. Single Ayahs always come out the same simple way, whatever you picked.
 
-Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. **Copy behavior** under **Settings → Formatting** can make Copy strip callouts and Markdown formatting, add a separate **Copy (clean)** button, or make right-click Copy strip the formatting without closing the preview. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
+Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. **Copy button Behavior** under **Settings → Formatting** controls how the preview copy button acts: copy with the callout, copy clean without callouts and Markdown, right-click to copy clean, or add a separate **Copy (clean)** button. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
 
 Fetched text also gets tidied up a little on the way in: salutations can become ﷺ, honorifics for the Companions become their standard Arabic form, and extra spaces are cleaned up. You can turn all of that off in **Settings → Text Conversions** if you prefer the text exactly as the source gives it. [What exactly gets converted, and the debug view](docs/details.md#output-formatting-and-text-conversions) are covered in the details.
 
@@ -122,6 +123,7 @@ These can be switched on or off in settings (**Command palette commands**):
 | `Convert Variants of RA used for the Sahaba to رَضِيَ ٱللَّٰهُ عَنْهُ` | Standardize "RA" and similar phrases for the Companions into Arabic |
 | `Check provider health`                                                | Ask every source if it's reachable and report any problems          |
 | `Toggle Text Conversions`                                              | Switch the text tidying above on or off, quickly                    |
+| `Toggle Quick Lens Lookup`                                             | Turn clickable reference previews on or off                         |
 | `Manage offline databases`                                             | Install or remove downloaded books                                  |
 | `Set Quran link website`                                               | Choose the website used for Ayah links                              |
 | `Set Hadith translation`                                               | Choose your preferred hadith translation                            |
@@ -133,7 +135,7 @@ These can be switched on or off in settings (**Command palette commands**):
 
 ## Settings and Shortcuts
 
-Settings sit in four tabs — **Providers**, **Formatting**, **Text Conversions**, and **General** — covering sources and translations, links, layout, copy behavior, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
+Settings sit in five tabs — **Providers**, **Formatting**, **Text Conversions**, **Quick Lens**, and **General** — covering sources and translations, links, layout, copy behavior, Quick Lens Lookup, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
 
 In plugin windows you can move around entirely from the keyboard:
 

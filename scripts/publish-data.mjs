@@ -4,6 +4,7 @@
  *
  * Usage:
  *   node scripts/publish-data.mjs --files data --dry-run
+ *   node scripts/publish-data.mjs --tag data-tanzil --files tmp/tanzil-data --metadata tmp/tanzil-data/metadata.json
  *   node scripts/publish-data.mjs --files data/new__book.json.gz,data/other__book.json.gz
  *   node scripts/publish-data.mjs --remove hadith-api__old__eng
  */
@@ -17,7 +18,8 @@ import { parseDataManifest } from '../dist-test/core/data-manifest.js';
 const root = process.cwd();
 const repo = arg('repo', 'AfzGit/Obsidian-Quran-Hadith-Fetcher');
 const dryRun = has('dry-run');
-const outPath = path.resolve(root, arg('out', 'release-data/manifest.json'));
+const tag = arg('tag', 'data');
+const outPath = path.resolve(root, arg('out', tag === 'data' ? 'release-data/manifest.json' : `release-data/${tag}/manifest.json`));
 const metadataPath = arg('metadata', '');
 const now = arg('now', undefined);
 
@@ -31,7 +33,7 @@ function has(name) {
 }
 
 async function loadPrevious() {
-  const response = await fetch(`https://github.com/${repo}/releases/download/data/manifest.json`);
+  const response = await fetch(`https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/manifest.json`);
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`Could not download the current manifest (HTTP ${response.status}).`);
   return parseDataManifest(await response.json());
@@ -39,10 +41,10 @@ async function loadPrevious() {
 
 function ensureRelease() {
   try {
-    execFileSync('gh', ['release', 'view', 'data', '--repo', repo], { stdio: 'ignore' });
+    execFileSync('gh', ['release', 'view', tag, '--repo', repo], { stdio: 'ignore' });
   } catch {
     execFileSync('gh', [
-      'release', 'create', 'data',
+      'release', 'create', tag,
       '--repo', repo,
       '--title', 'Offline database data',
       '--notes', 'Rolling offline database datasets and manifest. Do not edit this release manually.',
@@ -88,5 +90,5 @@ mkdirSync(path.dirname(outPath), { recursive: true });
 writeFileSync(outPath, formatDataManifest(next));
 ensureRelease();
 const uploads = [...changed.map(file => file.path), outPath];
-execFileSync('gh', ['release', 'upload', 'data', ...uploads, '--clobber', '--repo', repo], { stdio: 'inherit' });
+execFileSync('gh', ['release', 'upload', tag, ...uploads, '--clobber', '--repo', repo], { stdio: 'inherit' });
 console.log(`Uploaded ${changed.length} dataset file(s) and ${path.relative(root, outPath)}.`);

@@ -33,6 +33,10 @@ test('Quran offline requirements match each provider database layout',()=>{
     ['quranpedia:translation-1948'],
     ['quranpedia:core','quranpedia:complete'],
   ]);
+  assert.deepEqual(quranOfflineRequirements('tanzil',{...hilaliKhan,id:'en.hilali',providerId:'tanzil'})?.map(item=>item.ids),[
+    ['tanzil:quran-uthmani','tanzil:quran-uthmani-min','tanzil:quran-simple','tanzil:quran-simple-min','tanzil:quran-simple-clean','tanzil:quran-simple-plain'],
+    ['tanzil:en.hilali'],
+  ]);
   assert.equal(quranOfflineRequirements('alquran-cloud',hilaliKhan),undefined);
 });
 
@@ -121,6 +125,17 @@ test('limit messages fall back to provider names when the catalog has no label',
     catalogLabels:new Map(),
   });
   assert.equal(message,'Quran fetch limit is 30 ayahs. Not downloaded: the selected Quran translation (“The Clear Quran — Dr. Mustafa Khattab”). Download it from Settings → General → Offline databases, or raise the Quran fetch limit.');
+});
+
+test('Tanzil limit message accepts any installed Arabic text and names the selected translation',()=>{
+  const translation:TranslationDefinition={id:'en.hilali',language:'en',name:'Hilali & Khan',author:'Muhammad Taqi-ud-Din Al-Hilali and Muhammad Muhsin Khan',providerId:'tanzil'};
+  const requirements=quranOfflineRequirements('tanzil',translation) ?? [];
+  assert.deepEqual(missingOfflineRequirements(requirements,new Set(['tanzil:quran-simple-min'])).map(item=>item.label),['the selected Quran translation']);
+  assert.deepEqual(missingOfflineRequirements(requirements,new Set(['tanzil:quran-simple-min','tanzil:en.hilali'])),[]);
+  assert.equal(offlineFetchLimitMessage({
+    kind:'Quran',limit:30,providerName:'Tanzil',requirements,installed:new Set(['tanzil:quran-simple-min']),
+    catalogLabels:labels([['tanzil:en.hilali','Hilali & Khan — English']]),
+  }),'Quran fetch limit is 30 ayahs. Not downloaded: the selected Quran translation (“Hilali & Khan — English”). Download it from Settings → General → Offline databases, or raise the Quran fetch limit.');
 });
 
 test('Tafsir limit message names the selected Tafsir database',()=>{

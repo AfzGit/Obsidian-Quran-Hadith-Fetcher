@@ -3,14 +3,22 @@ import type { ProviderKind } from '../domain/models';
 import type { HttpClient } from './http';
 import { AppError, isInternetUnavailable } from './errors';
 export const DATA_RELEASE_TAG = 'data';
-export const DATA_RELEASE_BASE_URL = `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/${DATA_RELEASE_TAG}`;
+export const DATA_EXTRA_RELEASE_TAGS = ['data-tanzil'] as const;
+export const DATA_RELEASE_TAGS = [DATA_RELEASE_TAG, ...DATA_EXTRA_RELEASE_TAGS] as const;
+export type DataReleaseTag = (typeof DATA_RELEASE_TAGS)[number];
+export function dataReleaseBaseUrl(tag: DataReleaseTag = DATA_RELEASE_TAG): string {
+  return `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/${tag}`;
+}
+export function isDataReleaseTag(value: unknown): value is DataReleaseTag {
+  return typeof value === 'string' && (DATA_RELEASE_TAGS as readonly string[]).includes(value);
+}
 export const DATA_MANIFEST_SCHEMA_VERSION = 1;
 const MANIFEST_TTL_MS = 10 * 60 * 1000; const MANIFEST_TIMEOUT_MS = 30_000;
 const CATEGORIES: readonly OfflineDatabaseCategory[] = ['quran', 'quran-translation', 'hadith', 'tafsir'];
 const KINDS: readonly ProviderKind[] = ['quran', 'hadith', 'tafsir'];
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const SHA256 = /^[0-9a-f]{64}$/iu;
-export interface DataManifestDataset { file: string; version: number; sha256: string; size: number; updatedAt: string; removed: boolean; providerId?: string; kind?: ProviderKind; label?: string; description?: string; category?: OfflineDatabaseCategory; categories?: readonly OfflineDatabaseCategory[]; languages?: readonly string[]; }
+export interface DataManifestDataset { file: string; version: number; sha256: string; size: number; updatedAt: string; removed: boolean; release: DataReleaseTag; providerId?: string; kind?: ProviderKind; label?: string; description?: string; category?: OfflineDatabaseCategory; categories?: readonly OfflineDatabaseCategory[]; languages?: readonly string[]; }
 export interface DataManifest { schemaVersion: 1; updatedAt: string; datasets: Record<string, DataManifestDataset>; }
 export type DataManifestUpdateState = 'not-installed'|'up-to-date'|'update-available'|'differs'|'removed'|'installed-unknown';
 export class DataManifestError extends Error {
@@ -36,8 +44,10 @@ function parseCategories(value: unknown): readonly OfflineDatabaseCategory[] | u
   if (!Array.isArray(value)) return undefined;
   const categories = value.filter((item): item is OfflineDatabaseCategory => CATEGORIES.includes(item as OfflineDatabaseCategory));
   return categories.length ? categories : undefined;
-} function parseDataset(value: unknown): DataManifestDataset | undefined {
+} function parseDataset(value: unknown, defaultRelease: DataReleaseTag): DataManifestDataset | undefined {
   if (!isRecord(value)) return undefined; const file = text(value.file);
+  if (value.release !== undefined && !isDataReleaseTag(value.release)) return undefined;
+  const release = isDataReleaseTag(value.release) ? value.release : defaultRelease;
   const version = parseVersion(value.version);
   const sha256 = text(value.sha256);
   const size = typeof value.size === 'number' && Number.isInteger(value.size) && value.size >= 0 ? value.size : undefined;
@@ -52,12 +62,12 @@ function parseCategories(value: unknown): readonly OfflineDatabaseCategory[] | u
   const languages = Array.isArray(value.languages)
     ? value.languages.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
     : undefined; return {
-    file, version, sha256, size, updatedAt, removed: value.removed,
+    file, version, sha256, size, updatedAt, removed: value.removed, release,
     ...(providerId ? { providerId } : {}), ...(kind ? { kind } : {}), ...(label ? { label } : {}),
     ...(description ? { description } : {}), ...(category ? { category } : {}),
     ...(categories ? { categories } : {}), ...(languages?.length ? { languages } : {}),
   };
-} export function parseDataManifest(raw: unknown): DataManifest {
+} export function parseDataManifest(raw: unknown, defaultRelease: DataReleaseTag = DATA_RELEASE_TAG): DataManifest {
   if (!isRecord(raw)) throw new DataManifestError('The database list is malformed.');
   if (raw.schemaVersion !== DATA_MANIFEST_SCHEMA_VERSION) throw new DataManifestError('This plugin version cannot read the database list; please update the plugin.');
   const updatedAt = isoDate(raw.updatedAt);
@@ -66,18 +76,20 @@ function parseCategories(value: unknown): readonly OfflineDatabaseCategory[] | u
   const datasets: Record<string, DataManifestDataset> = {};
   for (const [key, value] of Object.entries(raw.datasets)) {
     if (!isSafeDataManifestKey(key)) throw new DataManifestError(`The database list contains an unsafe dataset ID: ${key}`);
-    const dataset = parseDataset(value);
+    const dataset = parseDataset(value, defaultRelease);
     if (!dataset) throw new DataManifestError(`The database list has an invalid entry for ${key}.`);
     datasets[key] = dataset;
   } return { schemaVersion: 1, updatedAt, datasets };
 }
 export function dataManifestKeyForDatabaseId(databaseId: string): string { return databaseId.replace(/:/gu, '__'); }
 export function databaseIdForDataManifestKey(key: string): string { return key.replace(/__/gu, ':'); }
-export function dataManifestAssetUrl(file: string): string { return `${DATA_RELEASE_BASE_URL}/${encodeURIComponent(file)}`; }
+export function dataManifestAssetUrl(file: string, release: DataReleaseTag = DATA_RELEASE_TAG): string { return `${dataReleaseBaseUrl(release)}/${encodeURIComponent(file)}`; }
 export function isPublishedOfflineDataset(definition: OfflineDatabaseDefinition): boolean {
   const part = definition.parts[0];
+  const release = definition.dataset?.release ?? DATA_RELEASE_TAG;
   return Boolean(definition.dataset && !definition.dataset.removed && definition.parts.length === 1
-    && part?.id === 'dataset' && isSafeDataManifestFile(part.fileName) && part.url === dataManifestAssetUrl(part.fileName));
+    && isDataReleaseTag(release)
+    && part?.id === 'dataset' && isSafeDataManifestFile(part.fileName) && part.url === dataManifestAssetUrl(part.fileName, release));
 } function inferredKind(providerId: string): ProviderKind {
   if (providerId === 'sunnahcom' || providerId.startsWith('hadith')) return 'hadith';
   if (providerId.startsWith('tafsir')) return 'tafsir'; return 'quran';
@@ -93,8 +105,8 @@ export function dataManifestDefinitions(manifest: DataManifest): OfflineDatabase
       id, providerId, kind, ...(entry.category ? { category: entry.category } : {}), categories, label,
       description: entry.description ?? `Published offline dataset ${key}.`,
       ...(entry.languages ? { languages: entry.languages } : {}),
-      parts: [{ id: 'dataset', label, url: dataManifestAssetUrl(entry.file), fileName: entry.file, encoding: 'gzip', bundle: true, sha256: entry.sha256 }],
-      dataset: { key, version: entry.version, sha256: entry.sha256, size: entry.size, updatedAt: entry.updatedAt, removed: entry.removed },
+      parts: [{ id: 'dataset', label, url: dataManifestAssetUrl(entry.file, entry.release), fileName: entry.file, encoding: 'gzip', bundle: true, sha256: entry.sha256 }],
+      dataset: { key, version: entry.version, sha256: entry.sha256, size: entry.size, updatedAt: entry.updatedAt, removed: entry.removed, release: entry.release },
     };
   });
 }
@@ -107,36 +119,109 @@ export function dataManifestUpdateState(definition: OfflineDatabaseDefinition, i
   if (installed.sha256 === undefined) return 'installed-unknown';
   return definition.dataset.sha256 === installed.sha256 ? 'up-to-date' : 'differs';
 }
-let manifestCache: { manifest: DataManifest; fetchedAt: number; etag?: string } | null = null;
+interface ManifestCacheEntry {
+  manifest: DataManifest;
+  primary: DataManifest;
+  fetchedAt: number;
+  etags: Partial<Record<DataReleaseTag, string>>;
+  extras: Partial<Record<DataReleaseTag, DataManifest>>;
+}
+let manifestCache: ManifestCacheEntry | null = null;
 export function resetDataManifestCache(): void { manifestCache = null; }
 export interface DataManifestLoadOptions { force?: boolean; onProgress?: (percent: number, detail: string) => void; }
 function isCancellationError(error: unknown): boolean {
   if (error instanceof AppError && error.kind === 'cancelled') return true;
   return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
 }
-export async function loadDataManifest(http: HttpClient, signal: AbortSignal, now = Date.now(), options: DataManifestLoadOptions = {}): Promise<DataManifest> {
-  const report = options.onProgress ?? (() => undefined);
-  if (!options.force && manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) {
-    report(100, 'Using the saved catalog.'); return manifestCache.manifest;
-  } report(10, 'Connecting to the catalog server…'); let raw; try {
-    raw = await http.getText(`${DATA_RELEASE_BASE_URL}/manifest.json`, signal, {
-      ...(manifestCache?.etag ? { headers: { 'If-None-Match': manifestCache.etag } } : {}),
+function mergeManifests(primary: DataManifest, extras: readonly DataManifest[]): DataManifest {
+  const datasets = { ...primary.datasets };
+  let updatedAtMs = Date.parse(primary.updatedAt);
+  for (const extra of extras) {
+    for (const [key, entry] of Object.entries(extra.datasets)) if (!(key in datasets)) datasets[key] = entry;
+    updatedAtMs = Math.max(updatedAtMs, Date.parse(extra.updatedAt));
+  }
+  const sorted = Object.fromEntries(Object.keys(datasets).sort().map(key => [key, datasets[key]!]));
+  return { schemaVersion: 1, updatedAt: new Date(updatedAtMs).toISOString(), datasets: sorted };
+}
+async function fetchReleaseManifest(
+  http: HttpClient, signal: AbortSignal, tag: DataReleaseTag, url: string, etag: string | undefined, isPrimary: boolean,
+  onProgress: (percent: number, detail: string) => void,
+): Promise<{ manifest?: DataManifest; status: 'ok' | 'not-modified'; etag?: string }> {
+  let raw;
+  if (isPrimary) onProgress(10, 'Connecting to the catalog server…');
+  try {
+    raw = await http.getText(url, signal, {
+      ...(etag ? { headers: { 'If-None-Match': etag } } : {}),
       timeoutMs: MANIFEST_TIMEOUT_MS,
     });
   } catch (error) {
     if (isCancellationError(error) || signal.aborted) throw error;
-    if (manifestCache && !options.force) { report(100, 'Network unavailable; using the saved catalog.'); return manifestCache.manifest; }
+    if (!isPrimary) throw error;
     throw new DataManifestUnavailableError(isInternetUnavailable(error) ? 'Internet is not reachable. Check your connection.' : undefined, { cause: error });
-  } if (raw.status === 304 && manifestCache) {
-    report(100, 'Catalog is up to date.'); manifestCache.fetchedAt = now;
-    return manifestCache.manifest;
-  } report(45, 'Downloading catalog entries…'); let manifest: DataManifest;
-  try { report(70, 'Validating catalog entries…');
-    manifest = parseDataManifest(JSON.parse(raw.text));
+  }
+  const responseEtag = raw.headers.etag ?? raw.headers.ETag;
+  if (raw.status === 304) return { status: 'not-modified', ...(responseEtag ? { etag: responseEtag } : {}) };
+  if (isPrimary) onProgress(45, 'Downloading catalog entries…');
+  let parsed: DataManifest;
+  try {
+    if (isPrimary) onProgress(70, 'Validating catalog entries…');
+    parsed = parseDataManifest(JSON.parse(raw.text), tag);
   } catch (error) {
-    if (manifestCache && !options.force) { report(100, 'Catalog was invalid; using the saved copy.'); return manifestCache.manifest; }
     throw error instanceof DataManifestError ? error : new DataManifestError('The database list is malformed.', { cause: error });
-  } const etag = raw.headers.etag ?? raw.headers.ETag;
-  manifestCache = { manifest, fetchedAt: now, ...(etag ? { etag } : {}) };
-  report(90, 'Catalog downloaded.'); return manifest;
+  }
+  if (isPrimary) onProgress(90, 'Catalog downloaded.');
+  return { manifest: parsed, status: 'ok', ...(responseEtag ? { etag: responseEtag } : {}) };
+}
+export async function loadDataManifest(http: HttpClient, signal: AbortSignal, now = Date.now(), options: DataManifestLoadOptions = {}): Promise<DataManifest> {
+  const report = options.onProgress ?? (() => undefined);
+  if (!options.force && manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) {
+    report(100, 'Using the saved catalog.'); return manifestCache.manifest;
+  }
+  const primaryTag = DATA_RELEASE_TAG;
+  const etags: Partial<Record<DataReleaseTag, string>> = { ...(manifestCache?.etags ?? {}) };
+  const extras: Partial<Record<DataReleaseTag, DataManifest>> = { ...(manifestCache?.extras ?? {}) };
+  let primary: DataManifest;
+  try {
+    const primaryEtag = etags[primaryTag];
+    const fetched = await fetchReleaseManifest(http, signal, primaryTag, `${dataReleaseBaseUrl(primaryTag)}/manifest.json`, primaryEtag, true, report);
+    if (fetched.status === 'not-modified') {
+      if (!manifestCache) throw new DataManifestError('The catalog server returned an empty response.');
+      report(100, 'Catalog is up to date.');
+      primary = manifestCache.primary;
+      if (fetched.etag) etags[primaryTag] = fetched.etag;
+    } else {
+      primary = fetched.manifest!;
+      if (fetched.etag) etags[primaryTag] = fetched.etag;
+    }
+  } catch (error) {
+    if (isCancellationError(error) || signal.aborted) throw error;
+    if (manifestCache && !options.force) { report(100, 'Network unavailable; using the saved catalog.'); return manifestCache.manifest; }
+    if (error instanceof DataManifestError) {
+      if (manifestCache && !options.force) { report(100, 'Catalog was invalid; using the saved copy.'); return manifestCache.manifest; }
+      throw error;
+    }
+    if (error instanceof DataManifestUnavailableError) throw error;
+    throw new DataManifestUnavailableError(isInternetUnavailable(error) ? 'Internet is not reachable. Check your connection.' : undefined, { cause: error });
+  }
+  const extraManifests: DataManifest[] = [];
+  for (const tag of DATA_EXTRA_RELEASE_TAGS) {
+    try {
+      const fetched = await fetchReleaseManifest(http, signal, tag, `${dataReleaseBaseUrl(tag)}/manifest.json`, etags[tag], false, report);
+      if (fetched.status === 'not-modified') {
+        if (extras[tag]) extraManifests.push(extras[tag]);
+        if (fetched.etag) etags[tag] = fetched.etag;
+      } else {
+        extras[tag] = fetched.manifest!;
+        extraManifests.push(fetched.manifest!);
+        if (fetched.etag) etags[tag] = fetched.etag;
+        else delete etags[tag];
+      }
+    } catch (error) {
+      if (isCancellationError(error) || signal.aborted) throw error;
+      if (extras[tag]) extraManifests.push(extras[tag]);
+    }
+  }
+  const manifest = mergeManifests(primary, extraManifests);
+  manifestCache = { manifest, primary, fetchedAt: now, etags, extras };
+  return manifest;
 }

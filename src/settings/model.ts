@@ -4,15 +4,20 @@ import { QURAN_WEBSITES, type HadithLinkDestination, type QuranWebsite } from '.
 import type { OutputOptions, QuranMergeNumbering, QuranRangeBase, QuranTableNumbering } from '../domain/models';
 import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
 import { DEFAULT_COPY_BEHAVIOR, isCopyBehavior, type CopyBehavior } from '../core/copy';
+import { DEFAULT_TANZIL_QURAN_TEXT, isTanzilQuranTextId, type TanzilQuranTextId } from '../providers/tanzil/catalog';
+import { DEFAULT_QUICK_LENS_ACTION, DEFAULT_QUICK_LENS_MODIFIER, DEFAULT_QUICK_LENS_STYLE, isQuickLensAction, isQuickLensModifier, normalizeQuickLensStyle, type QuickLensAction, type QuickLensModifier, type QuickLensStyle } from '../core/quick-lens';
+import { getDefaultReferenceMatcherConfig, normalizeReferenceMatcherConfig, type ReferenceMatcherConfig } from '../core/reference-matcher';
 
 export interface Settings {
-  schemaVersion:number; quranProvider:string; hadithProvider:string; quranLanguage:string; quranTranslation:string;
+  schemaVersion:number; quranProvider:string; tanzilQuranText:TanzilQuranTextId; hadithProvider:string; quranLanguage:string; quranTranslation:string;
   hadithLanguage:string; hadithTranslation:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranWebsite:QuranWebsite; hadithLinkDestination:HadithLinkDestination; customQuranUrl:string;
   formatting:FormattingConfig; replacementRules:ReplacementRule[];
   blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean; copyBehavior:CopyBehavior;
   promptHadithBookDownload:boolean; smartDownloadDatabases:boolean; offlineLanguageFilter:string;
   romanEnglish:boolean; raNormalization:boolean; textConversionsEnabled:boolean;
+  quickLensEnabled:boolean; quickLensModifier:QuickLensModifier; quickLensAction:QuickLensAction; quickLensStyle:QuickLensStyle;
+  referenceMatcher:ReferenceMatcherConfig;
   quranFetchLimit:number; hadithFetchLimit:number;
   /** Minutes of inactivity after which unused installed books are unloaded; 0 disables. */
   idleUnloadMinutes:number;
@@ -55,13 +60,15 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion:19, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
+  schemaVersion:20, quranProvider:'alquran-cloud', tanzilQuranText:DEFAULT_TANZIL_QURAN_TEXT, hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''},
   replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
+  quickLensEnabled:true, quickLensModifier:DEFAULT_QUICK_LENS_MODIFIER, quickLensAction:DEFAULT_QUICK_LENS_ACTION, quickLensStyle:{...DEFAULT_QUICK_LENS_STYLE},
+  referenceMatcher:getDefaultReferenceMatcherConfig(),
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, idleUnloadMinutes:5, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
@@ -170,10 +177,13 @@ export function migrateSettings(raw:unknown):Settings {
   const hadithLanguage = legacyApiHadithDefault || removedHadithProvider ? 'en' : nonBlank(source.hadithLanguage, 'en');
   const hadithTranslation = legacyApiHadithDefault || removedHadithProvider ? 'eng' : nonBlank(source.hadithTranslation, 'eng');
   const lastSurah = typeof source.lastAllInOneSurah==='number' && Number.isInteger(source.lastAllInOneSurah) && source.lastAllInOneSurah>=1 && source.lastAllInOneSurah<=114 ? source.lastAllInOneSurah : 1;
+  const rawQuickLensModifier:unknown=source.quickLensModifier;
+  const normalizedQuickLensModifier = rawQuickLensModifier === 'ctrl+alt' ? 'alt+ctrl' : rawQuickLensModifier;
+  const quickLensModifier = isQuickLensModifier(normalizedQuickLensModifier) ? normalizedQuickLensModifier : DEFAULT_QUICK_LENS_MODIFIER;
   const textConversionsEnabled = typeof source.textConversionsEnabled === 'boolean' ? source.textConversionsEnabled
     : typeof _legacyDisableAllTextConversions === 'boolean' ? !_legacyDisableAllTextConversions : DEFAULT_SETTINGS.textConversionsEnabled;
   return {
-    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:19, quranProvider, quranWebsite, customQuranUrl, hadithProvider, hadithLinkDestination,
+    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:20, quranProvider, tanzilQuranText:isTanzilQuranTextId(source.tanzilQuranText) ? source.tanzilQuranText : DEFAULT_TANZIL_QURAN_TEXT, quranWebsite, customQuranUrl, hadithProvider, hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion), formatting:normalizedFormatting,
     quranLanguage:nonBlank(source.quranLanguage,'en'), quranTranslation:nonBlank(source.quranTranslation,'hilali-khan'), hadithLanguage, hadithTranslation,
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : nonBlank(source.tafsirProvider,DEFAULT_SETTINGS.tafsirProvider),
@@ -186,6 +196,8 @@ export function migrateSettings(raw:unknown):Settings {
     offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim() ? source.offlineLanguageFilter.trim() : 'all',
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true, textConversionsEnabled,
+    quickLensEnabled:boolOr(source.quickLensEnabled,true), quickLensModifier, quickLensAction:isQuickLensAction(source.quickLensAction) ? source.quickLensAction : DEFAULT_QUICK_LENS_ACTION, quickLensStyle:normalizeQuickLensStyle(source.quickLensStyle),
+    referenceMatcher:normalizeReferenceMatcherConfig(source.referenceMatcher) ?? getDefaultReferenceMatcherConfig(),
     quranFetchLimit:normalizeFetchLimit(source.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit),
     hadithFetchLimit:normalizeFetchLimit(source.hadithFetchLimit,DEFAULT_SETTINGS.hadithFetchLimit),
     idleUnloadMinutes:normalizeIdleUnloadMinutes(source.idleUnloadMinutes,DEFAULT_SETTINGS.idleUnloadMinutes),

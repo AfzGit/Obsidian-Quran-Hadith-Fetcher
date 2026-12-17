@@ -5,8 +5,6 @@ import { AlQuranCloudProvider } from '../../providers/alquran-cloud/provider.js'
 import { QuranApiProvider } from '../../providers/quran-api/provider.js';
 import { QuranProjectProvider } from '../../providers/quran-project/provider.js';
 import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
-import type { OfflineDatabaseStore, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
-import type { PersistentJsonStore } from '../../core/cache.js';
 import { shouldFetchWholeQuranSurah } from '../../core/fetch.js';
 import { FakeOfflineStore as FakeOffline, FakePersistentJsonStore as FakePersistent } from './fakes.js';
 

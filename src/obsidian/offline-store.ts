@@ -144,7 +144,8 @@ export class ObsidianOfflineDatabaseStore implements OfflineDatabaseStore {
     if(manifest.kind==='hadith') return ['hadith'];
     if(manifest.kind==='tafsir') return ['tafsir'];
     if(manifest.providerId==='quran-project') return ['quran','quran-translation'];
-    if(manifest.providerId==='quran-api') return manifest.id==='quran-api:arabic' ? ['quran'] : ['quran-translation']; return ['quran']; }
+    if(manifest.providerId==='quran-api') return manifest.id==='quran-api:arabic' ? ['quran'] : ['quran-translation'];
+    if(manifest.providerId==='tanzil') return manifest.id.startsWith('tanzil:quran-') ? ['quran'] : ['quran-translation']; return ['quran']; }
   private async isUsableFolder(path:string,databaseId:string):Promise<boolean> {
     const manifestPath=normalizePath(`${path}/${MANIFEST_FILE}`);
     try {

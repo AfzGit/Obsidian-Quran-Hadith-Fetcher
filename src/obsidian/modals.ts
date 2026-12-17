@@ -1,4 +1,5 @@
 import { formatScholarName } from '../core/names';
+import { decodeHtmlEntities } from '../core/html-entities';
 import { SURAH_NAMES, surahSearchText } from '../core/quran';
 import { Menu, Component, FuzzySuggestModal, MarkdownRenderer, Notice, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
@@ -19,6 +20,7 @@ import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
+import type { ProviderOfflineTarget } from '../core/provider-offline';
 import {
   PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, modalActions, normalizeRangeInput, progressPercent, progressText,
 } from './ui';
@@ -48,11 +50,6 @@ function searchableSuggestions<T>(
     }
     matches.push({item,text,match:{score:0,matches:ranges}}); }
   matches.sort((a,b)=>alphanumericCollator.compare(a.text,b.text)); return matches.map(({item,match})=>({item,match})); }
-function decodeHtmlEntities(value:string):string {
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi,"'").replace(/&quot;|&#x22;/gi,'"').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
-    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16))); }
 // Modal drafts stay local until the primary action is confirmed; Cancel/Escape is side-effect free.
 export class InputModal extends PluginModal {
   private input!:HTMLInputElement;
@@ -605,6 +602,43 @@ export class MissingHadithBookPromptModal extends PluginModal {
   }
   override onClose():void{ if(!this.finished) this.controller.abort(); super.onClose(); }
 }
+export class ConfirmModal extends PluginModal {
+  constructor(app:App,private readonly titleText:string,private readonly message:string,private readonly confirmText:string,private readonly onConfirm:()=>void){super(app);}
+  override onOpen():void{
+    this.prepare(this.titleText); this.contentEl.createEl('p',{text:this.message});
+    const row=modalActions(this.contentEl);
+    createButton(row,'Cancel','x',()=>this.close());
+    createButton(row,this.confirmText,'check',()=>{this.close();this.onConfirm();},{cta:true});
+  }
+}
+export class ProviderOfflineFilesModal extends PluginModal {
+  constructor(app:App, private readonly target:ProviderOfflineTarget){ super(app); }
+  override onOpen():void {
+    this.prepare('Downloaded/Missing Files'); this.contentEl.addClass('qhf-provider-offline-files');
+    const {target}=this;
+    if(target.kind==='tafsir' && target.selectionLabel) this.contentEl.createDiv({text:`Selected: ${target.selectionLabel}`,cls:'qhf-offline-description'});
+    if(!target.providerHasDatasets && target.items.length===0){
+      this.contentEl.createDiv({text:'No offline database is available for this provider.',cls:'qhf-offline-description'});
+    } else if(target.items.length===0){
+      const noun=target.kind==='hadith' ? 'Hadith catalog' : target.kind==='tafsir' ? 'Tafsir database' : 'Quran database';
+      this.contentEl.createDiv({text:`No offline ${noun} is available for ${target.selectionLabel}.`,cls:'qhf-offline-description'});
+    } else {
+      const addSection=(heading:string,items:readonly ProviderOfflineTarget['items'][number][]):void=>{
+        const section=this.contentEl.createDiv({cls:'qhf-provider-offline-files-section'});
+        section.createEl('h4',{text:`${heading} (${items.length})`});
+        if(!items.length){ section.createDiv({text:'None',cls:'qhf-offline-description'}); return; }
+        const list=section.createEl('ul',{cls:'qhf-provider-offline-files-list'});
+        for(const item of items){
+          const entry=list.createEl('li',{text:item.label});
+          if(heading==='Missing' && !item.definition) entry.createSpan({text:' — not available offline',cls:'qhf-offline-description'});
+        }
+      };
+      addSection('Downloaded',target.installed);
+      addSection('Missing',target.missing);
+    }
+    const row=modalActions(this.contentEl); createButton(row,'Close','x',()=>this.close());
+  }
+}
 export class OfflineDatabaseModal extends PluginModal {
   private readonly states=new Map<string,InstalledOfflineDatabase>(); private readonly controllers=new Set<AbortController>(); private readonly installing=new Set<string>();
   private readonly providersWithDefinitions=new Set<string>(); private readonly searchText=new Map<string,string>(); private readonly providerNames=new Map<string,string>();
@@ -675,8 +709,10 @@ export class OfflineDatabaseModal extends PluginModal {
     if(!this.catalogInfo.hasCache || this.catalogInfo.fetchedAt===undefined){
       return 'No catalog saved yet. Installed databases are shown below; use Refresh Catalog to fetch the newest download list.'; }
     const age=formatCatalogAge(this.catalogInfo.fetchedAt);
-    return this.catalogInfo.stale ? `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`
-      : `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`; }
+    if(this.catalogInfo.stale) return this.catalogInfo.refreshReason==='plugin-update'
+      ? `Saved catalog from ${age}. The plugin was updated, so the catalog is being refreshed automatically in the background.`
+      : `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`;
+    return `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`; }
   private setCatalogStatus(text:string):void { this.catalogSetting?.setDesc(text); }
   private setCatalogProgress(percent:number,detail:string):void {
     this.catalogProgressEl?.removeClass('qhf-hidden');

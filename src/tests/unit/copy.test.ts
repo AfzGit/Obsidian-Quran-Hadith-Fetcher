@@ -80,4 +80,10 @@ test('copy behavior validation accepts only known modes', () => {
   for (const key of Object.keys(COPY_BEHAVIOR_OPTIONS)) assert.equal(isCopyBehavior(key), true);
   assert.equal(isCopyBehavior('bogus'), false);
   assert.equal(isCopyBehavior(undefined), false);
+  assert.deepEqual(COPY_BEHAVIOR_OPTIONS, {
+    default: 'Default (Copy with Callout)',
+    'without-callout': 'Copy without callout',
+    'right-click-clean': 'Right-click to copy without callout',
+    'clean-button': 'Add new Copy (clean) button to copy without callout',
+  });
 });

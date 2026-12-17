@@ -1,6 +1,7 @@
 import type { OfflineDatabaseDefinition } from '../domain/offline';
 import { debugLog } from './debug';
 import { languageName, sanitizeLanguageCode } from './languages';
+import { TANZIL_QURAN_TEXT_IDS } from '../providers/tanzil/catalog';
 const HADITH_LANGUAGES = ['ar', 'en'];
 const QURAN_PROJECT_LANGUAGES = ['ar', 'en', 'bn', 'ur'];
 const loggedInvalidLanguages = new Set<string>();
@@ -26,6 +27,11 @@ export function offlineDefinitionLanguages(definition: OfflineDatabaseDefinition
   const fromLabel = trailingLanguageCode(definition.label);
   if (fromLabel) return [fromLabel];
   if (definition.id === 'quran-api:arabic') return ['ar'];
+  if (definition.providerId === 'tanzil') {
+    if (TANZIL_QURAN_TEXT_IDS.some(id => definition.id === `tanzil:${id}`)) return ['ar'];
+    const code = sanitizeLanguageCode(definition.id.slice('tanzil:'.length).split('.')[0] ?? '');
+    return code ? [code] : [];
+  }
   if (definition.providerId === 'quran-project') return [...QURAN_PROJECT_LANGUAGES];
   if (definition.kind === 'hadith') return [...HADITH_LANGUAGES]; return [];
 } export function normalizeOfflineLabel(label: string): string {

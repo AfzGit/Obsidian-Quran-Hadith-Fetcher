@@ -1,4 +1,5 @@
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
+import { TANZIL_QURAN_TEXT_IDS } from '../providers/tanzil/catalog';
 export interface OfflineRequirement { readonly ids: readonly string[]; readonly label: string; readonly fallbackName?: string; }
 export interface OfflineLimitMessageOptions { readonly kind: 'Quran' | 'Tafsir'; readonly limit: number; readonly providerName: string; readonly requirements: readonly OfflineRequirement[] | undefined; readonly installed: ReadonlySet<string>; readonly catalogLabels: ReadonlyMap<string, string>; }
 function translationName(translation: TranslationDefinition): string {
@@ -17,6 +18,8 @@ export function quranOfflineRequirements(providerId: string, translation: Transl
       return [{ ...selectedTranslation, ids: [`quranenc:${translation.id}`] }, { ids: ['quranenc:arabic'], label: 'the Arabic Quran database' }];
     case 'quranpedia':
       return [{ ...selectedTranslation, ids: [`quranpedia:translation-${translation.id}`] }, { ids: ['quranpedia:core', 'quranpedia:complete'], label: 'the Arabic Quran database' }];
+    case 'tanzil':
+      return [{ ids: TANZIL_QURAN_TEXT_IDS.map(id => `tanzil:${id}`), label: 'the Arabic Quran database', fallbackName: 'Tanzil Quran Text — Uthmani' }, { ...selectedTranslation, ids: [`tanzil:${translation.id}`] }];
     default: return undefined;
   }
 }

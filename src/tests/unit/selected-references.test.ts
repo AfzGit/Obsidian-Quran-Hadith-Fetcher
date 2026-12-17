@@ -18,6 +18,30 @@ test('selection scanner reads mixed Quran references with brackets, parentheses,
   assert.deepEqual(refs,[q(3,12),q(4,2),q(2,2,4),q(3,4,7)]);
 });
 
+test('selection scanner resolves Arabic and English Surah names to Quran references',()=>{
+  assert.deepEqual(refsOf('البقرة:255'),[q(2,255)]);
+  assert.deepEqual(refsOf('بقرة:255'),[q(2,255)]);
+  assert.deepEqual(refsOf('البقرة:٢-٤'),[q(2,2,4)]);
+  assert.deepEqual(refsOf('سورة البقرة:1'),[]);
+  assert.deepEqual(refsOf('في سورة البقرة:1'),[]);
+  assert.deepEqual(refsOf('آل عمران:1'),[q(3,1)]);
+  assert.deepEqual(refsOf('Al-Baqarah:255'),[q(2,255)]);
+  assert.deepEqual(refsOf('al-baqara:255'),[q(2,255)]);
+  assert.deepEqual(refsOf('baqara:255'),[q(2,255)]);
+  assert.deepEqual(refsOf('al-nisa:4'),[q(4,4)]);
+  assert.deepEqual(refsOf('nisa:4'),[q(4,4)]);
+  assert.deepEqual(refsOf('fatiha:1'),[q(1,1)]);
+  assert.deepEqual(refsOf('al-imran:1'),[q(3,1)]);
+  assert.deepEqual(refsOf('النساء:4'),[q(4,4)]);
+  assert.deepEqual(refsOf('ص:1'),[q(38,1)]);
+  assert.deepEqual(refsOf('يس:1'),[q(36,1)]);
+  assert.deepEqual(refsOf('ق:1'),[h('bukhari',1),h('muslim',1)]);
+  assert.deepEqual(refsOf('bqr:1'),[q(2,1)]);
+  assert.deepEqual(refsOf('bqrh:1'),[q(2,1)]);
+  assert.deepEqual(refsOf('bkr:255'),[h('bukhari',255)]);
+  assert.deepEqual(refsOf('bukhar:255'),[h('bukhari',255)]);
+});
+
 test('selection scanner reads mixed Quran and Hadith references in order',()=>{
   assert.deepEqual(refsOf('2:2 bkr:2 H02:3 h1:1'),[q(2,2),h('bukhari',2),h('muslim',3),h('bukhari',1)]);
   assert.deepEqual(refsOf('H01:1 H1:2 bkr:3 Bukhari:4 mslm:2-3'),[
@@ -38,6 +62,7 @@ test('selection scanner supports Arabic numerals, names, and ramz',()=>{
   assert.deepEqual(refsOf('بخاري:١ البخاري:٢ خ:٣ مسلم:٢-٣ صحيح البخاري:٤'),[
     h('bukhari',1),h('bukhari',2),h('bukhari',3),h('muslim',2),h('muslim',3),h('bukhari',4),
   ]);
+  assert.deepEqual(refsOf('qudsi:1 qds:2'),[h('qudsi',1),h('qudsi',2)]);
   assert.deepEqual(refsOf('٢:٢٥٥'),[q(2,255)]);
   assert.deepEqual(refsOf('مسلم:٢٥٥'),[h('muslim',255)]);
   assert.deepEqual(refsOf('ح٠١:١ ح1:٢'),[h('bukhari',1),h('bukhari',2)]);
@@ -107,6 +132,10 @@ function plan(rawLines:string[],collections=HADITH_API_COLLECTIONS){
 test('insertion replaces reference-only lines and inserts below lines with text',()=>{
   assert.deepEqual(plan(['  2:2   ']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'}]);
   assert.deepEqual(plan(['this is an Ayah  2:2']),[{lineIndex:0,action:'insert-below',markdown:'[quran:2:2-2]'}]);
+  assert.deepEqual(plan(['[2:2]']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'}]);
+  assert.deepEqual(plan(['(2:2)']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'}]);
+  assert.deepEqual(plan(['[البقرة:255]']),[{lineIndex:0,action:'replace',markdown:'[quran:2:255-255]'}]);
+  assert.deepEqual(plan(['- [2:2] -']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'}]);
   assert.deepEqual(plan(['2:2 h01:2']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]\n\n[hadith:bukhari:2:canonical]'}]);
   assert.deepEqual(plan(['i like these references 2:2 h01:2']),[{lineIndex:0,action:'insert-below',markdown:'[quran:2:2-2]\n\n[hadith:bukhari:2:canonical]'}]);
 });

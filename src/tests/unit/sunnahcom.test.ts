@@ -5,7 +5,6 @@ import { parseHadithReference } from '../../parsing/references.js';
 import { validateHadithReference } from '../../parsing/validation.js';
 import { OfflineDatabaseRequiredError } from '../../domain/offline.js';
 import type { HttpClient } from '../../core/http.js';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
 
 import { FakeOfflineStore } from './fakes.js';
 

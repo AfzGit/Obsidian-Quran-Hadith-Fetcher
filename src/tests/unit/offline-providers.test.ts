@@ -6,8 +6,7 @@ import { HadithApiProvider } from '../../providers/hadith-api/provider.js';
 import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
 import { AppError } from '../../core/errors.js';
 import type { HttpClient } from '../../core/http.js';
-import type { PersistentJsonStore } from '../../core/cache.js';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
+import type { OfflineDatabaseStore, InstalledOfflineDatabase } from '../../domain/offline.js';
 import { FakeOfflineStore, FakePersistentJsonStore } from './fakes.js';
 
 function abortSignal():AbortSignal { return new AbortController().signal; }

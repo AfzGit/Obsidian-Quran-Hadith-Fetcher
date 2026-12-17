@@ -17,8 +17,9 @@ when only some of them are.
 
 **Network use:** Fetching a passage sends its selected Quran/Hadith reference
 and translation choice to the selected provider. Loading catalogs and
-installing offline databases request the rolling **data** release assets;
-discovery uses the static `manifest.json` rather than the GitHub REST API.
+installing offline databases request the rolling **data** release assets
+(Tanzil datasets use the companion **data-tanzil** release) and discovery uses
+the static `manifest.json` files rather than the GitHub REST API.
 Offline installs never contact provider URLs. Health checks contact each
 configured provider. These requests retrieve passage content, metadata, or
 offline data. The plugin does not send the note body. When a request fails,
@@ -73,6 +74,24 @@ number. Provider-specific behavior worth knowing:
   return English-only text.
 - If jsDelivr refuses a hadith-api edition for exceeding its 150 MB package
   limit, the same edition path is retried through GitHub raw.
+- **Tanzil** provides the six Arabic Quran text types from
+  [tanzil.net](https://tanzil.net/download/) — Uthmani (the default and
+  recommended choice), Uthmani Minimal, Simple, Simple Minimal, Simple Clean,
+  and Simple Plain — together with the translations listed at
+  [tanzil.net/trans](https://tanzil.net/trans/). Choose the Arabic text under
+  **Settings → Providers → Quran Style**. Each Arabic text and each
+  translation can be installed from **Manage offline databases**. When several
+  Tanzil Arabic texts are downloaded, the selected one is used; if the selected
+  one is not downloaded, another downloaded Tanzil Arabic text is used instead.
+  If neither the Arabic text nor the selected translation is downloaded, the
+  missing file is fetched from tanzil.net.
+
+Each provider section under **Settings → Providers** also has a download row
+for the current selection: download the selected Quran provider's Arabic text
+and translation, the complete Hadith catalog of the selected provider in the
+selected language, or the selected Tafsir. The row updates when provider settings change, shows Reinstall and Remove
+buttons once installed, and has a **View Downloaded/Missing files** button
+listing what is downloaded and what is missing.
 
 New installs use Al Quran Cloud and hadith-api. English is the default
 translation language; Hilali-Khan is preferred for Quran where available.
@@ -86,8 +105,10 @@ Open **Settings → Offline databases → Manage** or run **Manage offline
 databases** from the command palette to install or remove available datasets.
 The manager opens instantly with your installed databases and the catalog
 saved on disk; opening it does not contact GitHub. The saved catalog is
-reused for 30 days. A **Refresh Catalog** button fetches the newest list on
-demand and shows step-by-step progress inside the manager. If that request
+reused for 30 days, but after each plugin update it refreshes automatically in
+the background so new offline datasets appear without manual action. A
+**Refresh Catalog** button fetches the newest list on demand and shows
+step-by-step progress inside the manager. If that request
 fails, the saved catalog is kept, not cleared. A catalog older than 30 days
 is shown immediately and refreshed in the background. If no catalog has ever
 been saved, installed databases are listed on their own so they remain
@@ -156,6 +177,8 @@ The available downloads are:
   JSON Arabic mirror from the data release.
 - **Quran Project API:** the complete Quran with Arabic plus English,
   Bengali, and Urdu translations, downloaded as 114 Surah files.
+- **Tanzil:** the six Arabic Quran text types (Uthmani recommended) and the
+  translations listed on tanzil.net/trans, each as its own offline dataset.
 - **Hadith Unlocked:** a complete JSON database for each supported
   collection.
 - **hadith-api:** paired Arabic and English editions for collections that
@@ -300,13 +323,14 @@ opens the previous range at its bottom; **Go** jumps to the top. Right-click
 **Previous** or **Next** shifts the entire selected range by one step while
 preserving its length, then jumps to the top or bottom respectively.
 Right-click **Decrease Range** or **Increase Range** changes the range by
-five steps. **Copy behavior** under **Settings → Formatting** controls how
-Copy works: **Default** copies the Markdown as-is, **Copy without callout**
-strips callouts, quote markers, links, and other Markdown so the text pastes
-cleanly into plain-text apps, **Add “Copy (clean)” button** keeps normal Copy
-and shows an extra clean-copy button, and **Right-click Copy without
-callout** makes right-clicking Copy strip the formatting without closing the
-preview. Clean copies keep text content while removing markup, turning
+five steps. **Copy button Behavior** under **Settings → Formatting** controls
+how the copy button in the preview modal acts: **Default (Copy with Callout)**
+copies the Markdown as-is, **Copy without callout** strips callouts, quote
+markers, links, and other Markdown so the text pastes cleanly into plain-text
+apps, **Right-click to copy without callout** makes right-clicking Copy strip
+the formatting without closing the preview, and **Add new Copy (clean) button
+to copy without callout** keeps normal Copy and adds a separate clean-copy
+button. Clean copies keep text content while removing markup, turning
 tables into tab-separated text. Right-clicking the regular Copy button copies
 without closing the preview. In the rendered preview, right-click a link
 to copy that link, or right-click elsewhere to copy all links as a
@@ -324,6 +348,39 @@ Qur'an and Hadith, navigation controls such as Go to, Previous/Next, range
 controls, and Back are disabled while Copy and Insert remain available.
 **Directly Fetch and Insert Selected References** skips the preview and
 applies the insertion rules described in [selected references](selected-references.md).
+
+**Quick Lens Lookup** has its own **Quick Lens** settings tab with separate
+controls: enable or disable it, choose the modifier key (`Only by command`,
+`Ctrl`, `Alt`, or `Alt + Ctrl`), and choose the action (`Preview` or
+`Insert`). `Only by command` and `Alt + Ctrl` always use Preview and hide the
+Action setting. While Quick Lens is enabled, holding the chosen modifier
+underlines and highlights recognized references in the editor; with **Only by
+command**, the **Toggle Quick Lens Lookup** command turns Quick Lens on or
+off. Clicking a highlighted reference previews or inserts it using
+the same preview, formatting, and replace-line/insert-below behavior as the
+selected-reference commands. The highlight extends around the reference over
+up to two surrounding spaces without underlining nearby text. Hovering a
+highlight shows a tooltip such as **Click to preview Sahih Al-Bukhari:1** or
+**Click to insert Surah Al-Baqarah, 2:255**. Quick Lens **Appearances** settings (below a divider in the Quick Lens tab)
+let you customize **Recognized text color** (unset by default, inheriting the
+Obsidian theme), **Underline** (on by default), **Bold** (off), and
+**Background** (on by default). Colors can be reset with a reset icon; underline
+inherits the text color and there is no separate underline color. When active, a colored magnifying-glass icon
+appears in the status bar; clicking it asks whether to disable Quick Lens
+Lookup.
+
+The **Reference aliases** row in the Quick Lens tab opens the editable
+Surah/Hadith alias table. Each row has the name, assigned aliases, and an
+**Edit** button. Conflicts are highlighted red with a hover explanation. The
+**Reference aliases JSON** row directly below provides JSON import/export.
+The edit modal lets you add aliases as a list with **Add alias**, pressing
+Enter creates the next input for continuous entry, and comma-separated input
+is normalized to clean `alias, alias` form. Tick **Regex** beside an input to
+add it as a regular-expression alias instead of a literal alias; regex
+aliases are shown as `/pattern/`, exported under `regexAliases`, and must
+match the complete clean word before `:`—spaces, quotes, and other symbols
+break the match. Previous/Next moves between entries without leaving the
+editor.
 
 Lists used to choose providers, translations, Surahs, or Hadith collections
 support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the
@@ -384,6 +441,21 @@ Build the manifest and upload only changed files manually:
 ```bash
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
+```
+
+Large catalogs can spill into companion release tags such as `data-tanzil`
+when the rolling `data` release approaches GitHub's 1000-asset limit. The
+plugin reads the extra release manifest automatically for new datasets while
+older plugin versions keep seeing only the main `data` catalog. To publish
+there with the CLI, add `--tag data-tanzil`; the workflow input remains the
+same.
+
+Tanzil raw `surah|ayah|text` files can be converted into plugin offline
+bundles and their metadata with:
+
+```bash
+node scripts/build-tanzil-data.mjs --quran-dir <folder> --translations-dir <folder> --out tmp/tanzil-data
+node scripts/publish-data.mjs --tag data-tanzil --files tmp/tanzil-data --metadata tmp/tanzil-data/metadata.json --dry-run
 ```
 
 Use the **Publish offline data** workflow with these input examples:
