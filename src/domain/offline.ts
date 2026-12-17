@@ -13,7 +13,7 @@ export interface OfflineDatabasePart {
 
 export type OfflineDatabaseCategory = 'quran' | 'quran-translation' | 'hadith' | 'tafsir';
 /** Version and integrity metadata from the rolling `data` release manifest. */
-export interface OfflineDatasetMetadata { key: string; version: number; sha256: string; size: number; updatedAt: string; removed: boolean; }
+export interface OfflineDatasetMetadata { key: string; version: number; sha256: string; size: number; updatedAt: string; removed: boolean; release?: string; }
 
 export interface OfflineDatabaseDefinition {
   id: string; providerId: string; kind: ProviderKind; category?: OfflineDatabaseCategory; categories?: readonly OfflineDatabaseCategory[];
@@ -35,7 +35,7 @@ export interface OfflineInstallProgress {
 }
 
 /** Display state for the catalog saved on disk and shown by the manager. */
-export interface OfflineCatalogInfo { fetchedAt?: number; stale: boolean; hasCache: boolean; }
+export interface OfflineCatalogInfo { fetchedAt?: number; stale: boolean; hasCache: boolean; refreshReason?: 'age' | 'plugin-update'; }
 
 /** Raised when an offline-only provider is asked for a collection that has not been downloaded yet. */
 export class OfflineDatabaseRequiredError extends Error {

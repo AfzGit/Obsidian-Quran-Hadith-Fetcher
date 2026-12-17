@@ -26,8 +26,13 @@ This fetches Qur'an 2:2, Bukhari 2, Muslim 3, and Bukhari 1.
 
 - Quran: `surah:ayah` or `surah:start-end`, for example `3:12`, `4:2`,
   `2:2-4`, `(3:4-7)`. Arabic-Indic and Persian numerals also work, such as
-  `٢:٢٥٥` and `٢:٢-٤`. References inside brackets, parentheses, quotes,
-  punctuation, links, code blocks, and inline code are recognised.
+  `٢:٢٥٥` and `٢:٢-٤`. Surah names also work in Arabic or English, with or
+  without the definite article or a final `h`, such as
+  `البقرة:255`, `بقرة:255`, `Al-Baqarah:255`,
+  `al-baqara:255`, `baqara:255`, or `bqr:255`; ranges like
+  `البقرة:2-4` work too.
+  References inside brackets, parentheses, quotes, punctuation, links, code
+  blocks, and inline code are recognised.
 - Hadith: `book:number` or `book:start-end`, for example `bkr:3`,
   `Bukhari:4`, `mslm:2-3`. The `:` must touch both sides: `bkr:3` works,
   `bukhar: 2` and ` 1 :1 ` do not.
@@ -41,7 +46,9 @@ This fetches Qur'an 2:2, Bukhari 2, Muslim 3, and Bukhari 1.
 Book names are matched by their root consonants, so spelling and
 pronunciation variations resolve to the same book when the roots match:
 `bkr`, `bukhari`, `bokhari`, `bookhari`, and `bukhar` all select Sahih
-Al-Bukhari; `mslm`, `muslim`, and `moslem` select Sahih Muslim.
+Al-Bukhari; `mslm`, `muslim`, and `moslem` select Sahih Muslim. `bqr`
+selects Surah Al-Baqarah, so `bqr:255` is Qur'an 2:255 and `bkr:255`
+stays Bukhari 255.
 
 `H{index}` selects a Hadith book by the display number shown in the Hadith
 book list. For example, `H01:1` or `h1:1` is Bukhari 1, and `H02:3` is Muslim
@@ -77,10 +84,12 @@ index syntax above.
 
 ## Insertion rules
 
-When a reference appears alone on a line (ignoring surrounding whitespace),
-the whole line is replaced with its callout(s). When a line also has text,
-the line is kept untouched and all callouts for that line are inserted
-together immediately below it and above the next line.
+When a reference appears alone on a line (ignoring surrounding whitespace
+and symbols such as brackets, parentheses, quotes, or punctuation), the whole
+line is replaced with its callout(s). When a line also has text, the line is
+kept untouched and all callouts for that line are inserted together
+immediately below it and above the next line. Inserted callouts are followed
+by a blank line when one is not already present.
 
 Examples:
 

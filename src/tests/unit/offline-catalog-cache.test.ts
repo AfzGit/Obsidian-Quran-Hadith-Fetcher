@@ -9,6 +9,7 @@ import {
   installedCatalogDefinitions,
   isCachedOfflineCatalogFresh,
   mergeOfflineCatalog,
+  offlineCatalogRefreshReason,
   parseCachedOfflineCatalog,
   serializeCachedOfflineCatalog,
 } from '../../core/offline-catalog-cache.js';
@@ -54,10 +55,14 @@ function installed(overrides: Partial<InstalledOfflineDatabase> = {}): Installed
 }
 
 test('saved catalogs round-trip and reject malformed files', () => {
-  const cached = { fetchedAt: 1_000, manifest: manifest() };
+  const cached = { fetchedAt: 1_000, pluginVersion: '2.2.6', manifest: manifest() };
   const parsed = parseCachedOfflineCatalog(JSON.parse(serializeCachedOfflineCatalog(cached)));
   assert.equal(parsed?.fetchedAt, 1_000);
+  assert.equal(parsed?.pluginVersion, '2.2.6');
   assert.equal(parsed?.manifest.datasets['hadith-api__bukhari__eng']?.version, 3);
+  const legacy = parseCachedOfflineCatalog({ schemaVersion: 1, fetchedAt: 1_000, manifest: manifest() });
+  assert.equal(legacy?.fetchedAt, 1_000);
+  assert.equal(legacy?.pluginVersion, undefined);
 
   assert.equal(parseCachedOfflineCatalog(null), null);
   assert.equal(parseCachedOfflineCatalog({ schemaVersion: 2, fetchedAt: 1, manifest: manifest() }), null);
@@ -70,6 +75,15 @@ test('catalog freshness switches at thirty days', () => {
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS + 1, now), true);
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS, now), false);
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS - 1, now), false);
+});
+
+test('a new plugin version invalidates the saved catalog even when it is recent', () => {
+  const now = 1_000;
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: now, pluginVersion: '2.2.5' }, '2.2.6', now), 'plugin-update');
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: now }, '2.2.6', now), 'plugin-update');
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: now, pluginVersion: '2.2.6' }, '2.2.6', now), null);
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: now - OFFLINE_CATALOG_MAX_AGE_MS, pluginVersion: '2.2.6' }, '2.2.6', now), 'age');
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: now - OFFLINE_CATALOG_MAX_AGE_MS, pluginVersion: '2.2.5' }, '2.2.6', now), 'plugin-update');
 });
 
 test('catalog definitions carry dataset metadata and install parts', () => {

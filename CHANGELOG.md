@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
-- Added **Fetch and Preview the Selected References** and **Directly Fetch and Insert Selected References** for mixed Qur'an and Hadith references in a selection or the current line, with Arabic numerals, Arabic book names and ramz, Latin book-root variants, `H`/`ح` book indexes, duplicate suppression, failure notifications, and replacement/insert-below insertion rules. See [selected references](docs/selected-references.md).
-- Added **Copy behavior** under Formatting with clean copy modes that strip callouts, quote markers, links, and Markdown formatting. The preview can add a separate **Copy (clean)** button or make right-click Copy strip formatting without closing.
+- Added **Fetch and Preview the Selected References** and **Directly Fetch and Insert Selected References** for mixed Qur'an and Hadith references in a selection or the current line, with Arabic numerals, Arabic Surah and book names, Arabic ramz, Latin book-root variants, `H`/`ح` book indexes, duplicate suppression, failure notifications, and replacement/insert-below insertion rules. See [selected references](docs/selected-references.md).
+- Added **Copy button Behavior** under Formatting with clean copy modes that strip callouts, quote markers, links, and Markdown formatting. The preview can be set to copy with the callout by default, copy without callouts, make right-click Copy strip formatting without closing, or add a separate **Copy (clean)** button.
 - Grouped repeated Tafsir explanation text for consecutive Ayahs into one range callout instead of repeating the same text for every Ayah.
 - Surah and Hadith book pickers now match Arabic names and aliases, and the reference parsers accept Arabic-Indic and Persian numerals.
+- Added the **Tanzil** Quran provider with the six Arabic Quran text types and the translations listed on tanzil.net/trans. The Arabic text defaults to Uthmani (recommended); each Arabic text and translation can be installed from **Manage offline databases**, and multiple downloaded Arabic texts use the selected one with fallback to another downloaded text.
+- Added a companion `data-tanzil` offline catalog release so the Tanzil datasets can be published without exceeding the main `data` release's asset limit.
+- Each new plugin update now refreshes the saved offline database catalog automatically in the background, so newly published datasets appear without waiting for the 30-day cache or clicking Refresh Catalog.
+- All preview/insert commands now add a blank line below inserted callouts when one is missing, so following note text is not pulled into the callout. Selected-reference insertion also replaces reference-only lines containing only symbols around the reference.
+- Sped up selected-reference scanning by reusing Surah/Hadith matchers and added ASCII fast paths for text normalization and offline search; removed unused imports and dead exports.
+- Added per-provider offline download rows under **Settings → Providers** for the selected Quran text and translation, the complete Hadith catalog in the selected language, and the selected Tafsir. Rows list downloaded and missing databases, update when provider settings change, and show Reinstall and Remove buttons once installed.
 
 ## 2.2.5
 

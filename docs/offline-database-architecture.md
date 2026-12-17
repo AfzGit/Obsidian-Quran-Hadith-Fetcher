@@ -1,6 +1,6 @@
 # Offline database architecture
 
-This document describes the manifest-driven offline database system. The plugin discovers data only from the rolling `data` release.
+This document describes the manifest-driven offline database system. The plugin discovers data from the rolling `data` release and, for datasets that would exceed its asset limit, companion manifests such as `data-tanzil`.
 
 ## 1. Discovery and catalog cache
 
@@ -8,18 +8,18 @@ Discovery is user-driven. Opening the manager never blocks on a network request:
 
 - `QuranHadithFetcherPlugin.openOfflineDatabaseManager()` reads the saved catalog and installed database metadata, then opens `OfflineDatabaseModal` immediately.
 - The catalog is saved in the plugin data folder as `offline-catalog.json`:
-  `{ schemaVersion: 1, fetchedAt, manifest }`.
+  `{ schemaVersion: 1, fetchedAt, pluginVersion, manifest }`.
 - `parseCachedOfflineCatalog()` in `src/core/offline-catalog-cache.ts` validates the timestamp and reuses `parseDataManifest()`. A missing, unreadable, or invalid file is a cache miss.
-- A saved catalog younger than 30 days (`OFFLINE_CATALOG_MAX_AGE_MS`) is used directly with no network request.
+- A saved catalog younger than 30 days (`OFFLINE_CATALOG_MAX_AGE_MS`) is used directly with no network request — unless it was saved by a different plugin version. When the plugin updates, a background refresh runs automatically at load and the manager marks a not-yet-refreshed plugin-version mismatch as stale. Legacy catalogs without `pluginVersion` refresh once. A successful refresh writes the current plugin version.
 - A catalog older than 30 days is shown immediately while a background refresh runs. If that refresh fails, the saved catalog remains in use. Installed books are never affected by catalog staleness.
 - The **Refresh Catalog** button in the manager forces a network request regardless of age. It shows step-by-step progress inside the modal and replaces the saved catalog only on success. A failed request keeps the previous catalog and shows a short notice.
 - If no catalog exists at all (first run offline, cache cleared), `mergeOfflineCatalog()` derives minimal entries from the installed records so downloaded books remain visible and removable.
 
 The network path is:
 
-- `loadDataManifest()` in `src/core/data-manifest.ts` fetches `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data/manifest.json` through `HttpClient` (`requestUrl`). It never calls the GitHub REST API.
-- `loadDataManifest()` accepts `{ force, onProgress }`. `force` bypasses the short in-memory cache for a manual refresh and reports failures instead of silently reusing the in-memory copy. Non-forced loads still fall back to the in-memory/ETag copy when offline.
-- `parseDataManifest()` validates the schema version, update time, safe dataset IDs, safe `.json.gz` file names, integer versions, hex SHA-256 values, sizes, and removal flags.
+- `loadDataManifest()` in `src/core/data-manifest.ts` fetches `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data/manifest.json` through `HttpClient` (`requestUrl`), then fetches the companion `https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data-tanzil/manifest.json` and merges its unique datasets. It never calls the GitHub REST API. A missing or failed companion manifest keeps the main catalog usable; the primary `data` manifest wins if a key collides.
+- `loadDataManifest()` accepts `{ force, onProgress }`. `force` bypasses the short in-memory cache for a manual refresh and reports failures instead of silently reusing the in-memory copy. Non-forced loads still fall back to the in-memory/ETag copy when offline. Each release manifest has its own ETag.
+- `parseDataManifest()` validates the schema version, update time, safe dataset IDs, safe `.json.gz` file names, safe release tags, integer versions, hex SHA-256 values, sizes, and removal flags. Dataset entries carry an internal `release` tag (`data` or `data-tanzil`) that survives the cached catalog so asset URLs resolve to the correct release.
 - `dataManifestDefinitions()` converts entries into the existing `OfflineDatabaseDefinition` shape. Each definition has one gzipped bundle part:
   `{ encoding: 'gzip', bundle: true, sha256 }`.
 - `prepareOfflineDefinitions()` in `src/core/offline-catalog.ts` normalizes labels, infers languages, removes exact duplicate files, and disambiguates duplicate labels.
@@ -33,7 +33,7 @@ The manager places the four type filters directly below the catalog section, fol
 ## 2. Download
 
 - `OfflineDatabaseModal.install()` creates an `AbortController`, a progress notice, and calls `onInstall(definition, signal, onProgress)`.
-- `src/main.ts` `installOfflineDatabase()` first calls `isPublishedOfflineDataset()` and rejects definitions or URLs outside the data release. It then calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback and no provider-definition fallback.
+- `src/main.ts` `installOfflineDatabase()` first calls `isPublishedOfflineDataset()` and rejects definitions or URLs outside the published data release tags (`data` and `data-tanzil`). It then calls `ObsidianOfflineDatabaseStore.install()`. There is no provider-URL fallback and no provider-definition fallback.
 - `src/obsidian/offline-store.ts` performs the downloads.
   - JSON text parts use `HttpClient.getText()`.
   - Gzipped bundle parts use `HttpClient.getBytes()`.
@@ -133,6 +133,7 @@ Examples:
 - `src/providers/quran-api/provider.ts` reads `quran-api:arabic` and `quran-api:<edition>` before cache/network.
 - `src/providers/quran-project/provider.ts` reads the installed complete database first.
 - `src/providers/quranenc/provider.ts` reads the installed JSON translation mirror and JSON Arabic mirror.
+- `src/providers/tanzil/provider.ts` reads the selected installed `tanzil:quran-*` Arabic text (falling back to another installed Tanzil text if the selected one is missing) and the selected installed `tanzil:<translationId>` translation, fetching missing files from tanzil.net. The Provider settings choose the preferred Arabic text; Uthmani is the default and recommended.
 - `src/providers/quranpedia/provider.ts` reads the installed mushaf and the selected translation-book JSON independently. A complete installed translation is used even when the Arabic database is absent; when the translation is missing, the online translation completes the result and installed Arabic text is preserved. Installed translations are also merged into the translation catalog when the online catalog is unavailable.
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-json`, `hadith-datasets`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.
@@ -150,14 +151,16 @@ When a Quran or Tafsir request would exceed the configured fetch limit because p
 - `offlineLanguageFilter` (default `all`)
 - `promptHadithBookDownload` (default `true`)
 - `idleUnloadMinutes` (default `5`; `0` disables idle unloading)
+- `tanzilQuranText` (default `quran-uthmani`; invalid saved values migrate to Uthmani)
 
-`DEFAULT_SETTINGS.schemaVersion` is `19`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`, which delegates to the core cache and writes the v2 format. Offline database installation does not use either provider cache.
+`DEFAULT_SETTINGS.schemaVersion` is `20`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`, which delegates to the core cache and writes the v2 format. Offline database installation does not use either provider cache.
 
 ## 8. Manifest implementation summary
 
 The runtime now uses the existing storage, download, verification, caching, and transactional replacement primitives with these adaptations:
 
-- Static `manifest.json` at the fixed `data` release tag; no REST discovery.
+- Static `manifest.json` at the fixed `data` release tag plus the optional `data-tanzil` companion manifest; no REST discovery.
+- `publish-data.mjs --tag data-tanzil` publishes the Tanzil Quran and translation datasets to the companion release; `scripts/build-tanzil-data.mjs` converts raw Tanzil `surah|ayah|text` files into plugin bundles.
 - Runtime manifest validation and update-state calculation in `src/core/data-manifest.ts`.
 - Dataset-level version, hash, size, and update time stored in definitions and installed manifests.
 - Gzipped JSON bundle assets installed through `encoding: 'gzip'` plus `bundle: true`.

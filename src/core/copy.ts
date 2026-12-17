@@ -1,10 +1,10 @@
 export type CopyBehavior = 'default' | 'without-callout' | 'clean-button' | 'right-click-clean';
 export const DEFAULT_COPY_BEHAVIOR: CopyBehavior = 'default';
 export const COPY_BEHAVIOR_OPTIONS: Record<CopyBehavior, string> = {
-  default: 'Default',
+  default: 'Default (Copy with Callout)',
   'without-callout': 'Copy without callout',
-  'clean-button': 'Add “Copy (clean)” button',
-  'right-click-clean': 'Right-click Copy without callout',
+  'right-click-clean': 'Right-click to copy without callout',
+  'clean-button': 'Add new Copy (clean) button to copy without callout',
 };
 export function isCopyBehavior(value: unknown): value is CopyBehavior {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(COPY_BEHAVIOR_OPTIONS, value);

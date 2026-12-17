@@ -4,7 +4,7 @@ import type { InstalledOfflineDatabase, OfflineDatabaseDefinition } from '../dom
 import { normalizeOfflineLabel, offlineDefinitionLanguages, prepareOfflineDefinitions } from './offline-catalog';
 export const OFFLINE_CATALOG_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const OFFLINE_CATALOG_SCHEMA_VERSION = 1;
-export interface CachedOfflineCatalog { fetchedAt: number; manifest: DataManifest; }
+export interface CachedOfflineCatalog { fetchedAt: number; pluginVersion?: string; manifest: DataManifest; }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -12,14 +12,21 @@ export function parseCachedOfflineCatalog(raw: unknown): CachedOfflineCatalog | 
   if (!isRecord(raw) || raw.schemaVersion !== OFFLINE_CATALOG_SCHEMA_VERSION) return null;
   const fetchedAt = raw.fetchedAt;
   if (typeof fetchedAt !== 'number' || !Number.isFinite(fetchedAt) || fetchedAt <= 0) return null;
-  try { return { fetchedAt, manifest: parseDataManifest(raw.manifest) }; }
+  const pluginVersion = typeof raw.pluginVersion === 'string' && raw.pluginVersion.trim() ? raw.pluginVersion.trim() : undefined;
+  try { return { fetchedAt, ...(pluginVersion ? { pluginVersion } : {}), manifest: parseDataManifest(raw.manifest) }; }
   catch { return null; }
 }
 export function serializeCachedOfflineCatalog(catalog: CachedOfflineCatalog): string {
-  return JSON.stringify({ schemaVersion: OFFLINE_CATALOG_SCHEMA_VERSION, fetchedAt: catalog.fetchedAt, manifest: catalog.manifest });
+  return JSON.stringify({ schemaVersion: OFFLINE_CATALOG_SCHEMA_VERSION, fetchedAt: catalog.fetchedAt, ...(catalog.pluginVersion ? { pluginVersion: catalog.pluginVersion } : {}), manifest: catalog.manifest });
 }
 export function isCachedOfflineCatalogFresh(fetchedAt: number, now = Date.now()): boolean {
   return now - fetchedAt < OFFLINE_CATALOG_MAX_AGE_MS;
+}
+export type OfflineCatalogRefreshReason = 'age' | 'plugin-update';
+/** A saved catalog is refreshed when it is older than 30 days or the plugin has been updated. */
+export function offlineCatalogRefreshReason(catalog: Pick<CachedOfflineCatalog, 'fetchedAt' | 'pluginVersion'>, pluginVersion: string, now = Date.now()): OfflineCatalogRefreshReason | null {
+  if (catalog.pluginVersion !== pluginVersion) return 'plugin-update';
+  return isCachedOfflineCatalogFresh(catalog.fetchedAt, now) ? null : 'age';
 }
 export function catalogDefinitionsFromManifest(manifest: DataManifest): OfflineDatabaseDefinition[] {
   return dataManifestDefinitions(manifest);

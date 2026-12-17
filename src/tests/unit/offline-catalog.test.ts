@@ -28,6 +28,8 @@ test('offline languages use declarations, labels, and provider defaults', () => 
   assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:a', label: 'A — EN', languages: ['en'] })), ['en']);
   assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:b', label: 'B — MALAYALAM' })), ['ml']);
   assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'quran-api:arabic', label: 'Quran Arabic — Quran Academy' })), ['ar']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tanzil:quran-uthmani', label: 'Tanzil Quran Text — Uthmani', providerId: 'tanzil' })), ['ar']);
+  assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'tanzil:en.hilali', label: 'Hilali & Khan — English', providerId: 'tanzil' })), ['en']);
   assert.deepEqual(offlineDefinitionLanguages(definition({ id: 'hadith-json:bukhari', label: 'Sahih Al-Bukhari', providerId: 'hadith-json', kind: 'hadith' })), ['ar', 'en']);
 });
 

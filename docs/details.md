@@ -17,8 +17,9 @@ when only some of them are.
 
 **Network use:** Fetching a passage sends its selected Quran/Hadith reference
 and translation choice to the selected provider. Loading catalogs and
-installing offline databases request the rolling **data** release assets;
-discovery uses the static `manifest.json` rather than the GitHub REST API.
+installing offline databases request the rolling **data** release assets
+(Tanzil datasets use the companion **data-tanzil** release) and discovery uses
+the static `manifest.json` files rather than the GitHub REST API.
 Offline installs never contact provider URLs. Health checks contact each
 configured provider. These requests retrieve passage content, metadata, or
 offline data. The plugin does not send the note body. When a request fails,
@@ -73,6 +74,24 @@ number. Provider-specific behavior worth knowing:
   return English-only text.
 - If jsDelivr refuses a hadith-api edition for exceeding its 150 MB package
   limit, the same edition path is retried through GitHub raw.
+- **Tanzil** provides the six Arabic Quran text types from
+  [tanzil.net](https://tanzil.net/download/) — Uthmani (the default and
+  recommended choice), Uthmani Minimal, Simple, Simple Minimal, Simple Clean,
+  and Simple Plain — together with the translations listed at
+  [tanzil.net/trans](https://tanzil.net/trans/). Choose the Arabic text under
+  **Settings → Providers → Quran Style**. Each Arabic text and each
+  translation can be installed from **Manage offline databases**. When several
+  Tanzil Arabic texts are downloaded, the selected one is used; if the selected
+  one is not downloaded, another downloaded Tanzil Arabic text is used instead.
+  If neither the Arabic text nor the selected translation is downloaded, the
+  missing file is fetched from tanzil.net.
+
+Each provider section under **Settings → Providers** also has a download row
+for the current selection: download the selected Quran provider's Arabic text
+and translation, the complete Hadith catalog of the selected provider in the
+selected language, or the selected Tafsir. The row lists what is downloaded
+and what is missing, updates when provider settings change, and shows
+Reinstall and Remove buttons once installed.
 
 New installs use Al Quran Cloud and hadith-api. English is the default
 translation language; Hilali-Khan is preferred for Quran where available.
@@ -86,8 +105,10 @@ Open **Settings → Offline databases → Manage** or run **Manage offline
 databases** from the command palette to install or remove available datasets.
 The manager opens instantly with your installed databases and the catalog
 saved on disk; opening it does not contact GitHub. The saved catalog is
-reused for 30 days. A **Refresh Catalog** button fetches the newest list on
-demand and shows step-by-step progress inside the manager. If that request
+reused for 30 days, but after each plugin update it refreshes automatically in
+the background so new offline datasets appear without manual action. A
+**Refresh Catalog** button fetches the newest list on demand and shows
+step-by-step progress inside the manager. If that request
 fails, the saved catalog is kept, not cleared. A catalog older than 30 days
 is shown immediately and refreshed in the background. If no catalog has ever
 been saved, installed databases are listed on their own so they remain
@@ -156,6 +177,8 @@ The available downloads are:
   JSON Arabic mirror from the data release.
 - **Quran Project API:** the complete Quran with Arabic plus English,
   Bengali, and Urdu translations, downloaded as 114 Surah files.
+- **Tanzil:** the six Arabic Quran text types (Uthmani recommended) and the
+  translations listed on tanzil.net/trans, each as its own offline dataset.
 - **Hadith Unlocked:** a complete JSON database for each supported
   collection.
 - **hadith-api:** paired Arabic and English editions for collections that
@@ -300,13 +323,14 @@ opens the previous range at its bottom; **Go** jumps to the top. Right-click
 **Previous** or **Next** shifts the entire selected range by one step while
 preserving its length, then jumps to the top or bottom respectively.
 Right-click **Decrease Range** or **Increase Range** changes the range by
-five steps. **Copy behavior** under **Settings → Formatting** controls how
-Copy works: **Default** copies the Markdown as-is, **Copy without callout**
-strips callouts, quote markers, links, and other Markdown so the text pastes
-cleanly into plain-text apps, **Add “Copy (clean)” button** keeps normal Copy
-and shows an extra clean-copy button, and **Right-click Copy without
-callout** makes right-clicking Copy strip the formatting without closing the
-preview. Clean copies keep text content while removing markup, turning
+five steps. **Copy button Behavior** under **Settings → Formatting** controls
+how the copy button in the preview modal acts: **Default (Copy with Callout)**
+copies the Markdown as-is, **Copy without callout** strips callouts, quote
+markers, links, and other Markdown so the text pastes cleanly into plain-text
+apps, **Right-click to copy without callout** makes right-clicking Copy strip
+the formatting without closing the preview, and **Add new Copy (clean) button
+to copy without callout** keeps normal Copy and adds a separate clean-copy
+button. Clean copies keep text content while removing markup, turning
 tables into tab-separated text. Right-clicking the regular Copy button copies
 without closing the preview. In the rendered preview, right-click a link
 to copy that link, or right-click elsewhere to copy all links as a
@@ -384,6 +408,21 @@ Build the manifest and upload only changed files manually:
 ```bash
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
+```
+
+Large catalogs can spill into companion release tags such as `data-tanzil`
+when the rolling `data` release approaches GitHub's 1000-asset limit. The
+plugin reads the extra release manifest automatically for new datasets while
+older plugin versions keep seeing only the main `data` catalog. To publish
+there with the CLI, add `--tag data-tanzil`; the workflow input remains the
+same.
+
+Tanzil raw `surah|ayah|text` files can be converted into plugin offline
+bundles and their metadata with:
+
+```bash
+node scripts/build-tanzil-data.mjs --quran-dir <folder> --translations-dir <folder> --out tmp/tanzil-data
+node scripts/publish-data.mjs --tag data-tanzil --files tmp/tanzil-data --metadata tmp/tanzil-data/metadata.json --dry-run
 ```
 
 Use the **Publish offline data** workflow with these input examples:

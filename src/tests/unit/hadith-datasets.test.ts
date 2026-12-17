@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HadithDatasetsProvider } from '../../providers/hadith-datasets/provider.js';
 import type { HttpClient } from '../../core/http.js';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
-import type { PersistentJsonStore } from '../../core/cache.js';
 
 const translation={id:'en',language:'en',name:'English',providerId:'hadith-datasets'} as const;
 import { FakeOfflineStore, FakePersistentJsonStore } from './fakes.js';

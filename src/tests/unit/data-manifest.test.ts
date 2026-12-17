@@ -136,7 +136,10 @@ test('manifest loading caches success and falls back to the cached copy after fa
   resetDataManifestCache();
   const signal = new AbortController().signal;
   const ok: HttpClient = {
-    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
     getJson: async () => { throw new Error('not used'); },
   };
   const first = await loadDataManifest(ok, signal, 1_000);
@@ -156,7 +159,8 @@ test('manifest loading sends and honors an ETag', async () => {
   const signal = new AbortController().signal;
   const headersSeen: Array<Record<string, string> | undefined> = [];
   const http: HttpClient = {
-    getText: async (_url, _signal, options) => {
+    getText: async (url, _signal, options) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
       headersSeen.push(options?.headers);
       if (options?.headers?.['If-None-Match'] === '"v1"') return { status: 304, text: '', headers: { etag: '"v1"' } };
       return { status: 200, text: JSON.stringify(manifest()), headers: { etag: '"v1"' } };
@@ -174,7 +178,8 @@ test('forced manifest loading bypasses a fresh cache and reports progress steps'
   const signal = new AbortController().signal;
   let calls = 0;
   const http: HttpClient = {
-    getText: async () => {
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
       calls++;
       return { status: 200, text: JSON.stringify(manifest()), headers: {} };
     },
@@ -195,7 +200,10 @@ test('a forced refresh reports failure instead of silently renewing the cached c
   resetDataManifestCache();
   const signal = new AbortController().signal;
   const ok: HttpClient = {
-    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
     getJson: async () => { throw new Error('not used'); },
   };
   await loadDataManifest(ok, signal, 1_000);
@@ -226,7 +234,10 @@ test('manifest loading propagates cancellation instead of the cached copy', asyn
   resetDataManifestCache();
   const signal = new AbortController().signal;
   const ok: HttpClient = {
-    getText: async () => ({ status: 200, text: JSON.stringify(manifest()), headers: {} }),
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
     getJson: async () => { throw new Error('not used'); },
   };
   await loadDataManifest(ok, signal, 1_000);
@@ -261,4 +272,66 @@ test('an unsupported manifest is reported as a manifest error, not a network err
     getJson: async () => { throw new Error('not used'); },
   };
   await assert.rejects(() => loadDataManifest(http, new AbortController().signal, 1_000), DataManifestError);
+});
+
+test('secondary release manifests merge their installable datasets', async () => {
+  resetDataManifestCache();
+  const secondary = {
+    schemaVersion: 1,
+    updatedAt: '2026-12-03T10:00:00Z',
+    datasets: {
+      'tanzil__en.hilali': {
+        file: 'tanzil__en.hilali.json.gz',
+        version: 1,
+        sha256: SHA_B,
+        size: 100,
+        updatedAt: '2026-12-03T09:50:00Z',
+        removed: false,
+        providerId: 'tanzil',
+        kind: 'quran',
+        category: 'quran-translation',
+        categories: ['quran-translation'],
+        label: 'Hilali & Khan — English',
+        languages: ['en'],
+      },
+    },
+  };
+  const urls: string[] = [];
+  const http: HttpClient = {
+    getText: async (url) => {
+      urls.push(url);
+      if (url.includes('/download/data-tanzil/')) return { status: 200, text: JSON.stringify(secondary), headers: {} };
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const merged = await loadDataManifest(http, new AbortController().signal, 1_000);
+  assert.deepEqual(urls.sort(), [
+    'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data-tanzil/manifest.json',
+    'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data/manifest.json',
+  ]);
+  const entry = merged.datasets['tanzil__en.hilali'];
+  assert.equal(entry?.release, 'data-tanzil');
+  const definitions = dataManifestDefinitions(merged);
+  const hilali = definitions.find(item => item.id === 'tanzil:en.hilali');
+  assert.ok(hilali);
+  assert.equal(hilali.parts[0]?.url, 'https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data-tanzil/tanzil__en.hilali.json.gz');
+  assert.equal(isPublishedOfflineDataset(hilali), true);
+  const rediscovered = parseDataManifest(JSON.parse(JSON.stringify(merged)));
+  assert.equal(rediscovered.datasets['tanzil__en.hilali']?.release, 'data-tanzil');
+  assert.equal(dataManifestDefinitions(rediscovered).find(item => item.id === 'tanzil:en.hilali')?.parts[0]?.url, hilali.parts[0]?.url);
+});
+
+test('a failed secondary release lookup does not break the main catalog', async () => {
+  resetDataManifestCache();
+  const http: HttpClient = {
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const merged = await loadDataManifest(http, new AbortController().signal, 1_000);
+  assert.equal(merged.datasets['hadith-api__bukhari__eng']?.version, 3);
+  resetDataManifestCache();
 });

@@ -1,4 +1,5 @@
 import { formatScholarName } from '../core/names';
+import { decodeHtmlEntities } from '../core/html-entities';
 import { SURAH_NAMES, surahSearchText } from '../core/quran';
 import { Menu, Component, FuzzySuggestModal, MarkdownRenderer, Notice, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
@@ -48,11 +49,6 @@ function searchableSuggestions<T>(
     }
     matches.push({item,text,match:{score:0,matches:ranges}}); }
   matches.sort((a,b)=>alphanumericCollator.compare(a.text,b.text)); return matches.map(({item,match})=>({item,match})); }
-function decodeHtmlEntities(value:string):string {
-  return value
-    .replace(/&#39;|&#x27;|&apos;/gi,"'").replace(/&quot;|&#x22;/gi,'"').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
-    .replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi,(_,n:string)=>String.fromCodePoint(parseInt(n,16))); }
 // Modal drafts stay local until the primary action is confirmed; Cancel/Escape is side-effect free.
 export class InputModal extends PluginModal {
   private input!:HTMLInputElement;
@@ -675,8 +671,10 @@ export class OfflineDatabaseModal extends PluginModal {
     if(!this.catalogInfo.hasCache || this.catalogInfo.fetchedAt===undefined){
       return 'No catalog saved yet. Installed databases are shown below; use Refresh Catalog to fetch the newest download list.'; }
     const age=formatCatalogAge(this.catalogInfo.fetchedAt);
-    return this.catalogInfo.stale ? `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`
-      : `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`; }
+    if(this.catalogInfo.stale) return this.catalogInfo.refreshReason==='plugin-update'
+      ? `Saved catalog from ${age}. The plugin was updated, so the catalog is being refreshed automatically in the background.`
+      : `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`;
+    return `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`; }
   private setCatalogStatus(text:string):void { this.catalogSetting?.setDesc(text); }
   private setCatalogProgress(percent:number,detail:string):void {
     this.catalogProgressEl?.removeClass('qhf-hidden');

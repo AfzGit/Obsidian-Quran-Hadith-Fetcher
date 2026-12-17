@@ -14,8 +14,11 @@ export function offlineSearchText(parts: { label: string; providerId: string; pr
     index = haystack.indexOf(character, index + 1);
     if (index === -1) return false;
   } return true;
-} function normalizeForOfflineSearch(value: string): string { return value
-    .toLocaleLowerCase('en-US')
+} const ASCII_ONLY = /^\p{ASCII}*$/u;
+function normalizeForOfflineSearch(value: string): string {
+  const lower = value.toLocaleLowerCase('en-US');
+  if (ASCII_ONLY.test(lower)) return lower;
+  return lower
     .replace(/[آأإٱ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه').replace(/ی/g, 'ي').replace(/ک/g, 'ك')
     .replace(/[‘’ʼʾʿ]/g, "'").replace(/[‐-―−]/g, '-')

@@ -130,7 +130,7 @@ const HADITH_ARABIC_RAMZ: Readonly<Record<string, string | readonly string[]>> =
 const ARABIC_SKELETON: Readonly<Record<string, string>> = {
   'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 't', 'ج': 'j', 'چ': 'c', 'ح': 'h', 'خ': 'k', 'د': 'd', 'ذ': 'd',
   'ر': 'r', 'ز': 'z', 'ژ': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': '',
-  'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ھ': 'h',
+  'غ': 'g', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ھ': 'h',
 };
 
 function stripAliasArticles(value: string): string {
@@ -142,11 +142,11 @@ function stripAliasArticles(value: string): string {
     .join(' ');
 }
 
-function normalizeAliasKey(value: string): string {
+export function normalizeAliasKey(value: string): string {
   return stripAliasArticles(value).replace(/\s+/gu, '');
 }
 
-function aliasSkeleton(value: string): string {
+export function aliasSkeleton(value: string): string {
   const text = stripAliasArticles(value);
   let out = '';
   for (let index = 0; index < text.length; index++) {
@@ -163,9 +163,8 @@ function aliasSkeleton(value: string): string {
     if (pair === 'ch') { out += 'c'; index++; continue; }
     if (pair === 'ph') { out += 'f'; index++; continue; }
     if (pair === 'ck') { out += 'k'; index++; continue; }
-    if (pair === 'qu') { out += 'k'; index++; continue; }
     if ('aeiou'.includes(character)) continue;
-    out += character === 'q' ? 'k' : character;
+    out += character;
   }
   return out;
 }
@@ -190,7 +189,7 @@ export function hadithCollectionSearchText(collection: CollectionDefinition): st
 }
 
 /** Resolve Latin root spellings, English aliases, Arabic names, and Arabic ramz for a provider's books. */
-export function createHadithCollectionMatcher(collections: readonly CollectionDefinition[]): { resolve(token: string): string[] | null } {
+export function createHadithCollectionMatcher(collections: readonly CollectionDefinition[]): { resolve(token: string): string[] | null; resolveExact(token: string): string[] | null } {
   const sorted = [...collections].sort((a, b) => hadithCollectionOrder(a.id) - hadithCollectionOrder(b.id) || a.name.localeCompare(b.name));
   const exact = new Map<string, string[]>(), skeletons = new Map<string, string[]>();
   const add = (map: Map<string, string[]>, key: string, id: string): void => {
@@ -208,28 +207,36 @@ export function createHadithCollectionMatcher(collections: readonly CollectionDe
     .filter(collection => collection.id === target || canonicalHadithCollectionId(collection.id) === target)
     .map(collection => collection.id);
   const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
+  const resolveExact = (rawToken: string): string[] | null => {
+    const token = normalizeArabicDigits(rawToken).trim();
+    if (!token) return null;
+    const indexMatch = /^(?:h|ح)(\d{1,3})$/iu.exec(token);
+    if (indexMatch) {
+      const index = Number(indexMatch[1]);
+      const matches = sorted.filter(collection => hadithCollectionOrder(collection.id) === index).map(collection => collection.id);
+      return matches.length ? [matches[0]!] : null;
+    }
+    const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
+    const ramz = HADITH_ARABIC_RAMZ[ramzKey];
+    if (ramz !== undefined) {
+      const targets = typeof ramz === 'string' ? [ramz] : ramz;
+      const ids = unique(targets.flatMap(target => idsForTarget(target)));
+      return ids.length ? ids : null;
+    }
+    const key = normalizeAliasKey(token);
+    if (!key) return null;
+    const exactMatches = exact.get(key);
+    return exactMatches?.length ? [exactMatches[0]!] : null;
+  };
   return {
+    resolveExact,
     resolve(rawToken: string): string[] | null {
+      const exactResult = resolveExact(rawToken);
+      if (exactResult) return exactResult;
       const token = normalizeArabicDigits(rawToken).trim();
       if (!token) return null;
-      const indexMatch = /^(?:h|ح)(\d{1,3})$/iu.exec(token);
-      if (indexMatch) {
-        const index = Number(indexMatch[1]);
-        const matches = sorted.filter(collection => hadithCollectionOrder(collection.id) === index).map(collection => collection.id);
-        return matches.length ? [matches[0]!] : null;
-      }
-      const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
-      const ramz = HADITH_ARABIC_RAMZ[ramzKey];
-      if (ramz !== undefined) {
-        const targets = typeof ramz === 'string' ? [ramz] : ramz;
-        const ids = unique(targets.flatMap(target => idsForTarget(target)));
-        return ids.length ? ids : null;
-      }
       const key = normalizeAliasKey(token);
-      if (!key) return null;
-      const exactMatches = exact.get(key);
-      if (exactMatches?.length) return [exactMatches[0]!];
-      if (/[0-9]/u.test(key)) return null;
+      if (!key || /[0-9]/u.test(key)) return null;
       const skeleton = aliasSkeleton(token);
       if (skeleton.length < 2) return null;
       const matches = unique(skeletons.get(skeleton) ?? []);

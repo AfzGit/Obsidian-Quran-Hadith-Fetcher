@@ -134,6 +134,16 @@ Parsing and validation are separate so modals can validate input and providers r
 - UmmahAPI
 - Quranpedia
 - QuranEnc
+- Tanzil
+
+Tanzil serves the six Arabic Quran text types from tanzil.net (Uthmani is the
+default and recommended) and the translations listed on tanzil.net/trans.
+Installed `tanzil:quran-*` datasets are used first, with a fallback to another
+installed Tanzil Arabic text when the selected one is missing; installed
+`tanzil:<translationId>` datasets supply translations. Missing files are
+downloaded from tanzil.net. Tanzil datasets are published in the companion
+`data-tanzil` release and merged into the offline catalog by
+`loadDataManifest()`.
 
 ### Hadith
 

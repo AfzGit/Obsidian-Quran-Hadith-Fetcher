@@ -4,9 +4,10 @@ import { QURAN_WEBSITES, type HadithLinkDestination, type QuranWebsite } from '.
 import type { OutputOptions, QuranMergeNumbering, QuranRangeBase, QuranTableNumbering } from '../domain/models';
 import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibility } from '../core/commands';
 import { DEFAULT_COPY_BEHAVIOR, isCopyBehavior, type CopyBehavior } from '../core/copy';
+import { DEFAULT_TANZIL_QURAN_TEXT, isTanzilQuranTextId, type TanzilQuranTextId } from '../providers/tanzil/catalog';
 
 export interface Settings {
-  schemaVersion:number; quranProvider:string; hadithProvider:string; quranLanguage:string; quranTranslation:string;
+  schemaVersion:number; quranProvider:string; tanzilQuranText:TanzilQuranTextId; hadithProvider:string; quranLanguage:string; quranTranslation:string;
   hadithLanguage:string; hadithTranslation:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranWebsite:QuranWebsite; hadithLinkDestination:HadithLinkDestination; customQuranUrl:string;
   formatting:FormattingConfig; replacementRules:ReplacementRule[];
@@ -55,7 +56,7 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion:19, quranProvider:'alquran-cloud', hadithProvider:'hadith-api',
+  schemaVersion:20, quranProvider:'alquran-cloud', tanzilQuranText:DEFAULT_TANZIL_QURAN_TEXT, hadithProvider:'hadith-api',
   quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
@@ -173,7 +174,7 @@ export function migrateSettings(raw:unknown):Settings {
   const textConversionsEnabled = typeof source.textConversionsEnabled === 'boolean' ? source.textConversionsEnabled
     : typeof _legacyDisableAllTextConversions === 'boolean' ? !_legacyDisableAllTextConversions : DEFAULT_SETTINGS.textConversionsEnabled;
   return {
-    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:19, quranProvider, quranWebsite, customQuranUrl, hadithProvider, hadithLinkDestination,
+    ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:20, quranProvider, tanzilQuranText:isTanzilQuranTextId(source.tanzilQuranText) ? source.tanzilQuranText : DEFAULT_TANZIL_QURAN_TEXT, quranWebsite, customQuranUrl, hadithProvider, hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion), formatting:normalizedFormatting,
     quranLanguage:nonBlank(source.quranLanguage,'en'), quranTranslation:nonBlank(source.quranTranslation,'hilali-khan'), hadithLanguage, hadithTranslation,
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : nonBlank(source.tafsirProvider,DEFAULT_SETTINGS.tafsirProvider),

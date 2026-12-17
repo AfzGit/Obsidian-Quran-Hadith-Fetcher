@@ -1,20 +1,27 @@
-import { App, Notice, Plugin, PluginSettingTab, type ButtonComponent, type IconName, type SettingDefinitionItem } from 'obsidian';
+import { App, Notice, Plugin, PluginSettingTab, type ButtonComponent, type IconName, type Setting, type SettingDefinitionItem } from 'obsidian';
 import type { ProviderHealth } from '../domain/provider';
 import { formatHealthReport } from '../core/health';
 import { MAX_FETCH_LIMIT, MAX_IDLE_UNLOAD_MINUTES, type Settings } from '../settings/model';
 import { parseCustomReplacementRulesJson, serializeCustomReplacementRules, type ReplacementRule } from '../core/normalization';
 import type { TafsirDefinition, TranslationDefinition } from '../domain/models';
+import type { InstalledOfflineDatabase, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
-import { CommandVisibilityModal, ReplacementRuleModal } from './modals';
+import { CommandVisibilityModal, ReplacementRuleModal, createOfflineProgressNotice } from './modals';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon } from './icons';
-import { addDropdown, addSettingButton, addText, addTextArea, addToggle, createButton, createSetting, errorText } from './ui';
+import { addDropdown, addSettingButton, addText, addTextArea, addToggle, createButton, createSetting, errorText, progressText } from './ui';
 import { setDebugLoggingEnabled } from '../core/debug';
 import { COPY_BEHAVIOR_OPTIONS, isCopyBehavior } from '../core/copy';
-const QURAN_PROVIDERS={'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
+import { downloadDomain, downloadProgressTitle } from '../core/offline-feedback';
+import {
+  providerOfflineSettingDescription, providerOfflineSettingTitle,
+  type ProviderOfflineItem, type ProviderOfflineTarget,
+} from '../core/provider-offline';
+import { TANZIL_QURAN_TEXTS, isTanzilQuranTextId } from '../providers/tanzil/catalog';
+const QURAN_PROVIDERS={'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc','tanzil':'Tanzil'};
 const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (December dataset)'};
 const CALLOUT_TYPES={none:'None',quote:'Quote',note:'Note',abstract:'Abstract',info:'Info',todo:'Todo',tip:'Tip',success:'Success',question:'Question',warning:'Warning',failure:'Failure',danger:'Danger',bug:'Bug',example:'Example',cite:'Cite',custom:'Custom'};
 const AYAH_NUMBER_BRACKETS:Record<string,[string,string]>={angle:['⟪','⟫'],square:['[',']'],round:['(',')'],curly:['{','}'],heavyAngle:['❰','❱'],ceiling:['⌈','⌉'],floor:['⌊','⌋'],heavyAngleAlt:['❮','❯'],lenticular:['〖','〗']};
@@ -66,6 +73,9 @@ export class FetcherSettingTab extends PluginSettingTab {
       listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>; listTafsirs(providerId:string, signal?:AbortSignal):Promise<TafsirDefinition[]>;
       openOfflineDatabaseManager():Promise<void>; getQuranProviderSummaries():{id:string;name:string;url:string;kind:'quran'}[];
       getHadithProviderSummaries():{id:string;name:string;url:string;kind:'hadith'}[]; getTafsirProviderSummaries():{id:string;name:string;url:string;kind:'tafsir'}[];
+      getProviderOfflineTarget(kind:'quran'|'hadith'|'tafsir'):Promise<ProviderOfflineTarget>;
+      installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>;
+      removeOfflineDatabase(databaseId:string):Promise<void>;
       clearOfflineMemoryCache():void;
     }, private readonly healthChecks:()=>Promise<ProviderHealth[]>,
   ){ super(app,plugin); }
@@ -119,6 +129,13 @@ export class FetcherSettingTab extends PluginSettingTab {
     addDropdown(containerEl,'Quran content provider',QURAN_PROVIDERS,settings.quranProvider,async v=>{
       await this.plugin.setQuranProvider(v); this.refreshAfterSettingsChange();
     },{desc:"Choose the online project used to retrieve Quran Arabic text and translations. The provider project URL is shown for reference. URL: " + quranUrl});
+    if(settings.quranProvider==='tanzil'){
+      const tanzilOptions:Record<string,string>={};
+      for(const item of TANZIL_QURAN_TEXTS) tanzilOptions[item.id]=`${item.name}${item.recommended?' (Recommended)':''}`;
+      addDropdown(containerEl,'Quran Style',tanzilOptions,settings.tanzilQuranText,async v=>{
+        if(isTanzilQuranTextId(v)) settings.tanzilQuranText=v; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
+      },{desc:"Control how the Quran's Ayah look"});
+    }
     void this.renderQuranTranslationSelectors(containerEl,settings.quranProvider,token);
     addDropdown(containerEl,'Quran link website',{...QURAN_WEBSITES,custom:'Custom'},settings.quranWebsite,async v=>{
       settings.quranWebsite=v as Settings['quranWebsite']; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
@@ -135,6 +152,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         desc:'Use $surah, $ayah, and $ayahlast in the URL template. The template must contain $surah.',
         rows:4, inputClass:'qhf-url-template', onTextArea:input=>{ markInvalid(input,settings.customQuranUrl); }, });
     }
+    void this.renderProviderOfflineDownload(containerEl,'quran',token);
     containerEl.createEl('hr'); const tafsirProviders=this.plugin.getTafsirProviderSummaries();
     addDropdown(containerEl,'Tafsir provider',tafsirProviders.map(provider=>[provider.id,provider.name] as const),settings.tafsirProvider,async value=>{
       settings.tafsirProvider=value;
@@ -143,14 +161,127 @@ export class FetcherSettingTab extends PluginSettingTab {
       }catch{ settings.tafsirId=''; settings.tafsirLanguage='en'; }
       await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
     },{desc:'Choose the source used for Tafsir explanations.'}); void this.renderTafsirSelectors(containerEl,settings.tafsirProvider,token);
+    void this.renderProviderOfflineDownload(containerEl,'tafsir',token);
     containerEl.createEl('hr'); const hadithUrl=this.plugin.getHadithProviderSummaries().find(p=>p.id===settings.hadithProvider)?.url ?? 'Unknown';
     addDropdown(containerEl,'Hadith content provider',HADITH_PROVIDERS,settings.hadithProvider,async v=>{
       await this.plugin.setHadithProvider(v); this.refreshAfterSettingsChange();
     },{desc:'Choose the source used to retrieve Hadith text, translations, and grading where supported. The provider project URL is shown for reference. URL: ' + hadithUrl});
     void this.renderHadithTranslationSelector(containerEl,settings.hadithProvider,token);
     addDropdown(containerEl,'Hadith link website',{provider:'Original provider URL',sunnah:'Sunnah.com',hadithhub:'Hadith Hub'},settings.hadithLinkDestination,async value=>{
-      settings.hadithLinkDestination=value as Settings['hadithLinkDestination']; await this.plugin.saveSettings();
+      settings.hadithLinkDestination=value as Settings['hadithLinkDestination']; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
     },{desc:'Keep the original source URL, or use Sunnah.com / Hadith Hub for hadith-api and Hadith JSON. Verify that generated destination links open the intended Hadith. Hadith Unlocked keeps its native links.'});
+    void this.renderProviderOfflineDownload(containerEl,'hadith',token);
+  }
+  private async renderProviderOfflineDownload(containerEl:HTMLElement, kind:'quran'|'hadith'|'tafsir', token:number):Promise<void> {
+    const setting=createSetting(containerEl,'Checking offline databases…',{desc:'Checking the published offline catalog and downloaded databases…'});
+    try {
+      const target=await this.plugin.getProviderOfflineTarget(kind);
+      if(token!==this.displayToken) return;
+      setting.setName(providerOfflineSettingTitle(target));
+      this.setProviderOfflineDescription(setting,target);
+      this.populateProviderOfflineButtons(setting,target);
+    } catch(error) {
+      if(token!==this.displayToken) return;
+      setting.setName(kind==='quran' ? "Download Selected Quran provider's Quran and translation for offline use"
+        : kind==='hadith' ? 'Download complete Hadith catalog of selected provider for offline use' : 'Download selected tafsir for offline use:');
+      setting.setDesc(errorText(error,'Could not check offline databases.'));
+    }
+  }
+  private setProviderOfflineDescription(setting:Setting, target:ProviderOfflineTarget):void {
+    const fragment=createFragment();
+    if(target.kind==='tafsir' && target.selectionLabel) fragment.append(`Selected: ${target.selectionLabel}.`);
+    if(!target.providerHasDatasets && target.items.length===0){
+      fragment.append('No offline database is available for this provider.'); setting.setDesc(fragment); return;
+    }
+    if(target.items.length===0){
+      if(target.kind==='hadith') fragment.append(`No offline Hadith catalog is available for ${target.selectionLabel}.`);
+      else if(target.kind==='tafsir') fragment.append(`No offline Tafsir database is available for ${target.selectionLabel}.`);
+      else fragment.append(`No offline Quran database is available for ${target.selectionLabel}.`);
+      setting.setDesc(fragment); return;
+    }
+    const appendList=(heading:string,items:readonly ProviderOfflineItem[]):void=>{
+      if(!items.length) return;
+      const section=createDiv({cls:'qhf-provider-offline-section'});
+      section.createDiv({text:heading});
+      const list=section.createEl('ul',{cls:'qhf-provider-offline-list'});
+      for(const item of items) list.createEl('li',{text:item.label});
+      fragment.append(section);
+    };
+    appendList('Downloaded:',target.installed);
+    appendList('Missing:',target.missing);
+    appendList('Not available offline:',target.missing.filter(item=>!item.definition));
+    if(!target.missing.length) fragment.append('All selected databases are downloaded.');
+    setting.setDesc(fragment);
+  }
+  private populateProviderOfflineButtons(setting:Setting, target:ProviderOfflineTarget):void {
+    if(target.missing.length>0){
+      setting.addButton(button=>{
+        button.setButtonText('Download'); setButtonIcon(button.buttonEl,'download');
+        if(!target.canDownloadMissing){ button.setDisabled(true); button.buttonEl.setAttribute('title','Some missing databases are not available in the offline catalog.'); }
+        else button.onClick(()=>void this.installProviderOfflineDefinitions(target.missing.flatMap(item=>item.definition ? [item.definition] : []), button.buttonEl));
+      });
+    } else if(target.items.length===0){
+      setting.addButton(button=>{
+        button.setButtonText('Download'); setButtonIcon(button.buttonEl,'download'); button.setDisabled(true);
+        button.buttonEl.setAttribute('title',providerOfflineSettingDescription(target));
+      });
+    }
+    if(target.installed.length>0){
+      const reinstall=target.installed.flatMap(item=>item.definition ? [item.definition] : []);
+      setting.addButton(button=>{
+        button.setButtonText('Reinstall'); setButtonIcon(button.buttonEl,'refresh-cw');
+        if(reinstall.length!==target.installed.length){ button.setDisabled(true); button.buttonEl.setAttribute('title','Some installed databases are not in the current offline catalog.'); }
+        else button.onClick(()=>void this.installProviderOfflineDefinitions(reinstall, button.buttonEl));
+      });
+      setting.addButton(button=>{
+        button.setButtonText('Remove'); setButtonIcon(button.buttonEl,'trash-2');
+        button.onClick(()=>void this.removeProviderOfflineItems(target.installed, button.buttonEl));
+      });
+    }
+  }
+  private async installProviderOfflineDefinitions(definitions:readonly OfflineDatabaseDefinition[], button?:HTMLButtonElement):Promise<void> {
+    if(!definitions.length) return;
+    if(button){ button.disabled=true; button.setAttribute('aria-busy','true'); }
+    const controller=new AbortController(), notice=createOfflineProgressNotice('Downloading offline databases…');
+    let completed=0;
+    try {
+      for(const definition of definitions){
+        const domain=downloadDomain(definition.parts[0]?.url);
+        await this.plugin.installOfflineDatabase(definition,controller.signal,progress=>{
+          const fraction=progress.total>0 ? progress.completed/progress.total : 0;
+          const percent=Math.round(((completed+fraction)/definitions.length)*100);
+          notice.titleEl.setText(downloadProgressTitle(definition.label,domain));
+          notice.progressEl.value=percent;
+          notice.detailEl.setText(`${completed+1}/${definitions.length} · ${definition.label} · ${progressText(progress)}`);
+        });
+        completed++;
+      }
+      notice.notice.hide();
+      new Notice(`Downloaded ${definitions.length} database${definitions.length===1?'':'s'} for offline use.`,8000);
+    } catch(error) {
+      notice.notice.hide();
+      new Notice(`Offline download failed: ${errorText(error,'The database could not be downloaded.')}`,10000);
+    } finally {
+      if(button){ button.disabled=false; button.removeAttribute('aria-busy'); }
+      this.refreshAfterSettingsChange();
+    }
+  }
+  private async removeProviderOfflineItems(items:readonly ProviderOfflineItem[], button?:HTMLButtonElement):Promise<void> {
+    if(!items.length) return;
+    if(button){ button.disabled=true; button.setAttribute('aria-busy','true'); }
+    const notice=createOfflineProgressNotice(`Removing ${items.length} offline database${items.length===1?'':'s'}…`,true);
+    let removed=0;
+    try {
+      for(const item of items){ await this.plugin.removeOfflineDatabase(item.id); removed++; }
+      notice.notice.hide();
+      new Notice(`Removed ${removed} offline database${removed===1?'':'s'}.`,8000);
+    } catch(error) {
+      notice.notice.hide();
+      new Notice(`Could not remove offline database: ${errorText(error,'Removal failed.')}`,10000);
+    } finally {
+      if(button){ button.disabled=false; button.removeAttribute('aria-busy'); }
+      this.refreshAfterSettingsChange();
+    }
   }
   private renderGeneralSettings(containerEl:HTMLElement):void {
     const settings=this.plugin.pluginSettings;
@@ -245,10 +376,10 @@ export class FetcherSettingTab extends PluginSettingTab {
         const chosen=matches.find(t=>t.id===preferred) ?? (normalizedLang==='ur' ? matches.find(t=>/junag[aei]r|جوناگڑھی/iu.test(`${t.id} ${t.name} ${t.author ?? ''}`)) : undefined)
           ?? (normalizedLang==='en' ? matches.find(t=>t.id==='hilali-khan' || t.id==='en.hilali') : undefined) ?? matches[0];
         if(!chosen)return; translationSelect.value=chosen.id; this.plugin.pluginSettings.quranLanguage=chosen.language; this.plugin.pluginSettings.quranTranslation=chosen.id;
-      }; renderTranslations(languageSelect.value,storedTranslation); languageSelect.onchange=async()=>{ renderTranslations(languageSelect.value,''); await this.plugin.saveSettings(); };
+      }; renderTranslations(languageSelect.value,storedTranslation); languageSelect.onchange=async()=>{ renderTranslations(languageSelect.value,''); await this.plugin.saveSettings(); this.refreshAfterSettingsChange(); };
       translationSelect.onchange=async()=>{
         const chosen=translations.find(t=>t.id===translationSelect.value);
-        if(!chosen)return; this.plugin.pluginSettings.quranLanguage=chosen.language; this.plugin.pluginSettings.quranTranslation=chosen.id; await this.plugin.saveSettings();
+        if(!chosen)return; this.plugin.pluginSettings.quranLanguage=chosen.language; this.plugin.pluginSettings.quranTranslation=chosen.id; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
       };
     } catch {
       if(token!==this.displayToken)return; languageSelect.replaceChildren(new Option('Unavailable','')); translationSelect.replaceChildren(new Option('Unavailable','')); }
@@ -275,11 +406,11 @@ export class FetcherSettingTab extends PluginSettingTab {
         if(!chosen)return; languageSelect.value=chosen.id; this.plugin.pluginSettings.tafsirId=chosen.id; this.plugin.pluginSettings.tafsirLanguage=chosen.language;
       }; renderLanguages(initialGroup.definitions,stored?.id ?? '',stored?.language ?? this.plugin.pluginSettings.tafsirLanguage);
       tafsirSelect.onchange=async()=>{
-        const group=groups.find(item=>item.id===tafsirSelect.value); renderLanguages(group?.definitions,'',this.plugin.pluginSettings.tafsirLanguage); await this.plugin.saveSettings();
+        const group=groups.find(item=>item.id===tafsirSelect.value); renderLanguages(group?.definitions,'',this.plugin.pluginSettings.tafsirLanguage); await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
       };
       languageSelect.onchange=async()=>{
         const chosen=groups.flatMap(item=>item.definitions).find(item=>item.id===languageSelect.value);
-        if(!chosen)return; this.plugin.pluginSettings.tafsirId=chosen.id; this.plugin.pluginSettings.tafsirLanguage=chosen.language; await this.plugin.saveSettings();
+        if(!chosen)return; this.plugin.pluginSettings.tafsirId=chosen.id; this.plugin.pluginSettings.tafsirLanguage=chosen.language; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
       };
     }catch{
       if(token!==this.displayToken)return; tafsirSelect.replaceChildren(new Option('Unavailable','')); languageSelect.replaceChildren(new Option('Unavailable','')); }
@@ -298,7 +429,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       this.plugin.pluginSettings.hadithLanguage=chosen.language; this.plugin.pluginSettings.hadithTranslation=chosen.id;
       select.onchange=async()=>{
         const [language,id]=select.value.split('\u0000'); const item=translations.find(t=>t.id===id && t.language.toLowerCase()===language);
-        if(!item)return; this.plugin.pluginSettings.hadithLanguage=item.language; this.plugin.pluginSettings.hadithTranslation=item.id; await this.plugin.saveSettings();
+        if(!item)return; this.plugin.pluginSettings.hadithLanguage=item.language; this.plugin.pluginSettings.hadithTranslation=item.id; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
       };
     } catch {
       if(token!==this.displayToken)return; select.replaceChildren(new Option('Unavailable','')); }
@@ -324,9 +455,9 @@ export class FetcherSettingTab extends PluginSettingTab {
     this.renderCalloutSetting(containerEl,'Callout style','Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.','callout','customCalloutType');
     this.renderCalloutSetting(containerEl,'Footnotes callout style','Choose the callout used for the Footnotes block.','footnoteCallout','footnoteCustomCalloutType');
     this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType');
-    addDropdown(containerEl,'Copy behavior',COPY_BEHAVIOR_OPTIONS,this.plugin.pluginSettings.copyBehavior,async v=>{
+    addDropdown(containerEl,'Copy button Behavior',COPY_BEHAVIOR_OPTIONS,this.plugin.pluginSettings.copyBehavior,async v=>{
       if(isCopyBehavior(v)) this.plugin.pluginSettings.copyBehavior=v; await this.plugin.saveSettings();
-    },{desc:'Choose how the preview Copy button works. “Copy without callout” removes callouts, quote markers, and other Obsidian Markdown syntax so the text can be pasted into apps that do not support Markdown. “Add Copy (clean) button” keeps the normal Copy button and shows an extra clean-copy button. “Right-click Copy without callout” makes right-clicking Copy strip the markup without closing the preview.'}); }
+    },{desc:'How the copy button in preview modal acts'}); }
   private renderCalloutSetting(containerEl:HTMLElement,name:string,description:string,styleKey:'callout'|'footnoteCallout'|'tafsirCallout',customKey:'customCalloutType'|'footnoteCustomCalloutType'|'tafsirCustomCalloutType'):void {
     const formatting=this.plugin.pluginSettings.formatting;
     addDropdown(containerEl,name,CALLOUT_TYPES,formatting[styleKey],async v=>{

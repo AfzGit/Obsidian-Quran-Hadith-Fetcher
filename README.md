@@ -73,6 +73,7 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Quran  | [UmmahAPI](https://ummahapi.com/api/docs) | Arabic text and translations                                                        |
 | Quran  | [Quranpedia](https://api.quranpedia.net/) | Arabic text and translations, including footnotes                                   |
 | Quran  | [QuranEnc](https://quranenc.com/en/home) | Arabic text and English translations, including footnotes                           |
+| Quran  | [Tanzil](https://tanzil.net/trans/) | Six Arabic Quran text types and translations from tanzil.net; Uthmani is recommended and offline copies can be installed |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api) | Many books and languages, with Arabic and English text                              |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com) | 36 books with Arabic and English; every book can also be downloaded for offline use |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json) | 17 books with Arabic and English text                                               |
@@ -105,7 +106,7 @@ For ranges of Ayahs you pick one of three layouts, and each layout shows only it
 
 Each layout remembers your choices separately. Single Ayahs always come out the same simple way, whatever you picked.
 
-Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. **Copy behavior** under **Settings → Formatting** can make Copy strip callouts and Markdown formatting, add a separate **Copy (clean)** button, or make right-click Copy strip the formatting without closing the preview. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
+Before anything lands in your note, you see a preview. It normally looks like the finished result; switch off **Rendered view** to edit the raw text instead. From there you can copy, insert, and step through a range with Previous/Next or the **Go to** box. **Copy button Behavior** under **Settings → Formatting** controls how the preview copy button acts: copy with the callout, copy clean without callouts and Markdown, right-click to copy clean, or add a separate **Copy (clean)** button. [All the preview tricks](docs/details.md#preview-window-and-keyboard-details), including right-click shortcuts, are in the details.
 
 Fetched text also gets tidied up a little on the way in: salutations can become ﷺ, honorifics for the Companions become their standard Arabic form, and extra spaces are cleaned up. You can turn all of that off in **Settings → Text Conversions** if you prefer the text exactly as the source gives it. [What exactly gets converted, and the debug view](docs/details.md#output-formatting-and-text-conversions) are covered in the details.
 

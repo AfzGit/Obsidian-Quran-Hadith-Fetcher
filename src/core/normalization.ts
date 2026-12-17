@@ -1,3 +1,4 @@
+const ASCII_ONLY = /^\p{ASCII}*$/u;
 const ARABIC_MARKS = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FF]/g;
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ':'ا', 'أ':'ا', 'إ':'ا', 'آ':'ا', '\u0649':'\u064A', '\u06CC':'\u064A', '\u06C1':'\u0647' };
 const SALUTATION_PROBE_MARKS = /[\u064B-\u065F\u0670\u0640]/g;
@@ -23,6 +24,8 @@ function protectExistingBlessings(text: string): { text: string; tokens: string[
   return text.replace(/QHFBLESSINGTOKEN(\d+)X/gu, (_, index: string) => tokens[Number(index)] ?? 'ﷺ');
 }
 function normalizeArabicBlessingCore(text: string, restoreExisting = true, protectExisting = true): string {
+  if (ASCII_ONLY.test(text)) return text;
+  if (!text.includes('ص') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) return text.normalize('NFKC');
   const probeText = probeSalutationText(text);
   if (!probeText.includes('صلي') && !text.includes('ﷺ') && !text.includes('QHFBLESSINGTOKEN')) return text.normalize('NFKC');
   const protectedValue = protectExisting ? protectExistingBlessings(text) : { text, tokens: [] };
@@ -49,7 +52,7 @@ function normalizeArabicBlessingCore(text: string, restoreExisting = true, prote
 }
 export function normalizeArabicBlessing(text: string): string { return normalizeArabicBlessingCore(text); }
 export function normalizeBlessing(text: string): string {
-  if (!SALUTATION_TRIGGER.test(text)) return text.normalize('NFKC');
+  if (!SALUTATION_TRIGGER.test(text)) return ASCII_ONLY.test(text) ? text : text.normalize('NFKC');
   const protectedValue = protectExistingBlessings(text);
   let out = protectedValue.text;
   for (const [pattern, replacement] of BARE_ENGLISH_PATTERNS) out = out.replace(pattern, replacement === 'SPACE' ? ' ﷺ' : 'ﷺ');
@@ -125,13 +128,30 @@ function buildSearchHaystack(text: string, lower: boolean): { haystack: string; 
       starts.push(position); ends.push(position + character.length);
     } position += character.length;
   } return { haystack, starts, ends };
-} const ASCII_ONLY = /^\p{ASCII}*$/u;
+}
+function isAsciiWordCharacter(value: string | undefined): boolean {
+  if (value === undefined || value.length !== 1) return false;
+  const code = value.charCodeAt(0);
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+}
+function replaceCustomLiteralAscii(text: string, probe: string, needle: string, replacement: string): string {
+  let output = '', cursor = 0, searchFrom = 0;
+  while (searchFrom <= probe.length - needle.length) {
+    const index = probe.indexOf(needle, searchFrom); if (index < 0) break;
+    const end = index + needle.length;
+    if (!isAsciiWordCharacter(text[index - 1]) && !isAsciiWordCharacter(text[end])) output += text.slice(cursor, index) + replacement;
+    else output += text.slice(cursor, end);
+    cursor = end; searchFrom = end;
+  }
+  return output + text.slice(cursor);
+}
 function replaceCustomLiteral(text: string, source: string, replacement: string, caseSensitive: boolean): string {
   if (!source) return text;
   const needle = caseSensitive ? source : source.toLocaleLowerCase('en-US');
   if (ASCII_ONLY.test(text) && ASCII_ONLY.test(source)) {
-    const probe = caseSensitive ? text : text.toLocaleLowerCase('en-US');
+    const probe = caseSensitive ? text : text.toLowerCase();
     if (!probe.includes(needle)) return text;
+    return replaceCustomLiteralAscii(text, probe, needle, replacement);
   }
   const { haystack, starts, ends } = buildSearchHaystack(text, !caseSensitive);
   let output = ''; let cursor = 0; let searchFrom = 0;
@@ -195,11 +215,25 @@ export function modifyCodeSyntax(text: string, mode: CodeSyntaxMode): string {
   if (mode === 'remove') return text.replace(/`/gu, ''); return text;
 }
 export function applyEnglishReplacements(text: string, rules: readonly ReplacementRule[]): string {
-  return rules.filter(rule => rule.enabled && rule.language === 'en' && rule.from.trim().length > 0)
-    .reduce((current, rule) => {
-      if (rule.id !== 'ayat-to-ayah') return replaceCustomLiteral(current, rule.from, rule.to, rule.caseSensitive);
-      return current.replace(/(^|[^\p{L}\p{N}_])Ay(?:a|â)t(?=$|[^\p{L}\p{N}_])/giu, (_match, prefix: string) => `${prefix}${rule.to}`);
-    }, text);
+  let out = text, asciiLower: string | undefined = ASCII_ONLY.test(out) ? out.toLowerCase() : undefined;
+  for (const rule of rules) {
+    if (!rule.enabled || rule.language !== 'en' || rule.from.trim().length === 0) continue;
+    if (rule.id === 'ayat-to-ayah') {
+      out = out.replace(/(^|[^\p{L}\p{N}_])Ay(?:a|â)t(?=$|[^\p{L}\p{N}_])/giu, (_match, prefix: string) => `${prefix}${rule.to}`);
+      asciiLower = ASCII_ONLY.test(out) ? out.toLowerCase() : undefined;
+      continue;
+    }
+    if (!rule.caseSensitive && asciiLower !== undefined && ASCII_ONLY.test(rule.from)) {
+      const needle = rule.from.toLowerCase();
+      if (!asciiLower.includes(needle)) continue;
+      const next = replaceCustomLiteralAscii(out, asciiLower, needle, rule.to);
+      if (next !== out) { out = next; asciiLower = ASCII_ONLY.test(out) ? out.toLowerCase() : undefined; }
+      continue;
+    }
+    out = replaceCustomLiteral(out, rule.from, rule.to, rule.caseSensitive);
+    asciiLower = ASCII_ONLY.test(out) ? out.toLowerCase() : undefined;
+  }
+  return out;
 }
 export interface FetchedTextTransformOptions { textConversionsEnabled: boolean; blessingNormalization: boolean; raNormalization: boolean; romanEnglish: boolean; codeSyntaxMode: CodeSyntaxMode; replacementRules: readonly ReplacementRule[]; }
 export function transformFetchedEnglishText(text: string, options: FetchedTextTransformOptions): string {

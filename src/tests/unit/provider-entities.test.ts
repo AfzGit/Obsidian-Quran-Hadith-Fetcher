@@ -7,7 +7,7 @@ import { SunnahComProvider } from '../../providers/sunnahcom/provider.js';
 import { AppError } from '../../core/errors.js';
 import type { HttpClient } from '../../core/http.js';
 import type { CollectionDefinition } from '../../domain/models.js';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
+import type { OfflineDatabaseStore } from '../../domain/offline.js';
 
 const quranpediaTranslation={id:'1947',language:'en',name:'Saheeh International',providerId:'quranpedia'} as const;
 const english={id:'en',language:'en',name:'English',providerId:'sunnahcom'} as const;

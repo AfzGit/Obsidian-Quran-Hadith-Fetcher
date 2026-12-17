@@ -1,6 +1,7 @@
 import type { CollectionDefinition, HadithReference, QuranReference } from '../domain/models';
 import { normalizeArabicDigits } from '../core/arabic';
 import { createHadithCollectionMatcher } from '../core/catalog';
+import { createSurahMatcher } from '../core/surah-matcher';
 import { parseHadithReference } from './references';
 
 export type SelectedReference = QuranReference | HadithReference;
@@ -24,6 +25,23 @@ const skipSpaces = (text: string, index: number, limit: number): number => {
   while (cursor < limit && (text[cursor] === ' ' || text[cursor] === '\t')) cursor++;
   return cursor;
 };
+const hadithMatcherCache = new WeakMap<readonly CollectionDefinition[], ReturnType<typeof createHadithCollectionMatcher>>();
+function getHadithMatcher(collections: readonly CollectionDefinition[]): ReturnType<typeof createHadithCollectionMatcher> {
+  let matcher = hadithMatcherCache.get(collections);
+  if (!matcher) { matcher = createHadithCollectionMatcher(collections); hadithMatcherCache.set(collections, matcher); }
+  return matcher;
+}
+const ARABIC_SURAH_WORD = 'سورة';
+/** `سورة` is not part of selected-reference syntax; only the Surah name itself matches. */
+function precededBySuratWord(text: string, start: number): boolean {
+  let cursor = start;
+  while (cursor > 0 && SPACE.test(text[cursor - 1]!)) cursor--;
+  if (cursor < ARABIC_SURAH_WORD.length) return false;
+  const wordStart = cursor - ARABIC_SURAH_WORD.length;
+  if (text.slice(wordStart, cursor) !== ARABIC_SURAH_WORD) return false;
+  const before = text[wordStart - 1];
+  return before === undefined || !LETTER.test(before);
+}
 
 /** Stable identity used for duplicate suppression. */
 export function selectedReferenceIdentity(reference: SelectedReference): string {
@@ -104,6 +122,13 @@ function parseHadithNumberSpec(digits: string, start: number): NumberSpec | null
   return { end, text };
 }
 
+function parseQuranRangeSpec(text: string): { start: number; end: number } | null {
+  const match = /^(\d{1,3})(?:-(\d{1,3}))?$/u.exec(text);
+  if (!match) return null;
+  const start = Number(match[1]);
+  return { start, end: match[2] ? Number(match[2]) : start };
+}
+
 function expandNumericHadithRange(reference: HadithReference): HadithReference[] {
   const end = reference.endHadithNumber;
   if (end === undefined) return [reference];
@@ -132,7 +157,8 @@ function buildHadithReferences(collectionIds: readonly string[], numberOf: strin
 export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[]): ScannedReferenceToken[] {
   if (!text || !text.includes(':')) return [];
   const digits = normalizeArabicDigits(text);
-  const matcher = createHadithCollectionMatcher(collections);
+  const matcher = getHadithMatcher(collections);
+  const surahMatcher = createSurahMatcher();
   const tokens: ScannedReferenceToken[] = [];
   let index = 0;
   while (index < digits.length) {
@@ -171,6 +197,17 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
     if (!token && previous !== undefined && LETTER.test(previous)) {
       const numberSpec = parseHadithNumberSpec(digits, colon + 1);
       if (numberSpec) {
+        const quranRange = parseQuranRangeSpec(numberSpec.text);
+        const resolveBook = (bookText: string): { collectionIds: readonly string[] } | { surah: number } | null => {
+          const exactCollections = matcher.resolveExact(bookText);
+          if (exactCollections?.length) return { collectionIds: exactCollections };
+          const exactSurah = surahMatcher.resolveExact(bookText);
+          if (exactSurah !== null) return { surah: exactSurah };
+          const collectionIds = matcher.resolve(bookText);
+          if (collectionIds?.length) return { collectionIds };
+          const surah = surahMatcher.resolve(bookText);
+          return surah !== null ? { surah } : null;
+        };
         let candidateStart = colon;
         while (candidateStart > 0) {
           const character = digits[candidateStart - 1]!;
@@ -186,11 +223,20 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
           const firstCharacter = digits[start];
           if (firstCharacter === undefined || SPACE.test(firstCharacter) || isDigit(firstCharacter)) continue;
           const bookText = digits.slice(start, colon);
-          const collectionIds = matcher.resolve(bookText);
-          if (!collectionIds?.length) continue;
-          const references = buildHadithReferences(collectionIds, numberSpec.text);
-          if (!references.length) continue;
-          token = { start, end: numberSpec.end, raw: text.slice(start, numberSpec.end), references };
+          const resolution = resolveBook(bookText);
+          if (!resolution) continue;
+          if ('collectionIds' in resolution) {
+            const references = buildHadithReferences(resolution.collectionIds, numberSpec.text);
+            if (!references.length) continue;
+            token = { start, end: numberSpec.end, raw: text.slice(start, numberSpec.end), references };
+            break;
+          }
+          if (!quranRange) break;
+          if (precededBySuratWord(digits, start)) continue;
+          token = {
+            start, end: numberSpec.end, raw: text.slice(start, numberSpec.end),
+            references: [{ kind: 'quran', surah: resolution.surah, startAyah: quranRange.start, endAyah: quranRange.end }],
+          };
           break;
         }
       }
@@ -254,7 +300,7 @@ export function planSelectionInsertion(
     if (!blocksOnLine.length) continue;
     edits.push({
       lineIndex: line.lineIndex,
-      action: remainder.trim() === '' ? 'replace' : 'insert-below',
+      action: /[\p{L}\p{N}]/u.test(remainder) ? 'insert-below' : 'replace',
       markdown: blocksOnLine.join('\n\n'),
     });
   }

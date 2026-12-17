@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
-import type { OfflineDatabaseDefinition, OfflineDatabaseStore, InstalledOfflineDatabase, OfflineInstallProgress } from '../../domain/offline.js';
 import { HadithApiProvider } from '../../providers/hadith-api/provider.js';
 import { HadithDatasetsProvider } from '../../providers/hadith-datasets/provider.js';
 import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
