@@ -1,12 +1,12 @@
 import { formatScholarName } from '../core/names';
-import { SURAH_NAMES } from '../core/quran';
+import { SURAH_NAMES, surahSearchText } from '../core/quran';
 import { Menu, Component, FuzzySuggestModal, MarkdownRenderer, Notice, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult } from 'obsidian';
 import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineCatalogInfo, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
-import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
+import { formatHadithCollectionLabel, hadithCollectionOrder, hadithCollectionSearchText, normalizeHadithCollectionMetadata } from '../core/catalog';
 import { languageTextLabel, languageName, sanitizeLanguageCode } from '../core/languages';
 import { formatCatalogAge, mergeOfflineCatalog } from '../core/offline-catalog-cache';
 import { filterOfflineDefinitions, OFFLINE_PAGE_SIZE, offlineInstallAction, offlineLanguageCodes, paginateOfflineDefinitions, sortOfflineDefinitionsByType, type OfflineTypeFilters } from '../core/offline-filter';
@@ -114,7 +114,7 @@ export class CommandVisibilityModal extends PluginModal {
 }
 const SURAH_CHOICES:{number:number;name:string}[]=SURAH_NAMES.map((name,index)=>({number:index+1,name}));
 const SURAH_LABELS=new Map<number,string>(SURAH_CHOICES.map(item=>[item.number,`${String(item.number).padStart(3,'0')} ${item.name}`]));
-const SURAH_NORMALIZED=new Map<number,string>(SURAH_CHOICES.map(item=>[item.number,normalizeChoiceText(SURAH_LABELS.get(item.number)!)]));
+const SURAH_NORMALIZED=new Map<number,string>(SURAH_CHOICES.map(item=>[item.number,normalizeChoiceText(surahSearchText(item.number))]));
 export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;name:string}> {
   constructor(app:App, private readonly onChoose:(surah:number)=>void|Promise<void>){ super(app); this.setPlaceholder('Search surah…'); }
   override getItems(){return SURAH_CHOICES;}
@@ -145,7 +145,7 @@ export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinit
     const base=author ? `${name} — ${author}` : name; const text=this.offlineCollectionIds.has(item.id) ? `${base} ⬇️` : base; this.itemTexts.set(item.id,text); return text; }
   private normalizedText(item:CollectionDefinition):string{
     const cached=this.normalizedTexts.get(item.id);
-    if(cached!==undefined) return cached; const normalized=normalizeChoiceText(this.getItemText(item)); this.normalizedTexts.set(item.id,normalized); return normalized; }
+    if(cached!==undefined) return cached; const normalized=normalizeChoiceText(`${this.getItemText(item)} ${hadithCollectionSearchText(item)}`); this.normalizedTexts.set(item.id,normalized); return normalized; }
   override getSuggestions(query:string):FuzzyMatch<CollectionDefinition>[]{
     return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item),item=>this.normalizedText(item)); }
   override onChooseItem(item:CollectionDefinition){this.close();this.onChoose(item);}

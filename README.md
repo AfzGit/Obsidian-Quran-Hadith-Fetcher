@@ -22,6 +22,8 @@ Press `Ctrl+P` (or `Cmd+P` on a Mac) and run one of these:
 |---------------------------------|----------------------------------------------------------------------------------------------------------|
 | Fetch Quran                     | Bring in Quran Ayahs. Ranges like `10-15` work too.                                                      |
 | Fetch Hadith                    | Bring in hadith. Single numbers, ranges, and lists like `202-205,300` work.                              |
+| Fetch and Preview the Selected References | Find references in your selection (or current line) and preview all of them together. [Syntax and insertion rules](docs/selected-references.md). |
+| Directly Fetch and Insert Selected References | Find references in your selection (or current line) and insert their callouts directly using the [insertion rules](docs/selected-references.md). |
 | All-in-one fetcher              | Quran and Hadith together in one window. You can switch sources right there, above the Ayah/book fields. |
 | All-in-one fetcher in a new tab | The same thing, but it stays open as a tab beside your notes, with the preview visible while you work.   |
 

@@ -1,4 +1,6 @@
 import type { HadithReference, QuranReference } from '../domain/models';
+import { normalizeArabicDigits } from '../core/arabic';
+import { resolveArabicHadithAlias } from '../core/catalog';
 
 /** Parse a comma-delimited Hadith expression without discarding order or repeats. */
 export function parseHadithReferences(input: string): HadithReference[] | null {
@@ -26,7 +28,7 @@ const HADITH_ALIASES: Record<string, string> = {
   mishkat_almasabih: 'mishkat_almasabih', aladab_almufrad: 'aladab_almufrad', shamail_muhammadiyah: 'shamail_muhammadiyah', bulugh_almaram: 'bulugh_almaram',
 };
 
-function normalizeInput(input: string): string { return input.normalize('NFKC').trim().replace(/\s+/g, ' '); }
+function normalizeInput(input: string): string { return normalizeArabicDigits(input.normalize('NFKC')).trim().replace(/\s+/g, ' '); }
 
 /** Parse the user-facing Quran reference grammar into the provider-neutral model. */
 export function parseQuranReference(input: string): QuranReference | null {
@@ -44,7 +46,12 @@ export function parseHadithReference(input: string): HadithReference | null {
   const match = /^(.+?)\s*:\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2})(?:\s*[-–—]\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2}))?$/iu.exec(value);
   const alias = match?.[1]?.toLocaleLowerCase('en-US');
   if (!match || !alias) return null;
-  const collectionId = HADITH_ALIASES[alias] ?? alias;
+  let collectionId = HADITH_ALIASES[alias] ?? alias;
+  if (/[\u0600-\u06FF]/u.test(alias)) {
+    const resolved = resolveArabicHadithAlias(alias);
+    if (!resolved) return null;
+    collectionId = resolved;
+  }
   const parseHadithNumber = (raw: string): number | string => /^\d{1,6}$/u.test(raw) ? Number(raw) : raw.toLowerCase();
   const hadithNumber = parseHadithNumber(match[2]!), endHadithNumber = match[3] ? parseHadithNumber(match[3]) : hadithNumber;
   return { kind: 'hadith', collectionId, hadithNumber, ...(endHadithNumber !== hadithNumber ? { endHadithNumber } : {}) };
