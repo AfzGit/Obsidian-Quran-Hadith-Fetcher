@@ -92,6 +92,22 @@ export function compileAliasRegex(pattern: string): RegExp | null {
   catch { return null; }
 }
 
+const COMBINE_UNSAFE = /\\[1-9]|\\k</u;
+
+/**
+ * One anchored alternation used as a fast reject for many regex aliases.
+ * Falls back to null when patterns use backreferences or cannot be combined.
+ */
+export function combineRegexPatterns(patterns: readonly string[]): RegExp | null {
+  if (!patterns.length) return null;
+  for (const pattern of patterns) if (COMBINE_UNSAFE.test(pattern)) return null;
+  try {
+    return new RegExp(`^(?:${patterns.map(pattern => `(?:${pattern})`).join('|')})$`, 'iu');
+  } catch {
+    return null;
+  }
+}
+
 export function regexPatternError(pattern: string): string | null {
   if (!pattern.trim()) return 'Regular expression cannot be empty.';
   try { return compileAliasRegex(pattern) ? null : 'Invalid regular expression.'; }
@@ -100,6 +116,11 @@ export function regexPatternError(pattern: string): string | null {
 
 const REGEX_TOKEN = /^[\p{L}\p{N}\p{M}]+$/u;
 
+/** True when a token is a single clean word eligible for regex alias matching. */
+export function isRegexToken(token: string): boolean {
+  return Boolean(token) && REGEX_TOKEN.test(token);
+}
+
 export function regexMatchesToken(regex: RegExp, token: string): boolean {
   const raw = token.trim();
   if (!raw || !REGEX_TOKEN.test(raw)) return false;
@@ -107,26 +128,55 @@ export function regexMatchesToken(regex: RegExp, token: string): boolean {
   return regex.test(raw);
 }
 
-/** Regex aliases may also match a Surah's canonical name or Arabic name even when it has spaces/symbols. */
-export function regexMatchesSurahToken(regex: RegExp, token: string, config: ReferenceMatcherConfig): boolean {
-  if (regexMatchesToken(regex, token)) return true;
-  const raw = token.trim();
-  if (!raw) return false;
-  const key = normalizeAliasKey(token);
+export interface SurahCanonicalIndex {
+  raw: ReadonlySet<string>;
+  keys: ReadonlySet<string>;
+}
+
+const surahCanonicalCache = new WeakMap<ReferenceMatcherConfig, SurahCanonicalIndex>();
+
+/** Canonical Surah English/Arabic names indexed once per matcher config. */
+export function getSurahCanonicalIndex(config: ReferenceMatcherConfig): SurahCanonicalIndex {
+  const cached = surahCanonicalCache.get(config);
+  if (cached) return cached;
+  const raw = new Set<string>();
+  const keys = new Set<string>();
   for (const entry of config.surahs) {
-    if (raw === entry.name || (entry.arabic && raw === entry.arabic)) {
-      regex.lastIndex = 0;
-      if (regex.test(raw)) return true;
-    }
-    if (!key) continue;
-    const matchesName = normalizeAliasKey(entry.name) === key;
-    const matchesArabic = Boolean(entry.arabic && normalizeAliasKey(entry.arabic) === key);
-    if (matchesName || matchesArabic) {
-      regex.lastIndex = 0;
-      if (regex.test(key)) return true;
+    if (entry.name) raw.add(entry.name);
+    if (entry.arabic) raw.add(entry.arabic);
+    const nameKey = normalizeAliasKey(entry.name);
+    if (nameKey) keys.add(nameKey);
+    if (entry.arabic) {
+      const arabicKey = normalizeAliasKey(entry.arabic);
+      if (arabicKey) keys.add(arabicKey);
     }
   }
-  return false;
+  const index: SurahCanonicalIndex = { raw, keys };
+  surahCanonicalCache.set(config, index);
+  return index;
+}
+
+/** Regex aliases may also match a Surah's canonical name or Arabic name even when it has spaces/symbols. */
+export function regexMatchesSurahToken(regex: RegExp, token: string, config: ReferenceMatcherConfig): boolean {
+  const raw = token.trim();
+  if (!raw) return false;
+  const clean = REGEX_TOKEN.test(raw);
+  const canonical = getSurahCanonicalIndex(config);
+  let rawTested = false;
+  if (clean) {
+    regex.lastIndex = 0;
+    rawTested = true;
+    if (regex.test(raw)) return true;
+  } else if (canonical.raw.has(raw)) {
+    regex.lastIndex = 0;
+    rawTested = true;
+    if (regex.test(raw)) return true;
+  }
+  const key = normalizeAliasKey(raw);
+  if (!key || !canonical.keys.has(key)) return false;
+  if (rawTested && key === raw) return false;
+  regex.lastIndex = 0;
+  return regex.test(key);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

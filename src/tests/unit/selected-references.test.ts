@@ -83,6 +83,12 @@ test('Arabic ramz map to the matching provider books',()=>{
   assert.equal(refsOf('ر:1',HADITH_UNLOCKED_COLLECTIONS).length,0);
 });
 
+test('selection scanner parses lettered Hadith numbers and expands numeric ranges',()=>{
+  assert.deepEqual(refsOf('bkr:204A'),[h('bukhari','204a')]);
+  assert.deepEqual(refsOf('bkr:1-3'),[h('bukhari',1),h('bukhari',2),h('bukhari',3)]);
+  assert.deepEqual(refsOf('bkr:204a-204c'),[{kind:'hadith',collectionId:'bukhari',hadithNumber:'204a',endHadithNumber:'204c'}]);
+});
+
 test('selection scanner requires a colon joined to both sides',()=>{
   assert.deepEqual(refsOf('bukhar: 2'),[]);
   assert.deepEqual(refsOf(' 1 :1 '),[]);

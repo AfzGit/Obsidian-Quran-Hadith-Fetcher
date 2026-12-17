@@ -1,6 +1,28 @@
 # Reference detection
 
-Reference detection finds Qur'an and Hadith references in selected text and highlights them with Quick Lens. A reference is normally written as `book:number` or `book:start-end` (for example `2:255`, `bkr:1`, `Sahih Al-Bukhari:1`). The `:` must be joined to the name/number; spaces before `:` break recognition.
+## Main way: `1:1` for Qur'an and `H1:1` for Hadith
+
+Use the short numbered form first—it is the easiest and always works:
+
+- **Qur'an: `surah:ayah`** — `1:1` is Al-Fatihah, ayah 1. Use `2:255` for Al-Baqarah, ayah 255, or `2:2-4` for a range.
+- **Hadith: `H1:1`** — `H` (or lowercase `h`, or Arabic `ح`) followed by the **Hadith index number** from the Hadith book list, then `:` and the Hadith number. `H1:1` and `h1:1` are both Sahih Al-Bukhari 1; `H01:1` is the same (leading zeros are fine). `H2:3` is Sahih Muslim 3, and `H1:1-3` is a range.
+
+The Hadith index order starts with **1 = Sahih Al-Bukhari**, **2 = Sahih Muslim**, **3 = Sunan An-Nasa'i**, **4 = Sunan Abi Dawud**, **5 = Jami' At-Tirmidhi**, **6 = Sunan Ibn Majah**, and continues in the table below. The list is tied to your currently selected Hadith provider.
+
+**Advanced named form:** once you know the book, you can write its name or a shortcut before `:`, such as `bukhari:1`, `Sahih Al-Bukhari:1`, `bkr:1`, `muslim:2`, `nsi:3`, `malik:1`, Arabic `بخاري:1`, or Arabic ramz `خ:1`. This is optional; `H1:1` is the simplest way to select a Hadith book by index.
+
+### More examples
+
+| What you want | Main way | Advanced named way |
+|---|---|---|
+| Al-Fatihah, ayah 1 | `1:1` | `Al-Fatihah:1`, `الفاتحة:1`, `fthh:1` |
+| Al-Baqarah, ayah 255 | `2:255` | `Al-Baqarah:255`, `البقرة:255`, `bqr:255` |
+| Al-Baqarah, ayahs 2–4 | `2:2-4` | `Al-Baqarah:2-4` |
+| Sahih Al-Bukhari, Hadith 1 | `H1:1`, `h1:1`, `H01:1`, `ح1:1` | `bukhari:1`, `Sahih Al-Bukhari:1`, `bkr:1`, `بخاري:1`, `خ:1` |
+| Sahih Muslim, Hadith 3 | `H2:3` | `muslim:3`, `مسلم:3` |
+| Sunan An-Nasa'i, Hadith 3 | `H3:3` | `nasai:3`, `nsi:3` |
+| Bukhari, Hadiths 1–3 | `H1:1-3` | `bukhari:1-3` |
+| Arabic numerals | `٢:٢٥٥`, `H1:١` | `البقرة:٢٥٥`, `بخاري:١` |
 
 Matching order is: exact normalized names and aliases, then regex aliases. Normalization ignores case, punctuation, apostrophes, Arabic diacritics, and definite articles. Regex aliases are case-insensitive, match the complete clean word before `:`, and reject spaces or symbols such as `Bk"r`. When multiple regexes match, priority is: Surah first, then the six major Hadith collections (Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa'i, Ibn Majah), then the first ten Hadith index books, then the remaining books. Aliases are clean single words without spaces or symbols, and each entry includes its main name without its leading article (for example `Nisa`, `Anfal`, `Tawbah`, `Yunus`, `bukhari`).
 
@@ -125,46 +147,48 @@ Matching order is: exact normalized names and aliases, then regex aliases. Norma
 
 ## Default Hadith aliases and examples
 
-| ID | Book | Aliases | Regex aliases | Examples |
-|---|---|---|---|---|
-| `abudawud` | Sunan Abi Dawud | abudawud, abudaud, abwd, dwod, dwd, sunanabidaud, سننأبيداود, سننابيداود, أبوداود, ابوداود, داود | `[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*`, `[aeiouy]*s[aeiouy]*n[aeiouy]*n[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*` | abudawud:1, Sunan Abi Dawud:1, abudaud:1 |
-| `bukhari` | Sahih Al-Bukhari | bukhari, bohkari, صحيحالبخاري, بخاري | `b[aeiouy]*kh?[aeiouy]*r[aeiouy]*`, `s[aeiouy]*h[aeiouy]*h[aeiouy]*b[aeiouy]*kh?[aeiouy]*r[aeiouy]*` | bukhari:1, Sahih Al-Bukhari:1, bohkari:1 |
-| `shahwaliullah40` | The Forty Hadith of Shah Waliullah | shahwaliullah40, dehlawi, FortyHadithofShahWaliullahDehlawi, الأربعونالوليالله, الدهلوية, دهلوي, dhlw | `sh?[aeiouy]*h[aeiouy]*w[aeiouy]*l[aeiouy]*l[aeiouy]*l[aeiouy]*h[aeiouy]*` | shahwaliullah40:1, The Forty Hadith of Shah Waliullah:1, dehlawi:1 |
-| `ibnmajah` | Sunan Ibn Majah | ibnmajah, sunanibnemajah, سننابنماجه, سننابنماجة, ابنماجه, ابنماجة | `[aeiouy]*b[aeiouy]*n[aeiouy]*m[aeiouy]*j[aeiouy]*h[aeiouy]*` | ibnmajah:1, Sunan Ibn Majah:1, sunanibnemajah:1 |
-| `malik` | Muwatta Malik | malik, muwatta, muwattaimammalik, موطأمالك, موطامالك, مالك | `m[aeiouy]*w[aeiouy]*t[aeiouy]*t[aeiouy]*m[aeiouy]*l[aeiouy]*k[aeiouy]*` | malik:1, Muwatta Malik:1, muwatta:1 |
-| `muslim` | Sahih Muslim | muslim, SahihAlMuslim, صحيحمسلم, مسلم | `m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*`, `s[aeiouy]*h[aeiouy]*h[aeiouy]*m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*` | muslim:1, Sahih Muslim:1, SahihAlMuslim:1 |
-| `nasai` | Sunan An-Nasa'i | nasai, nsi, nasaee, nisaai, sunanannasai, سننالنسائي, النسائي, نسائي | `s[aeiouy]*n[aeiouy]*n[aeiouy]*n[aeiouy]*s[aeiouy]*` | nasai:1, Sunan An-Nasa'i:1, nsi:1 |
-| `nawawi40` | The Forty Hadith of Imam Nawawi | nawawi40, FortyHadithofanNawawi, FortyHadithofalNawawi, fortyhadith, arbaeen, fortyhadithnawawi, thefortyhadithofimamnawawi, الأربعونالنووية, الاربعونالنووية, النووية, نووي | `[aeiouy]*n[aeiouy]*w[aeiouy]*w[aeiouy]*` | nawawi40:1, The Forty Hadith of Imam Nawawi:1, FortyHadithofanNawawi:1 |
-| `qudsi40` | The Forty Hadith Qudsi | qudsi40, FortyHadithQudsi, thefortyhadithqudsi, الأربعونالقدسية, الاربعونالقدسية, القدسية, قدسي | `q[aeiouy]*d[aeiouy]*s[aeiouy]*` | qudsi40:1, The Forty Hadith Qudsi:1, FortyHadithQudsi:1 |
-| `tirmidhi` | Jami' At-Tirmidhi | tirmidhi, SunanAtTirmidhi, tirmizi, jamiattirmidhi, jamialtirmidhi, جامعالترمذي, سننالترمذي, الترمذي, ترمذي, snntrmd | `j[aeiouy]*m[aeiouy]*t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*`, `t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*` | tirmidhi:1, Jami' At-Tirmidhi:1, SunanAtTirmidhi:1 |
-| `ibnrajab50` | Jami' Al-Ulum wal-Hikam | ibnrajab50, جامعالعلوموالحكم, ابنرجب | `[aeiouy]*b[aeiouy]*n[aeiouy]*r[aeiouy]*j[aeiouy]*b[aeiouy]*` | ibnrajab50:1, Jami' Al-Ulum wal-Hikam:1, جامعالعلوموالحكم:1 |
-| `riyadussalihin` | Riyad As-Salihin | riyadussalihin, riyadassalihin, رياضالصالحين, رياض | `r[aeiouy]*y[aeiouy]*d[aeiouy]*s[aeiouy]*l[aeiouy]*h[aeiouy]*n[aeiouy]*`, `r[aeiouy]*y[aeiouy]*d[aeiouy]*` | riyadussalihin:1, Riyad As-Salihin:1, riyadassalihin:1 |
-| `aladab_almufrad` | Al-Adab Al-Mufrad | aladabalmufrad, adab, adabalmufrad, الأدبالمفرد, الادبالمفرد, الأدب, ادب | `[aeiouy]*d[aeiouy]*b[aeiouy]*m[aeiouy]*f[aeiouy]*r[aeiouy]*d[aeiouy]*` | aladab_almufrad:1, Al-Adab Al-Mufrad:1, aladabalmufrad:1, adab:1 |
-| `shamail_muhammadiyah` | Shama'il Muhammadiyah | shamailmuhammadiyah, AshShamailAlMuhammadiyyah, الشمائلالمحمدية, الشمائل, شمائل | `[aeiouy]*sh?[aeiouy]*m[aeiouy]*l[aeiouy]*` | shamail_muhammadiyah:1, Shama'il Muhammadiyah:1, shamailmuhammadiyah:1, AshShamailAlMuhammadiyyah:1 |
-| `lulu-marjan` | Al-Lu'lu' wal-Marjan | lulumarjan, اللؤلؤوالمرجان, اللؤلؤوالمرجانفيمااتفقعليهالشيخان | `[aeiouy]*l[aeiouy]*l[aeiouy]*m[aeiouy]*r[aeiouy]*j[aeiouy]*n[aeiouy]*` | lulu-marjan:1, Al-Lu'lu' wal-Marjan:1, lulumarjan:1, اللؤلؤوالمرجان:1 |
-| `darimi` | Sunan Ad-Darimi | darimi, sunanaddarimi, سننالدارمي, الدارمي, دارمي | `s[aeiouy]*n[aeiouy]*n[aeiouy]*d[aeiouy]*r[aeiouy]*m[aeiouy]*`, `d[aeiouy]*r[aeiouy]*m[aeiouy]*` | darimi:1, Sunan Ad-Darimi:1, sunanaddarimi:1 |
-| `ahmad` | Musnad Ahmad Ibn Hanbal | ahmad, مسندأحمد, مسنداحمد, أحمد, احمد | `[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*`, `[aeiouy]*m[aeiouy]*s[aeiouy]*nh?[aeiouy]*d[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*` | ahmad:1, Musnad Ahmad Ibn Hanbal:1, مسندأحمد:1 |
-| `hakim` | Al-Mustadrak | hakim, almustadrak, المستدرك, الحاكم, حاكم | `[aeiouy]*m[aeiouy]*s[aeiouy]*t[aeiouy]*d[aeiouy]*r[aeiouy]*k[aeiouy]*`, `[aeiouy]*h[aeiouy]*k[aeiouy]*m[aeiouy]*` | hakim:1, Al-Mustadrak:1, almustadrak:1 |
-| `ibnhibban` | Sahih Ibn Hibban | ibnhibban, صحيحابنحبان, ابنحبان | `[aeiouy]*b[aeiouy]*nh?[aeiouy]*h[aeiouy]*b[aeiouy]*b[aeiouy]*nh?[aeiouy]*` | ibnhibban:1, Sahih Ibn Hibban:1, صحيحابنحبان:1 |
-| `ibnkhuzaymah` | Sahih Ibn Khuzaymah | ibnkhuzaymah, صحيحابنخزيمة, ابنخزيمة | `[aeiouy]*b[aeiouy]*n[aeiouy]*kh?[aeiouy]*z[aeiouy]*y[aeiouy]*m[aeiouy]*h[aeiouy]*` | ibnkhuzaymah:1, Sahih Ibn Khuzaymah:1, صحيحابنخزيمة:1 |
-| `bazzar` | Musnad Al-Bazzar | bazzar, مسندالبزار, البزار | `b[aeiouy]*z[aeiouy]*z[aeiouy]*r[aeiouy]*` | bazzar:1, Musnad Al-Bazzar:1, مسندالبزار:1 |
-| `daraqutni` | Sunan Ad-Daraqutni | daraqutni, سننالدارقطني, الدارقطني | `d[aeiouy]*r[aeiouy]*q[aeiouy]*t[aeiouy]*n[aeiouy]*` | daraqutni:1, Sunan Ad-Daraqutni:1, سننالدارقطني:1 |
-| `abdalrazzaq` | Musannaf Abd Ar-Razzaq | abdalrazzaq, مصنفعبدالرزاق, عبدالرزاق | `[aeiouy]*b[aeiouy]*d[aeiouy]*l[aeiouy]*r[aeiouy]*z[aeiouy]*z[aeiouy]*q[aeiouy]*` | abdalrazzaq:1, Musannaf Abd Ar-Razzaq:1, مصنفعبدالرزاق:1 |
-| `ibnabishaybah` | Musannaf Ibn Abi Shaybah | ibnabishaybah, مصنفابنأبيشيبة, ابنأبيشيبة, ابنابيشيبة | `[aeiouy]*b[aeiouy]*n[aeiouy]*b[aeiouy]*sh?[aeiouy]*y[aeiouy]*b[aeiouy]*h[aeiouy]*` | ibnabishaybah:1, Musannaf Ibn Abi Shaybah:1, مصنفابنأبيشيبة:1 |
-| `nasai-kubra` | As-Sunan Al-Kubra (An-Nasa'i) | nasaikubra, sunankubra, السننالكبرى, السننالكبرىللنسائي | `[aeiouy]*n[aeiouy]*s[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*` | nasai-kubra:1, As-Sunan Al-Kubra (An-Nasa'i):1, nasaikubra:1, sunankubra:1 |
-| `bayhaqi` | As-Sunan Al-Kubra (Al-Bayhaqi) | bayhaqi, sunankubrabayhaqi, السننالكبرىللبيهقي, البيهقي, بيهقي | `[aeiouy]*b[aeiouy]*yh?[aeiouy]*h[aeiouy]*q[aeiouy]*` | bayhaqi:1, As-Sunan Al-Kubra (Al-Bayhaqi):1, sunankubrabayhaqi:1 |
-| `tayalisi` | Musnad At-Tayalisi | tayalisi, مسندالطيالسي, الطيالسي | `t[aeiouy]*y[aeiouy]*l[aeiouy]*s[aeiouy]*` | tayalisi:1, Musnad At-Tayalisi:1, مسندالطيالسي:1 |
-| `abuyaala` | Musnad Abu Ya'la | abuyaala, مسندأبييعلى, أبويعلى, ابويعلى | `[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*`, `[aeiouy]*m[aeiouy]*s[aeiouy]*n[aeiouy]*d[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*` | abuyaala:1, Musnad Abu Ya'la:1, مسندأبييعلى:1 |
-| `matalib` | Al-Matalib Al-Aliya | matalib, المطالبالعالية, مطالب | `[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*`, `[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*y[aeiouy]*` | matalib:1, Al-Matalib Al-Aliya:1, المطالبالعالية:1 |
-| `tabarani-saghir` | Al-Mu'jam As-Saghir | tabaranisaghir, المعجمالصغير, الطبرانيالصغير | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*` | tabarani-saghir:1, Al-Mu'jam As-Saghir:1, tabaranisaghir:1, المعجمالصغير:1 |
-| `tabarani-awsat` | Al-Mu'jam Al-Awsat | tabaraniawsat, المعجمالأوسط, المعجمالاوسط, الطبرانيالأوسط | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*` | tabarani-awsat:1, Al-Mu'jam Al-Awsat:1, tabaraniawsat:1, المعجمالأوسط:1 |
-| `tabarani` | Al-Mu'jam Al-Kabir | tabarani, المعجمالكبير, الطبراني, طبراني | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*` | tabarani:1, Al-Mu'jam Al-Kabir:1, المعجمالكبير:1 |
-| `suyuti` | Suyuti | suyuti, السيوطي, سيوطي | `s[aeiouy]*y[aeiouy]*t[aeiouy]*` | suyuti:1, Suyuti:1, السيوطي:1 |
-| `yawm-laylah` | Morning and Evening Routines by Nasai | yawmlaylah, عملاليوموالليلة, اليوموالليلة | `[aeiouy]*y[aeiouy]*w[aeiouy]*m[aeiouy]*l[aeiouy]*y[aeiouy]*l[aeiouy]*h[aeiouy]*` | yawm-laylah:1, Morning and Evening Routines by Nasai:1, yawmlaylah:1, عملاليوموالليلة:1 |
-| `adhkar` | Book of Adhkar by Nawawi | adhkar, الأذكار, الاذكار, اذكار | `[aeiouy]*dh?[aeiouy]*k[aeiouy]*r[aeiouy]*` | adhkar:1, Book of Adhkar by Nawawi:1, الأذكار:1 |
-| `mujtaba` | al-Mujtaba: Morning and Evening Daily Routines | mujtaba, المجتبى, مجتبى | `[aeiouy]*m[aeiouy]*j[aeiouy]*t[aeiouy]*b[aeiouy]*` | mujtaba:1, al-Mujtaba: Morning and Evening Daily Routines:1, المجتبى:1 |
-| `mishkat_almasabih` | Mishkat Al-Masabih | mishkatalmasabih, مشكاةالمصابيح, المشكاة, مشكاة | `m[aeiouy]*sh?[aeiouy]*k[aeiouy]*t[aeiouy]*` | mishkat_almasabih:1, Mishkat Al-Masabih:1, mishkatalmasabih:1, مشكاةالمصابيح:1 |
-| `shuab` | Shuab al-Iman | shuab, shuabaliman, شعبالإيمان, شعبالايمان, شعب | `sh?[aeiouy]*b[aeiouy]*m[aeiouy]*n[aeiouy]*` | shuab:1, Shuab al-Iman:1, shuabaliman:1 |
-| `bulugh_almaram` | Bulugh Al-Maram | bulughalmaram, bam, bm, blgm, بلوغالمرام, المرام | `b[aeiouy]*l[aeiouy]*gh?[aeiouy]*m[aeiouy]*r[aeiouy]*m[aeiouy]*` | bulugh_almaram:1, Bulugh Al-Maram:1, bulughalmaram:1, bam:1 |
-| `hisn` | Hisn al-Muslim (Fortress of the Muslim) | hisn, hisnalmuslim, fortressofthemuslim, حصنالمسلم, حصن | `h[aeiouy]*s[aeiouy]*n[aeiouy]*` | hisn:1, Hisn al-Muslim (Fortress of the Muslim):1, hisnalmuslim:1 |
-| `virtues` | Special Virtues of the Qur'an's Chapters and Verses | virtues, فضائلالقرآن, فضائلالقران, virtuesofthequran | `v[aeiouy]*r[aeiouy]*th?[aeiouy]*s[aeiouy]*` | virtues:1, Special Virtues of the Qur'an's Chapters and Verses:1, فضائلالقرآن:1 |
+Rows are sorted by **Hadith Index**—the same order used by `H1:1`, `h1:1`, `H01:1`, and the **Edit Hadith Aliases** settings table.
+
+| Hadith Index | ID | Book | Aliases | Regex aliases | Examples |
+|---:|---|---|---|---|---|
+| 1 | `bukhari` | Sahih Al-Bukhari | bukhari, bohkari, صحيحالبخاري, بخاري | `b[aeiouy]*kh?[aeiouy]*r[aeiouy]*`, `s[aeiouy]*h[aeiouy]*h[aeiouy]*b[aeiouy]*kh?[aeiouy]*r[aeiouy]*` | H1:1, bukhari:1, Sahih Al-Bukhari:1, bohkari:1, bkr:1 |
+| 2 | `muslim` | Sahih Muslim | muslim, SahihAlMuslim, صحيحمسلم, مسلم | `m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*`, `s[aeiouy]*h[aeiouy]*h[aeiouy]*m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*` | H2:1, muslim:1, Sahih Muslim:1, SahihAlMuslim:1, mslm:1 |
+| 3 | `nasai` | Sunan An-Nasa'i | nasai, nsi, nasaee, nisaai, sunanannasai, سننالنسائي, النسائي, نسائي | `s[aeiouy]*n[aeiouy]*n[aeiouy]*n[aeiouy]*s[aeiouy]*` | H3:1, nasai:1, Sunan An-Nasa'i:1, nsi:1 |
+| 4 | `abudawud` | Sunan Abi Dawud | abudawud, abudaud, abwd, dwod, dwd, sunanabidaud, سننأبيداود, سننابيداود, أبوداود, ابوداود, داود | `[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*`, `[aeiouy]*s[aeiouy]*n[aeiouy]*n[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*` | H4:1, abudawud:1, Sunan Abi Dawud:1, abudaud:1, dwd:1 |
+| 5 | `tirmidhi` | Jami' At-Tirmidhi | tirmidhi, SunanAtTirmidhi, tirmizi, jamiattirmidhi, jamialtirmidhi, جامعالترمذي, سننالترمذي, الترمذي, ترمذي, snntrmd | `j[aeiouy]*m[aeiouy]*t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*`, `t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*` | H5:1, tirmidhi:1, Jami' At-Tirmidhi:1, SunanAtTirmidhi:1, snntrmd:1 |
+| 6 | `ibnmajah` | Sunan Ibn Majah | ibnmajah, sunanibnemajah, سننابنماجه, سننابنماجة, ابنماجه, ابنماجة | `[aeiouy]*b[aeiouy]*n[aeiouy]*m[aeiouy]*j[aeiouy]*h[aeiouy]*` | H6:1, ibnmajah:1, Sunan Ibn Majah:1, sunanibnemajah:1 |
+| 7 | `malik` | Muwatta Malik | malik, muwatta, muwattaimammalik, موطأمالك, موطامالك, مالك | `m[aeiouy]*w[aeiouy]*t[aeiouy]*t[aeiouy]*m[aeiouy]*l[aeiouy]*k[aeiouy]*` | H7:1, malik:1, Muwatta Malik:1, muwatta:1 |
+| 8 | `ahmad` | Musnad Ahmad Ibn Hanbal | ahmad, مسندأحمد, مسنداحمد, أحمد, احمد | `[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*`, `[aeiouy]*m[aeiouy]*s[aeiouy]*nh?[aeiouy]*d[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*` | H8:1, ahmad:1, Musnad Ahmad Ibn Hanbal:1, مسندأحمد:1 |
+| 9 | `darimi` | Sunan Ad-Darimi | darimi, sunanaddarimi, سننالدارمي, الدارمي, دارمي | `s[aeiouy]*n[aeiouy]*n[aeiouy]*d[aeiouy]*r[aeiouy]*m[aeiouy]*`, `d[aeiouy]*r[aeiouy]*m[aeiouy]*` | H9:1, darimi:1, Sunan Ad-Darimi:1, sunanaddarimi:1 |
+| 10 | `nawawi40` | The Forty Hadith of Imam Nawawi | nawawi40, FortyHadithofanNawawi, FortyHadithofalNawawi, fortyhadith, arbaeen, fortyhadithnawawi, thefortyhadithofimamnawawi, الأربعونالنووية, الاربعونالنووية, النووية, نووي | `[aeiouy]*n[aeiouy]*w[aeiouy]*w[aeiouy]*` | H10:1, nawawi40:1, The Forty Hadith of Imam Nawawi:1, FortyHadithofanNawawi:1 |
+| 11 | `qudsi40` | The Forty Hadith Qudsi | qudsi40, FortyHadithQudsi, thefortyhadithqudsi, الأربعونالقدسية, الاربعونالقدسية, القدسية, قدسي | `q[aeiouy]*d[aeiouy]*s[aeiouy]*` | H11:1, qudsi40:1, The Forty Hadith Qudsi:1, FortyHadithQudsi:1 |
+| 12 | `shahwaliullah40` | The Forty Hadith of Shah Waliullah | shahwaliullah40, dehlawi, FortyHadithofShahWaliullahDehlawi, الأربعونالوليالله, الدهلوية, دهلوي, dhlw | `sh?[aeiouy]*h[aeiouy]*w[aeiouy]*l[aeiouy]*l[aeiouy]*l[aeiouy]*h[aeiouy]*` | H12:1, shahwaliullah40:1, The Forty Hadith of Shah Waliullah:1, dehlawi:1 |
+| 13 | `riyadussalihin` | Riyad As-Salihin | riyadussalihin, riyadassalihin, رياضالصالحين, رياض | `r[aeiouy]*y[aeiouy]*d[aeiouy]*s[aeiouy]*l[aeiouy]*h[aeiouy]*n[aeiouy]*`, `r[aeiouy]*y[aeiouy]*d[aeiouy]*` | H13:1, riyadussalihin:1, Riyad As-Salihin:1, riyadassalihin:1, riyad:1 |
+| 14 | `mishkat_almasabih` | Mishkat Al-Masabih | mishkatalmasabih, مشكاةالمصابيح, المشكاة, مشكاة | `m[aeiouy]*sh?[aeiouy]*k[aeiouy]*t[aeiouy]*` | H14:1, mishkat_almasabih:1, Mishkat Al-Masabih:1, mishkatalmasabih:1, مشكاةالمصابيح:1 |
+| 15 | `aladab_almufrad` | Al-Adab Al-Mufrad | aladabalmufrad, adab, adabalmufrad, الأدبالمفرد, الادبالمفرد, الأدب, ادب | `[aeiouy]*d[aeiouy]*b[aeiouy]*m[aeiouy]*f[aeiouy]*r[aeiouy]*d[aeiouy]*` | H15:1, aladab_almufrad:1, Al-Adab Al-Mufrad:1, aladabalmufrad:1, adab:1 |
+| 16 | `shamail_muhammadiyah` | Shama'il Muhammadiyah | shamailmuhammadiyah, AshShamailAlMuhammadiyyah, الشمائلالمحمدية, الشمائل, شمائل | `[aeiouy]*sh?[aeiouy]*m[aeiouy]*l[aeiouy]*` | H16:1, shamail_muhammadiyah:1, Shama'il Muhammadiyah:1, shamailmuhammadiyah:1, AshShamailAlMuhammadiyyah:1 |
+| 17 | `bulugh_almaram` | Bulugh Al-Maram | bulughalmaram, bam, bm, blgm, بلوغالمرام, المرام | `b[aeiouy]*l[aeiouy]*gh?[aeiouy]*m[aeiouy]*r[aeiouy]*m[aeiouy]*` | H17:1, bulugh_almaram:1, Bulugh Al-Maram:1, bulughalmaram:1, bam:1 |
+| 18 | `ibnrajab50` | Jami' Al-Ulum wal-Hikam | ibnrajab50, جامعالعلوموالحكم, ابنرجب | `[aeiouy]*b[aeiouy]*n[aeiouy]*r[aeiouy]*j[aeiouy]*b[aeiouy]*` | H18:1, ibnrajab50:1, Jami' Al-Ulum wal-Hikam:1, جامعالعلوموالحكم:1 |
+| 19 | `lulu-marjan` | Al-Lu'lu' wal-Marjan | lulumarjan, اللؤلؤوالمرجان, اللؤلؤوالمرجانفيمااتفقعليهالشيخان | `[aeiouy]*l[aeiouy]*l[aeiouy]*m[aeiouy]*r[aeiouy]*j[aeiouy]*n[aeiouy]*` | H19:1, lulu-marjan:1, Al-Lu'lu' wal-Marjan:1, lulumarjan:1, اللؤلؤوالمرجان:1 |
+| 20 | `hakim` | Al-Mustadrak | hakim, almustadrak, المستدرك, الحاكم, حاكم | `[aeiouy]*m[aeiouy]*s[aeiouy]*t[aeiouy]*d[aeiouy]*r[aeiouy]*k[aeiouy]*`, `[aeiouy]*h[aeiouy]*k[aeiouy]*m[aeiouy]*` | H20:1, hakim:1, Al-Mustadrak:1, almustadrak:1 |
+| 21 | `ibnhibban` | Sahih Ibn Hibban | ibnhibban, صحيحابنحبان, ابنحبان | `[aeiouy]*b[aeiouy]*nh?[aeiouy]*h[aeiouy]*b[aeiouy]*b[aeiouy]*nh?[aeiouy]*` | H21:1, ibnhibban:1, Sahih Ibn Hibban:1, صحيحابنحبان:1 |
+| 22 | `ibnkhuzaymah` | Sahih Ibn Khuzaymah | ibnkhuzaymah, صحيحابنخزيمة, ابنخزيمة | `[aeiouy]*b[aeiouy]*n[aeiouy]*kh?[aeiouy]*z[aeiouy]*y[aeiouy]*m[aeiouy]*h[aeiouy]*` | H22:1, ibnkhuzaymah:1, Sahih Ibn Khuzaymah:1, صحيحابنخزيمة:1 |
+| 23 | `bazzar` | Musnad Al-Bazzar | bazzar, مسندالبزار, البزار | `b[aeiouy]*z[aeiouy]*z[aeiouy]*r[aeiouy]*` | H23:1, bazzar:1, Musnad Al-Bazzar:1, مسندالبزار:1 |
+| 24 | `daraqutni` | Sunan Ad-Daraqutni | daraqutni, سننالدارقطني, الدارقطني | `d[aeiouy]*r[aeiouy]*q[aeiouy]*t[aeiouy]*n[aeiouy]*` | H24:1, daraqutni:1, Sunan Ad-Daraqutni:1, سننالدارقطني:1 |
+| 25 | `abdalrazzaq` | Musannaf Abd Ar-Razzaq | abdalrazzaq, مصنفعبدالرزاق, عبدالرزاق | `[aeiouy]*b[aeiouy]*d[aeiouy]*l[aeiouy]*r[aeiouy]*z[aeiouy]*z[aeiouy]*q[aeiouy]*` | H25:1, abdalrazzaq:1, Musannaf Abd Ar-Razzaq:1, مصنفعبدالرزاق:1 |
+| 26 | `ibnabishaybah` | Musannaf Ibn Abi Shaybah | ibnabishaybah, مصنفابنأبيشيبة, ابنأبيشيبة, ابنابيشيبة | `[aeiouy]*b[aeiouy]*n[aeiouy]*b[aeiouy]*sh?[aeiouy]*y[aeiouy]*b[aeiouy]*h[aeiouy]*` | H26:1, ibnabishaybah:1, Musannaf Ibn Abi Shaybah:1, مصنفابنأبيشيبة:1 |
+| 27 | `nasai-kubra` | As-Sunan Al-Kubra (An-Nasa'i) | nasaikubra, sunankubra, السننالكبرى, السننالكبرىللنسائي | `[aeiouy]*n[aeiouy]*s[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*` | H27:1, nasai-kubra:1, As-Sunan Al-Kubra (An-Nasa'i):1, nasaikubra:1, sunankubra:1 |
+| 28 | `bayhaqi` | As-Sunan Al-Kubra (Al-Bayhaqi) | bayhaqi, sunankubrabayhaqi, السننالكبرىللبيهقي, البيهقي, بيهقي | `[aeiouy]*b[aeiouy]*yh?[aeiouy]*h[aeiouy]*q[aeiouy]*` | H28:1, bayhaqi:1, As-Sunan Al-Kubra (Al-Bayhaqi):1, sunankubrabayhaqi:1 |
+| 29 | `tayalisi` | Musnad At-Tayalisi | tayalisi, مسندالطيالسي, الطيالسي | `t[aeiouy]*y[aeiouy]*l[aeiouy]*s[aeiouy]*` | H29:1, tayalisi:1, Musnad At-Tayalisi:1, مسندالطيالسي:1 |
+| 30 | `abuyaala` | Musnad Abu Ya'la | abuyaala, مسندأبييعلى, أبويعلى, ابويعلى | `[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*`, `[aeiouy]*m[aeiouy]*s[aeiouy]*n[aeiouy]*d[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*` | H30:1, abuyaala:1, Musnad Abu Ya'la:1, مسندأبييعلى:1 |
+| 31 | `matalib` | Al-Matalib Al-Aliya | matalib, المطالبالعالية, مطالب | `[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*`, `[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*y[aeiouy]*` | H31:1, matalib:1, Al-Matalib Al-Aliya:1, المطالبالعالية:1 |
+| 32 | `tabarani-saghir` | Al-Mu'jam As-Saghir | tabaranisaghir, المعجمالصغير, الطبرانيالصغير | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*` | H32:1, tabarani-saghir:1, Al-Mu'jam As-Saghir:1, tabaranisaghir:1, المعجمالصغير:1 |
+| 33 | `tabarani-awsat` | Al-Mu'jam Al-Awsat | tabaraniawsat, المعجمالأوسط, المعجمالاوسط, الطبرانيالأوسط | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*` | H33:1, tabarani-awsat:1, Al-Mu'jam Al-Awsat:1, tabaraniawsat:1, المعجمالأوسط:1 |
+| 34 | `tabarani` | Al-Mu'jam Al-Kabir | tabarani, المعجمالكبير, الطبراني, طبراني | `[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*`, `[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*` | H34:1, tabarani:1, Al-Mu'jam Al-Kabir:1, المعجمالكبير:1 |
+| 35 | `suyuti` | Suyuti | suyuti, السيوطي, سيوطي | `s[aeiouy]*y[aeiouy]*t[aeiouy]*` | H35:1, suyuti:1, Suyuti:1, السيوطي:1 |
+| 36 | `hisn` | Hisn al-Muslim (Fortress of the Muslim) | hisn, hisnalmuslim, fortressofthemuslim, حصنالمسلم, حصن | `h[aeiouy]*s[aeiouy]*n[aeiouy]*` | H36:1, hisn:1, Hisn al-Muslim (Fortress of the Muslim):1, hisnalmuslim:1 |
+| 37 | `virtues` | Special Virtues of the Qur'an's Chapters and Verses | virtues, فضائلالقرآن, فضائلالقران, virtuesofthequran | `v[aeiouy]*r[aeiouy]*th?[aeiouy]*s[aeiouy]*` | H37:1, virtues:1, Special Virtues of the Qur'an's Chapters and Verses:1, فضائلالقرآن:1 |
+| 38 | `yawm-laylah` | Morning and Evening Routines by Nasai | yawmlaylah, عملاليوموالليلة, اليوموالليلة | `[aeiouy]*y[aeiouy]*w[aeiouy]*m[aeiouy]*l[aeiouy]*y[aeiouy]*l[aeiouy]*h[aeiouy]*` | H38:1, yawm-laylah:1, Morning and Evening Routines by Nasai:1, yawmlaylah:1, عملاليوموالليلة:1 |
+| 39 | `adhkar` | Book of Adhkar by Nawawi | adhkar, الأذكار, الاذكار, اذكار | `[aeiouy]*dh?[aeiouy]*k[aeiouy]*r[aeiouy]*` | H39:1, adhkar:1, Book of Adhkar by Nawawi:1, الأذكار:1 |
+| 40 | `mujtaba` | al-Mujtaba: Morning and Evening Daily Routines | mujtaba, المجتبى, مجتبى | `[aeiouy]*m[aeiouy]*j[aeiouy]*t[aeiouy]*b[aeiouy]*` | H40:1, mujtaba:1, al-Mujtaba: Morning and Evening Daily Routines:1, المجتبى:1 |
+| 41 | `shuab` | Shuab al-Iman | shuab, shuabaliman, شعبالإيمان, شعبالايمان, شعب | `sh?[aeiouy]*b[aeiouy]*m[aeiouy]*n[aeiouy]*` | H41:1, shuab:1, Shuab al-Iman:1, shuabaliman:1 |

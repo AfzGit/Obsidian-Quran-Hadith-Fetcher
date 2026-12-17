@@ -1,5 +1,5 @@
 import type { HadithReference, QuranReference } from '../domain/models';
-import { normalizeArabicDigits } from '../core/arabic';
+import { isAsciiText, normalizeArabicDigits } from '../core/arabic';
 import { resolveArabicHadithAlias } from '../core/catalog';
 
 /** Parse a comma-delimited Hadith expression without discarding order or repeats. */
@@ -28,7 +28,7 @@ const HADITH_ALIASES: Record<string, string> = {
   mishkat_almasabih: 'mishkat_almasabih', aladab_almufrad: 'aladab_almufrad', shamail_muhammadiyah: 'shamail_muhammadiyah', bulugh_almaram: 'bulugh_almaram',
 };
 
-function normalizeInput(input: string): string { return normalizeArabicDigits(input.normalize('NFKC')).trim().replace(/\s+/g, ' '); }
+function normalizeInput(input: string): string { const normalized = isAsciiText(input) ? input : input.normalize('NFKC'); return normalizeArabicDigits(normalized).trim().replace(/\s+/g, ' '); }
 
 /** Parse the user-facing Quran reference grammar into the provider-neutral model. */
 export function parseQuranReference(input: string): QuranReference | null {

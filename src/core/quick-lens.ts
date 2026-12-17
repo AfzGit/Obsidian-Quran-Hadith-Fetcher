@@ -1,5 +1,5 @@
 import type { CollectionDefinition, HadithReference, QuranReference } from '../domain/models';
-import { scanSelectedReferences, type ScannedReferenceToken } from '../parsing/selection-references';
+import { referenceCollectionsKey, scanSelectedReferences, type ScannedReferenceToken } from '../parsing/selection-references';
 import { DEFAULT_REFERENCE_MATCHER_CONFIG, type ReferenceMatcherConfig } from './reference-matcher';
 import { SURAH_NAMES } from './quran';
 import { hadithReferenceLabel, quranReferenceLabel } from './reference-navigation';
@@ -110,21 +110,63 @@ export interface QuickLensSpan {
   token: ScannedReferenceToken;
 }
 
+const surahNameCache = new WeakMap<ReferenceMatcherConfig, Map<number, string>>();
+function surahNameMap(config: ReferenceMatcherConfig): Map<number, string> {
+  let map = surahNameCache.get(config);
+  if (!map) {
+    map = new Map();
+    for (const entry of config.surahs) if (!map.has(entry.number)) map.set(entry.number, entry.name);
+    surahNameCache.set(config, map);
+  }
+  return map;
+}
+
+const hadithConfigNameCache = new WeakMap<ReferenceMatcherConfig, Map<string, string>>();
+function configHadithNameMap(config: ReferenceMatcherConfig): Map<string, string> {
+  let map = hadithConfigNameCache.get(config);
+  if (!map) {
+    map = new Map();
+    for (const entry of config.hadith) if (!map.has(entry.id)) map.set(entry.id, entry.name);
+    hadithConfigNameCache.set(config, map);
+  }
+  return map;
+}
+
+const collectionsNameCache = new WeakMap<readonly CollectionDefinition[], Map<string, string>>();
+function collectionNameMap(collections: readonly CollectionDefinition[]): Map<string, string> {
+  let map = collectionsNameCache.get(collections);
+  if (!map) {
+    map = new Map();
+    for (const collection of collections) {
+      if (!map.has(collection.id)) map.set(collection.id, normalizeHadithCollectionMetadata(collection).name);
+    }
+    collectionsNameCache.set(collections, map);
+  }
+  return map;
+}
+
 function hadithDisplayName(collectionId: string, config: ReferenceMatcherConfig, collections: readonly CollectionDefinition[]): string {
-  const collection = collections.find(item => item.id === collectionId);
-  if (collection) return normalizeHadithCollectionMetadata(collection).name;
-  const configured = config.hadith.find(entry => entry.id === collectionId);
-  return configured?.name ?? collectionId;
+  return collectionNameMap(collections).get(collectionId)
+    ?? configHadithNameMap(config).get(collectionId)
+    ?? collectionId;
 }
 
 /** Label used in the Quick Lens hover tooltip for one reference. */
 export function quickLensReferenceLabel(reference: QuranReference | HadithReference, config: ReferenceMatcherConfig, collections: readonly CollectionDefinition[]): string {
   if (reference.kind === 'quran') {
-    const name = config.surahs.find(entry => entry.number === reference.surah)?.name ?? SURAH_NAMES[reference.surah - 1] ?? String(reference.surah);
+    const name = surahNameMap(config).get(reference.surah) ?? SURAH_NAMES[reference.surah - 1] ?? String(reference.surah);
     return `Surah ${name}, ${quranReferenceLabel(reference)}`;
   }
   return `${hadithDisplayName(reference.collectionId, config, collections)}:${hadithReferenceLabel([reference])}`;
 }
+
+interface TooltipCacheEntry {
+  config: ReferenceMatcherConfig;
+  collections: readonly CollectionDefinition[];
+  preview?: string;
+  insert?: string;
+}
+const tooltipCache = new WeakMap<readonly (QuranReference | HadithReference)[], TooltipCacheEntry>();
 
 /** Tooltip shown over a highlighted reference. */
 export function quickLensTooltip(
@@ -133,9 +175,18 @@ export function quickLensTooltip(
   config: ReferenceMatcherConfig,
   collections: readonly CollectionDefinition[],
 ): string {
+  let entry = tooltipCache.get(references);
+  if (!entry || entry.config !== config || entry.collections !== collections) {
+    entry = { config, collections };
+    tooltipCache.set(references, entry);
+  }
+  const cached = action === 'insert' ? entry.insert : entry.preview;
+  if (cached !== undefined) return cached;
   const verb = action === 'insert' ? 'insert' : 'preview';
   const labels = references.map(reference => quickLensReferenceLabel(reference, config, collections)).join('; ');
-  return `Click to ${verb} ${labels}`;
+  const tooltip = `Click to ${verb} ${labels}`;
+  if (action === 'insert') entry.insert = tooltip; else entry.preview = tooltip;
+  return tooltip;
 }
 
 /** CSS classes and attributes for a Quick Lens highlighted span. */
@@ -226,6 +277,22 @@ function overlapsLink(token: ScannedReferenceToken, links: readonly TextRange[])
   return links.some(link => token.start < link.end && token.end > link.start);
 }
 
+const SPAN_CACHE_LIMIT = 2000;
+const spanCache = new WeakMap<ReferenceMatcherConfig, Map<string, Map<string, QuickLensSpan[]>>>();
+
+function getSpanCache(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): Map<string, QuickLensSpan[]> {
+  let byCollections = spanCache.get(config);
+  if (!byCollections) { byCollections = new Map(); spanCache.set(config, byCollections); }
+  const key = referenceCollectionsKey(collections);
+  let byText = byCollections.get(key);
+  if (!byText) {
+    if (byCollections.size >= 16) byCollections.clear();
+    byText = new Map();
+    byCollections.set(key, byText);
+  }
+  return byText;
+}
+
 /**
  * Find the reference spans on one line using the same scanner as the selected
  * reference commands. Each span extends at most two spaces to either side,
@@ -234,20 +301,33 @@ function overlapsLink(token: ScannedReferenceToken, links: readonly TextRange[])
  */
 export function quickLensSpansForLine(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): QuickLensSpan[] {
   if (!text || !text.includes(':')) return [];
-  const links = markdownLinkRanges(text);
-  const tokens = scanSelectedReferences(text, collections, matcherConfig).filter(token => !overlapsLink(token, links));
-  if (!tokens.length) return [];
-  const spans: QuickLensSpan[] = tokens.map(token => {
-    const range = extendRange(text, token.start, token.end);
-    return { start: range.start, end: range.end, token };
-  });
-  for (let index = 0; index < spans.length - 1; index++) {
-    const current = spans[index]!;
-    const next = spans[index + 1]!;
-    if (current.end > next.start) {
-      current.end = Math.max(current.token.end, Math.min(current.end, next.start));
+  const cache = getSpanCache(collections, matcherConfig);
+  const cached = cache.get(text);
+  if (cached) return cached;
+  const tokens = scanSelectedReferences(text, collections, matcherConfig);
+  let spans: QuickLensSpan[] = [];
+  if (tokens.length) {
+    const links = text.includes('[') ? markdownLinkRanges(text) : [];
+    const usable = links.length ? tokens.filter(token => !overlapsLink(token, links)) : tokens;
+    if (usable.length) {
+      spans = usable.map(token => {
+        const range = extendRange(text, token.start, token.end);
+        return { start: range.start, end: range.end, token };
+      });
+      for (let index = 0; index < spans.length - 1; index++) {
+        const current = spans[index]!;
+        const next = spans[index + 1]!;
+        if (current.end > next.start) {
+          current.end = Math.max(current.token.end, Math.min(current.end, next.start));
+        }
+      }
     }
   }
+  if (cache.size >= SPAN_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(text, spans);
   return spans;
 }
 
