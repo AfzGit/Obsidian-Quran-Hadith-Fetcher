@@ -41,14 +41,43 @@ This fetches Qur'an 2:2, Bukhari 2, Muslim 3, and Bukhari 1.
   notification explaining why while the remaining references are still
   fetched.
 
-### Book roots, variants, and indexes
+### Names, aliases, and indexes
 
-Book names are matched by their root consonants, so spelling and
-pronunciation variations resolve to the same book when the roots match:
-`bkr`, `bukhari`, `bokhari`, `bookhari`, and `bukhar` all select Sahih
-Al-Bukhari; `mslm`, `muslim`, and `moslem` select Sahih Muslim. `bqr`
-selects Surah Al-Baqarah, so `bqr:255` is Qur'an 2:255 and `bkr:255`
-stays Bukhari 255.
+Surah and Hadith matching comes from an editable JSON alias table. Each
+Surah and Hadith book has canonical names and a list of aliases; an input
+matches when its normalized spelling equals a configured name or alias.
+Normalization ignores case, Arabic diacritics, punctuation, apostrophes, and
+definite articles, so `Al-Baqarah`, `al-baqarah`, and `البقرة` work, and
+`nis`/`nisa` select An-Nisa while `nsi` selects Nasa'i. Aliases such as
+`bqr:255` (Al-Baqarah 255), `bkr:255` (Bukhari 255), `mlk` (Al-Mulk),
+`bam`/`bm` (Bulugh Al-Maram), `duha`/`dha` (Ad-Duha), and Arabic names such
+as `مريم:1` and `الضحى:1` are all included in the default table.
+
+Open **Settings → Quick Lens → Reference aliases → Edit aliases** to edit the
+table. The alias table modal shows each Surah or Hadith name and its
+assigned aliases and highlights conflicting aliases in red with a hover
+description. Use **Reference aliases JSON** directly below that row to import
+or export the entire table as JSON. The edit modal supports adding aliases
+continuously with Enter, comma-separated input such as `bkr,bukhari, bkri,,`
+(automatically formatted as `bkr, bukhari, bkri`), removing aliases, and
+moving between entries with Previous/Next. Each alias input also has a
+**Regex** checkbox; ticking it treats that input as a case-insensitive regular
+expression that must match the entire clean word immediately before `:`
+(for example `bukhari` or `bkr[0-9]+`). Spaces, quotes, or other symbols
+inside that word—such as `Bk"r`—break the match. Regex aliases are stored
+separately in JSON as `regexAliases`, shown as `/pattern/` in the table, and
+their commas are not split. The default table includes short root-pattern
+quick aliases for every Surah and Hadith book, removes literal aliases those
+patterns cover, and resolves overlaps by priority: Surahs first, then the six
+major Hadith collections, then the first ten Hadith index books, then the
+rest. Regex aliases can also match Surah English/Arabic names; Surah aliases
+are kept symbol-free. Regex rows have a test-word box on the right of each
+alias input (comma-separated tests allowed, never saved) that turns green or
+red to show whether the current regex matches. Quick Lens settings has
+separate **Edit Surah Aliases** and **Edit Hadith Aliases** buttons; JSON
+import/export below them includes both tables together. Aliases are clean
+words without spaces or symbols, and each entry includes its main name
+without spaces, symbols, or leading article.
 
 `H{index}` selects a Hadith book by the display number shown in the Hadith
 book list. For example, `H01:1` or `h1:1` is Bukhari 1, and `H02:3` is Muslim
@@ -105,10 +134,17 @@ Examples:
 
 With no text selected, both commands operate on the current line.
 
+**Quick Lens Lookup** uses the same reference scanner as these commands. Hold
+the configured modifier key (or toggle Quick Lens on with the **Toggle Quick
+Lens Lookup** command) to highlight recognized references in the editor,
+then click one to preview or insert it.
+
 ## Common questions
 
 - **Invalid references** are ignored. Valid-looking references that fail
   validation or provider lookup show an error notification with the reason.
+  Failed reference detection notices link to the [Reference detection](reference-detection.md)
+  guide.
 - **One failed reference never stops the others** from being fetched.
 - **Duplicate references** produce no duplicate callouts.
 - **Mixed selections** keep the original reference order in the preview.

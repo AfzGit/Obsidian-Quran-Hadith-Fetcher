@@ -2,6 +2,7 @@ import type { CollectionDefinition, HadithReference, QuranReference } from '../d
 import { normalizeArabicDigits } from '../core/arabic';
 import { createHadithCollectionMatcher } from '../core/catalog';
 import { createSurahMatcher } from '../core/surah-matcher';
+import { DEFAULT_REFERENCE_MATCHER_CONFIG, type ReferenceMatcherConfig } from '../core/reference-matcher';
 import { parseHadithReference } from './references';
 
 export type SelectedReference = QuranReference | HadithReference;
@@ -17,6 +18,7 @@ export interface ScannedReferenceToken {
 
 const LETTER = /\p{L}/u;
 const SPACE = /\s/u;
+const MARK = /\p{M}/u;
 const isDigit = (value: string | undefined): boolean => value !== undefined && value >= '0' && value <= '9';
 const isLatinLetter = (value: string | undefined): boolean => value !== undefined && ((value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z'));
 const isRangeDash = (value: string | undefined): boolean => value === '-' || value === '–' || value === '—';
@@ -25,10 +27,21 @@ const skipSpaces = (text: string, index: number, limit: number): number => {
   while (cursor < limit && (text[cursor] === ' ' || text[cursor] === '\t')) cursor++;
   return cursor;
 };
-const hadithMatcherCache = new WeakMap<readonly CollectionDefinition[], ReturnType<typeof createHadithCollectionMatcher>>();
-function getHadithMatcher(collections: readonly CollectionDefinition[]): ReturnType<typeof createHadithCollectionMatcher> {
-  let matcher = hadithMatcherCache.get(collections);
-  if (!matcher) { matcher = createHadithCollectionMatcher(collections); hadithMatcherCache.set(collections, matcher); }
+const hadithMatcherCache = new WeakMap<readonly CollectionDefinition[], WeakMap<ReferenceMatcherConfig, ReturnType<typeof createHadithCollectionMatcher>>>();
+const scanCache = new WeakMap<readonly CollectionDefinition[], WeakMap<ReferenceMatcherConfig, Map<string, ScannedReferenceToken[]>>>();
+const MAX_SCAN_CACHE_LINES = 2000;
+function getScanCache(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): Map<string, ScannedReferenceToken[]> {
+  let byConfig = scanCache.get(collections);
+  if (!byConfig) { byConfig = new WeakMap(); scanCache.set(collections, byConfig); }
+  let byLine = byConfig.get(config);
+  if (!byLine) { byLine = new Map(); byConfig.set(config, byLine); }
+  return byLine;
+}
+function getHadithMatcher(collections: readonly CollectionDefinition[], config: ReferenceMatcherConfig): ReturnType<typeof createHadithCollectionMatcher> {
+  let byConfig = hadithMatcherCache.get(collections);
+  if (!byConfig) { byConfig = new WeakMap(); hadithMatcherCache.set(collections, byConfig); }
+  let matcher = byConfig.get(config);
+  if (!matcher) { matcher = createHadithCollectionMatcher(collections, config); byConfig.set(config, matcher); }
   return matcher;
 }
 const ARABIC_SURAH_WORD = 'سورة';
@@ -154,11 +167,17 @@ function buildHadithReferences(collectionIds: readonly string[], numberOf: strin
 }
 
 /** Scan one line for Qur'an and Hadith references, preserving order and offsets. */
-export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[]): ScannedReferenceToken[] {
+export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): ScannedReferenceToken[] {
   if (!text || !text.includes(':')) return [];
+  const cache = getScanCache(collections, matcherConfig);
+  const cached = cache.get(text);
+  if (cached) {
+    cache.delete(text); cache.set(text, cached);
+    return cached;
+  }
   const digits = normalizeArabicDigits(text);
-  const matcher = getHadithMatcher(collections);
-  const surahMatcher = createSurahMatcher();
+  const matcher = getHadithMatcher(collections, matcherConfig);
+  const surahMatcher = createSurahMatcher(matcherConfig);
   const tokens: ScannedReferenceToken[] = [];
   let index = 0;
   while (index < digits.length) {
@@ -194,24 +213,33 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
       }
     }
 
-    if (!token && previous !== undefined && LETTER.test(previous)) {
+    const previousAfterMarks = (() => {
+      if (previous === undefined) return undefined;
+      if (LETTER.test(previous)) return previous;
+      if (!MARK.test(previous)) return previous;
+      let cursor = colon - 1;
+      while (cursor >= 0 && MARK.test(digits[cursor]!)) cursor--;
+      return cursor >= 0 ? digits[cursor] : undefined;
+    })();
+    if (!token && previousAfterMarks !== undefined && LETTER.test(previousAfterMarks)) {
       const numberSpec = parseHadithNumberSpec(digits, colon + 1);
       if (numberSpec) {
         const quranRange = parseQuranRangeSpec(numberSpec.text);
         const resolveBook = (bookText: string): { collectionIds: readonly string[] } | { surah: number } | null => {
-          const exactCollections = matcher.resolveExact(bookText);
-          if (exactCollections?.length) return { collectionIds: exactCollections };
-          const exactSurah = surahMatcher.resolveExact(bookText);
-          if (exactSurah !== null) return { surah: exactSurah };
-          const collectionIds = matcher.resolve(bookText);
+          const collectionIds = matcher.resolveExact(bookText);
           if (collectionIds?.length) return { collectionIds };
-          const surah = surahMatcher.resolve(bookText);
-          return surah !== null ? { surah } : null;
+          const surah = surahMatcher.resolveExact(bookText);
+          if (surah !== null) return { surah };
+          const regexSurahs = surahMatcher.resolveRegexMatches(bookText);
+          if (regexSurahs.length > 1) return null;
+          if (regexSurahs.length === 1) return { surah: regexSurahs[0]! };
+          const regexCollections = matcher.resolveRegex(bookText);
+          return regexCollections?.length ? { collectionIds: regexCollections } : null;
         };
         let candidateStart = colon;
         while (candidateStart > 0) {
           const character = digits[candidateStart - 1]!;
-          if (LETTER.test(character) || isDigit(character) || character === ' ' || character === '\t'
+          if (LETTER.test(character) || MARK.test(character) || isDigit(character) || character === ' ' || character === '\t'
             || character === "'" || character === '’' || character === 'ʼ' || character === '-' || character === '_') candidateStart--;
           else break;
         }
@@ -221,7 +249,7 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
           const start = skipSpaces(digits, position, colon);
           if (start >= colon) continue;
           const firstCharacter = digits[start];
-          if (firstCharacter === undefined || SPACE.test(firstCharacter) || isDigit(firstCharacter)) continue;
+          if (firstCharacter === undefined || SPACE.test(firstCharacter) || MARK.test(firstCharacter) || isDigit(firstCharacter)) continue;
           const bookText = digits.slice(start, colon);
           const resolution = resolveBook(bookText);
           if (!resolution) continue;
@@ -250,6 +278,11 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
     }
     index++;
   }
+  if (cache.size >= MAX_SCAN_CACHE_LINES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(text, tokens);
   return tokens;
 }
 

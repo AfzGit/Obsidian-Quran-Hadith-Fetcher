@@ -1,0 +1,1953 @@
+{
+  "version": 1,
+  "surahs": [
+    {
+      "number": 1,
+      "name": "Al-Fatihah",
+      "arabic": "الفاتحة",
+      "aliases": [
+        "Fatihah"
+      ],
+      "regexAliases": [
+        "(?:AlFatihah|AlFatiha|Fatihah|Fatiha|fthh)"
+      ]
+    },
+    {
+      "number": 2,
+      "name": "Al-Baqarah",
+      "arabic": "البقرة",
+      "aliases": [
+        "Baqarah",
+        "AlBaqara",
+        "AlBaqarah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*q[aeiouy]*r[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 3,
+      "name": "Aal-E-Imran",
+      "arabic": "آل عمران",
+      "aliases": [
+        "Imran"
+      ],
+      "regexAliases": [
+        "[aeiouy]*l[aeiouy]*m[aeiouy]*r[aeiouy]*n[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*r[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 4,
+      "name": "An-Nisa",
+      "arabic": "النساء",
+      "aliases": [
+        "Nisa"
+      ],
+      "regexAliases": [
+        "(?:AnNisa|nisa|nis)"
+      ]
+    },
+    {
+      "number": 5,
+      "name": "Al-Ma’idah",
+      "arabic": "المائدة",
+      "aliases": [
+        "Maidah",
+        "AlMaida",
+        "Maida",
+        "AlMaidah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*d[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "number": 6,
+      "name": "Al-An’am",
+      "arabic": "الأنعام",
+      "aliases": [
+        "Anam"
+      ],
+      "regexAliases": [
+        "(?:AlAnam|Anam)"
+      ]
+    },
+    {
+      "number": 7,
+      "name": "Al-A’raf",
+      "arabic": "الأعراف",
+      "aliases": [
+        "Araf"
+      ],
+      "regexAliases": [
+        "(?:AlAraf|Araf)"
+      ]
+    },
+    {
+      "number": 8,
+      "name": "Al-Anfal",
+      "arabic": "الأنفال",
+      "aliases": [
+        "Anfal",
+        "AlAnfal"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*f[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "number": 9,
+      "name": "At-Tawbah",
+      "arabic": "التوبة",
+      "aliases": [
+        "Tawbah",
+        "AtTawba",
+        "AtTawbah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*w[aeiouy]*b[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 10,
+      "name": "Yunus",
+      "arabic": "يونس",
+      "aliases": [
+        "Yunus",
+        "ywns"
+      ],
+      "regexAliases": [
+        "[aeiouy]*y[aeiouy]*n[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "number": 11,
+      "name": "Hud",
+      "arabic": "هود",
+      "aliases": [
+        "Hud"
+      ],
+      "regexAliases": [
+        "(?:hwd)"
+      ]
+    },
+    {
+      "number": 12,
+      "name": "Yusuf",
+      "arabic": "يوسف",
+      "aliases": [
+        "Yusuf",
+        "ywsf"
+      ],
+      "regexAliases": [
+        "[aeiouy]*y[aeiouy]*s[aeiouy]*f[aeiouy]*"
+      ]
+    },
+    {
+      "number": 13,
+      "name": "Ar-Ra’d",
+      "arabic": "الرعد",
+      "aliases": [
+        "Rad"
+      ],
+      "regexAliases": [
+        "(?:ArRad|Rad|rad)"
+      ]
+    },
+    {
+      "number": 14,
+      "name": "Ibrahim",
+      "arabic": "إبراهيم",
+      "aliases": [
+        "Ibrahim"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*r[aeiouy]*h[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "number": 15,
+      "name": "Al-Hijr",
+      "arabic": "الحجر",
+      "aliases": [
+        "Hijr",
+        "AlHijr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*j[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 16,
+      "name": "An-Nahl",
+      "arabic": "النحل",
+      "aliases": [
+        "Nahl",
+        "AnNahl"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*h[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "number": 17,
+      "name": "Al-Isra",
+      "arabic": "الإسراء",
+      "aliases": [
+        "Isra"
+      ],
+      "regexAliases": [
+        "(?:AlIsra|Isra)"
+      ]
+    },
+    {
+      "number": 18,
+      "name": "Al-Kahf",
+      "arabic": "الكهف",
+      "aliases": [
+        "Kahf",
+        "AlKahf"
+      ],
+      "regexAliases": [
+        "[aeiouy]*k[aeiouy]*h[aeiouy]*f[aeiouy]*"
+      ]
+    },
+    {
+      "number": 19,
+      "name": "Maryam",
+      "arabic": "مريم",
+      "aliases": [
+        "Maryam"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*r[aeiouy]*y[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "number": 20,
+      "name": "Ta-Ha",
+      "arabic": "طه",
+      "aliases": [
+        "TaHa"
+      ],
+      "regexAliases": [
+        "(?:TaHa)"
+      ]
+    },
+    {
+      "number": 21,
+      "name": "Al-Anbiya",
+      "arabic": "الأنبياء",
+      "aliases": [
+        "Anbiya",
+        "AlAnbiya",
+        "anbia"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*b[aeiouy]*y[aeiouy]*"
+      ]
+    },
+    {
+      "number": 22,
+      "name": "Al-Hajj",
+      "arabic": "الحج",
+      "aliases": [
+        "Hajj",
+        "AlHajj"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*j[aeiouy]*j[aeiouy]*"
+      ]
+    },
+    {
+      "number": 23,
+      "name": "Al-Mu’minun",
+      "arabic": "المؤمنون",
+      "aliases": [
+        "Muminun",
+        "AlMuminun",
+        "mwmnwn"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*m[aeiouy]*n[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 24,
+      "name": "An-Nur",
+      "arabic": "النور",
+      "aliases": [
+        "Nur"
+      ],
+      "regexAliases": [
+        "(?:AnNur|Nur|nwr)"
+      ]
+    },
+    {
+      "number": 25,
+      "name": "Al-Furqan",
+      "arabic": "الفرقان",
+      "aliases": [
+        "Furqan",
+        "AlFurqan"
+      ],
+      "regexAliases": [
+        "[aeiouy]*f[aeiouy]*r[aeiouy]*q[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 26,
+      "name": "Ash-Shu’ara",
+      "arabic": "الشعراء",
+      "aliases": [
+        "Shuara"
+      ],
+      "regexAliases": [
+        "(?:AshShuara|Shuara)"
+      ]
+    },
+    {
+      "number": 27,
+      "name": "An-Naml",
+      "arabic": "النمل",
+      "aliases": [
+        "Naml",
+        "AnNaml"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*m[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "number": 28,
+      "name": "Al-Qasas",
+      "arabic": "القصص",
+      "aliases": [
+        "Qasas",
+        "AlQasas"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*s[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "number": 29,
+      "name": "Al-Ankabut",
+      "arabic": "العنكبوت",
+      "aliases": [
+        "Ankabut",
+        "AlAnkabut",
+        "nkbwt"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*k[aeiouy]*b[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 30,
+      "name": "Ar-Rum",
+      "arabic": "الروم",
+      "aliases": [
+        "Rum"
+      ],
+      "regexAliases": [
+        "(?:ArRum|Rum|rwm)"
+      ]
+    },
+    {
+      "number": 31,
+      "name": "Luqman",
+      "arabic": "لقمان",
+      "aliases": [
+        "Luqman"
+      ],
+      "regexAliases": [
+        "l[aeiouy]*q[aeiouy]*m[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 32,
+      "name": "As-Sajdah",
+      "arabic": "السجدة",
+      "aliases": [
+        "Sajdah",
+        "AsSajda",
+        "AsSajdah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*s[aeiouy]*j[aeiouy]*d[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 33,
+      "name": "Al-Ahzab",
+      "arabic": "الأحزاب",
+      "aliases": [
+        "Ahzab",
+        "AlAhzab"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*z[aeiouy]*b[aeiouy]*"
+      ]
+    },
+    {
+      "number": 34,
+      "name": "Saba",
+      "arabic": "سبأ",
+      "aliases": [
+        "Saba"
+      ],
+      "regexAliases": [
+        "(?:saba|seba)"
+      ]
+    },
+    {
+      "number": 35,
+      "name": "Fatir",
+      "arabic": "فاطر",
+      "aliases": [
+        "Fatir"
+      ],
+      "regexAliases": [
+        "f[aeiouy]*t[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 36,
+      "name": "Ya-Sin",
+      "arabic": "يس",
+      "aliases": [
+        "YaSin"
+      ],
+      "regexAliases": [
+        "[aeiouy]*y[aeiouy]*s[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 37,
+      "name": "As-Saffat",
+      "arabic": "الصافات",
+      "aliases": [
+        "Saffat",
+        "AsSaffat",
+        "sft"
+      ],
+      "regexAliases": [
+        "[aeiouy]*s[aeiouy]*f[aeiouy]*f[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 38,
+      "name": "Sad",
+      "arabic": "ص",
+      "aliases": [
+        "Sad"
+      ],
+      "regexAliases": [
+        "(?:Sad)"
+      ]
+    },
+    {
+      "number": 39,
+      "name": "Az-Zumar",
+      "arabic": "الزمر",
+      "aliases": [
+        "Zumar",
+        "AzZumar"
+      ],
+      "regexAliases": [
+        "[aeiouy]*z[aeiouy]*m[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 40,
+      "name": "Ghafir",
+      "arabic": "غافر",
+      "aliases": [
+        "Ghafir"
+      ],
+      "regexAliases": [
+        "gh?[aeiouy]*f[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 41,
+      "name": "Fussilat",
+      "arabic": "فصلت",
+      "aliases": [
+        "Fussilat",
+        "fslt"
+      ],
+      "regexAliases": [
+        "f[aeiouy]*s[aeiouy]*s[aeiouy]*l[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 42,
+      "name": "Ash-Shura",
+      "arabic": "الشورى",
+      "aliases": [
+        "Shura"
+      ],
+      "regexAliases": [
+        "(?:AshShura|Shura|swry)"
+      ]
+    },
+    {
+      "number": 43,
+      "name": "Az-Zukhruf",
+      "arabic": "الزخرف",
+      "aliases": [
+        "Zukhruf",
+        "AzZukhruf"
+      ],
+      "regexAliases": [
+        "[aeiouy]*z[aeiouy]*kh?[aeiouy]*r[aeiouy]*f[aeiouy]*"
+      ]
+    },
+    {
+      "number": 44,
+      "name": "Ad-Dukhan",
+      "arabic": "الدخان",
+      "aliases": [
+        "Dukhan",
+        "AdDukhan"
+      ],
+      "regexAliases": [
+        "[aeiouy]*d[aeiouy]*kh?[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 45,
+      "name": "Al-Jathiyah",
+      "arabic": "الجاثية",
+      "aliases": [
+        "Jathiyah",
+        "AlJathiya",
+        "AlJathiyah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*j[aeiouy]*th?[aeiouy]*y[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 46,
+      "name": "Al-Ahqaf",
+      "arabic": "الأحقاف",
+      "aliases": [
+        "Ahqaf",
+        "AlAhqaf"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*q[aeiouy]*f[aeiouy]*"
+      ]
+    },
+    {
+      "number": 47,
+      "name": "Muhammad",
+      "arabic": "محمد",
+      "aliases": [
+        "Muhammad",
+        "mhmd"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*h[aeiouy]*m[aeiouy]*m[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "number": 48,
+      "name": "Al-Fath",
+      "arabic": "الفتح",
+      "aliases": [
+        "Fath"
+      ],
+      "regexAliases": [
+        "(?:AlFath|AlFat|Fath|Fat)"
+      ]
+    },
+    {
+      "number": 49,
+      "name": "Al-Hujurat",
+      "arabic": "الحجرات",
+      "aliases": [
+        "Hujurat",
+        "AlHujurat"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*j[aeiouy]*r[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 50,
+      "name": "Qaf",
+      "arabic": "ق",
+      "aliases": [
+        "Qaf"
+      ],
+      "regexAliases": [
+        "(?:Qaf)"
+      ]
+    },
+    {
+      "number": 51,
+      "name": "Adh-Dhariyat",
+      "arabic": "الذاريات",
+      "aliases": [
+        "Dhariyat",
+        "AdhDhariyat"
+      ],
+      "regexAliases": [
+        "[aeiouy]*dh?[aeiouy]*r[aeiouy]*y[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 52,
+      "name": "At-Tur",
+      "arabic": "الطور",
+      "aliases": [
+        "Tur"
+      ],
+      "regexAliases": [
+        "(?:AtTur|Tur|twr)"
+      ]
+    },
+    {
+      "number": 53,
+      "name": "An-Najm",
+      "arabic": "النجم",
+      "aliases": [
+        "Najm",
+        "AnNajm"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*j[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "number": 54,
+      "name": "Al-Qamar",
+      "arabic": "القمر",
+      "aliases": [
+        "Qamar",
+        "AlQamar"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*m[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 55,
+      "name": "Ar-Rahman",
+      "arabic": "الرحمن",
+      "aliases": [
+        "Rahman",
+        "ArRahman"
+      ],
+      "regexAliases": [
+        "[aeiouy]*r[aeiouy]*h[aeiouy]*m[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 56,
+      "name": "Al-Waqi’ah",
+      "arabic": "الواقعة",
+      "aliases": [
+        "Waqiah",
+        "AlWaqia",
+        "Waqia",
+        "AlWaqiah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*w[aeiouy]*q[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "number": 57,
+      "name": "Al-Hadid",
+      "arabic": "الحديد",
+      "aliases": [
+        "Hadid",
+        "AlHadid"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*d[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "number": 58,
+      "name": "Al-Mujadilah",
+      "arabic": "المجادلة",
+      "aliases": [
+        "Mujadilah",
+        "AlMujadila",
+        "AlMujadilah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*j[aeiouy]*d[aeiouy]*l[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 59,
+      "name": "Al-Hashr",
+      "arabic": "الحشر",
+      "aliases": [
+        "Hashr",
+        "AlHashr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*sh?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 60,
+      "name": "Al-Mumtahanah",
+      "arabic": "الممتحنة",
+      "aliases": [
+        "Mumtahanah",
+        "AlMumtahana",
+        "AlMumtahanah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*m[aeiouy]*t[aeiouy]*h[aeiouy]*n[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 61,
+      "name": "As-Saff",
+      "arabic": "الصف",
+      "aliases": [
+        "Saff",
+        "AsSaff"
+      ],
+      "regexAliases": [
+        "[aeiouy]*s[aeiouy]*f[aeiouy]*f[aeiouy]*"
+      ]
+    },
+    {
+      "number": 62,
+      "name": "Al-Jumu’ah",
+      "arabic": "الجمعة",
+      "aliases": [
+        "Jumuah",
+        "AlJumua",
+        "Jumua",
+        "AlJumuah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*j[aeiouy]*m[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "number": 63,
+      "name": "Al-Munafiqun",
+      "arabic": "المنافقون",
+      "aliases": [
+        "Munafiqun",
+        "AlMunafiqun",
+        "mnfqwn"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*n[aeiouy]*f[aeiouy]*q[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 64,
+      "name": "At-Taghabun",
+      "arabic": "التغابن",
+      "aliases": [
+        "Taghabun",
+        "AtTaghabun"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*gh?[aeiouy]*b[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 65,
+      "name": "At-Talaq",
+      "arabic": "الطلاق",
+      "aliases": [
+        "Talaq",
+        "AtTalaq"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*l[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "number": 66,
+      "name": "At-Tahrim",
+      "arabic": "التحريم",
+      "aliases": [
+        "Tahrim",
+        "AtTahrim"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*h[aeiouy]*r[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "number": 67,
+      "name": "Al-Mulk",
+      "arabic": "الملك",
+      "aliases": [
+        "Mulk",
+        "AlMulk"
+      ],
+      "regexAliases": [
+        "[eouy]*m[eouy]*l[eouy]*k[eouy]*"
+      ]
+    },
+    {
+      "number": 68,
+      "name": "Al-Qalam",
+      "arabic": "القلم",
+      "aliases": [
+        "Qalam",
+        "AlQalam"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*l[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "number": 69,
+      "name": "Al-Haqqah",
+      "arabic": "الحاقة",
+      "aliases": [
+        "Haqqah",
+        "AlHaqqa",
+        "AlHaqqah",
+        "hqh"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*q[aeiouy]*q[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 70,
+      "name": "Al-Ma’arij",
+      "arabic": "المعارج",
+      "aliases": [
+        "Maarij",
+        "AlMaarij"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*r[aeiouy]*j[aeiouy]*"
+      ]
+    },
+    {
+      "number": 71,
+      "name": "Nuh",
+      "arabic": "نوح",
+      "aliases": [
+        "Nuh"
+      ],
+      "regexAliases": [
+        "(?:nooh|nuh|nwh|Nu)"
+      ]
+    },
+    {
+      "number": 72,
+      "name": "Al-Jinn",
+      "arabic": "الجن",
+      "aliases": [
+        "Jinn",
+        "AlJinn"
+      ],
+      "regexAliases": [
+        "[aeiouy]*j[aeiouy]*n[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 73,
+      "name": "Al-Muzzammil",
+      "arabic": "المزمل",
+      "aliases": [
+        "Muzzammil",
+        "AlMuzzammil",
+        "mzml"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*z[aeiouy]*z[aeiouy]*m[aeiouy]*m[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "number": 74,
+      "name": "Al-Muddaththir",
+      "arabic": "المدثر",
+      "aliases": [
+        "Muddaththir",
+        "AlMuddaththir",
+        "mdtr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*d[aeiouy]*d[aeiouy]*th?[aeiouy]*th?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 75,
+      "name": "Al-Qiyamah",
+      "arabic": "القيامة",
+      "aliases": [
+        "Qiyamah",
+        "AlQiyama",
+        "AlQiyamah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*y[aeiouy]*m[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 76,
+      "name": "Al-Insan",
+      "arabic": "الإنسان",
+      "aliases": [
+        "Insan",
+        "AlInsan"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*s[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 77,
+      "name": "Al-Mursalat",
+      "arabic": "المرسلات",
+      "aliases": [
+        "Mursalat",
+        "AlMursalat"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*r[aeiouy]*s[aeiouy]*l[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 78,
+      "name": "An-Naba",
+      "arabic": "النبأ",
+      "aliases": [
+        "Naba"
+      ],
+      "regexAliases": [
+        "(?:AnNaba|Naba)"
+      ]
+    },
+    {
+      "number": 79,
+      "name": "An-Nazi’at",
+      "arabic": "النازعات",
+      "aliases": [
+        "Naziat",
+        "AnNaziat"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*z[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 80,
+      "name": "Abasa",
+      "arabic": "عبس",
+      "aliases": [
+        "Abasa"
+      ],
+      "regexAliases": [
+        "(?:Abasa)"
+      ]
+    },
+    {
+      "number": 81,
+      "name": "At-Takwir",
+      "arabic": "التكوير",
+      "aliases": [
+        "Takwir",
+        "AtTakwir"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*k[aeiouy]*w[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 82,
+      "name": "Al-Infitar",
+      "arabic": "الانفطار",
+      "aliases": [
+        "Infitar",
+        "AlInfitar"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*f[aeiouy]*t[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 83,
+      "name": "Al-Mutaffifin",
+      "arabic": "المطففين",
+      "aliases": [
+        "Mutaffifin",
+        "AlMutaffifin",
+        "mtffyn"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*t[aeiouy]*f[aeiouy]*f[aeiouy]*f[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 84,
+      "name": "Al-Inshiqaq",
+      "arabic": "الانشقاق",
+      "aliases": [
+        "Inshiqaq",
+        "AlInshiqaq"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*sh?[aeiouy]*q[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "number": 85,
+      "name": "Al-Buruj",
+      "arabic": "البروج",
+      "aliases": [
+        "Buruj",
+        "AlBuruj",
+        "brwj"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*r[aeiouy]*j[aeiouy]*"
+      ]
+    },
+    {
+      "number": 86,
+      "name": "At-Tariq",
+      "arabic": "الطارق",
+      "aliases": [
+        "Tariq",
+        "AtTariq"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*r[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "number": 87,
+      "name": "Al-A’la",
+      "arabic": "الأعلى",
+      "aliases": [
+        "Ala"
+      ],
+      "regexAliases": [
+        "(?:AlAla|Ala)"
+      ]
+    },
+    {
+      "number": 88,
+      "name": "Al-Ghashiyah",
+      "arabic": "الغاشية",
+      "aliases": [
+        "Ghashiyah",
+        "AlGhashiya",
+        "AlGhashiyah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*gh?[aeiouy]*sh?[aeiouy]*y[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 89,
+      "name": "Al-Fajr",
+      "arabic": "الفجر",
+      "aliases": [
+        "Fajr",
+        "AlFajr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*f[aeiouy]*j[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 90,
+      "name": "Al-Balad",
+      "arabic": "البلد",
+      "aliases": [
+        "Balad",
+        "AlBalad"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*l[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "number": 91,
+      "name": "Ash-Shams",
+      "arabic": "الشمس",
+      "aliases": [
+        "Shams",
+        "AshShams"
+      ],
+      "regexAliases": [
+        "[aeiouy]*sh?[aeiouy]*m[aeiouy]*sh?[aeiouy]*"
+      ]
+    },
+    {
+      "number": 92,
+      "name": "Al-Layl",
+      "arabic": "الليل",
+      "aliases": [
+        "Layl",
+        "AlLayl"
+      ],
+      "regexAliases": [
+        "[aeiouy]*l[aeiouy]*y[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "number": 93,
+      "name": "Ad-Duha",
+      "arabic": "الضحى",
+      "aliases": [
+        "Duha"
+      ],
+      "regexAliases": [
+        "(?:adduha|duhaa|duha|dha|dhy)"
+      ]
+    },
+    {
+      "number": 94,
+      "name": "Ash-Sharh",
+      "arabic": "الشرح",
+      "aliases": [
+        "Sharh",
+        "AshShar",
+        "Shar",
+        "AshSharh"
+      ],
+      "regexAliases": [
+        "[aeiouy]*sh?[aeiouy]*rh?[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "number": 95,
+      "name": "At-Tin",
+      "arabic": "التين",
+      "aliases": [
+        "Tin"
+      ],
+      "regexAliases": [
+        "(?:AtTin|Tin|tyn)"
+      ]
+    },
+    {
+      "number": 96,
+      "name": "Al-Alaq",
+      "arabic": "العلق",
+      "aliases": [
+        "Alaq"
+      ],
+      "regexAliases": [
+        "(?:AlAlaq|Alaq)"
+      ]
+    },
+    {
+      "number": 97,
+      "name": "Al-Qadr",
+      "arabic": "القدر",
+      "aliases": [
+        "Qadr",
+        "AlQadr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*d[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 98,
+      "name": "Al-Bayyinah",
+      "arabic": "البينة",
+      "aliases": [
+        "Bayyinah",
+        "AlBayyina",
+        "AlBayyinah",
+        "bynh"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*y[aeiouy]*y[aeiouy]*n[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 99,
+      "name": "Az-Zalzalah",
+      "arabic": "الزلزلة",
+      "aliases": [
+        "Zalzalah",
+        "AzZalzala",
+        "AzZalzalah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*z[aeiouy]*l[aeiouy]*z[aeiouy]*l[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 100,
+      "name": "Al-Adiyat",
+      "arabic": "العاديات",
+      "aliases": [
+        "Adiyat",
+        "AlAdiyat"
+      ],
+      "regexAliases": [
+        "[aeiouy]*d[aeiouy]*y[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "number": 101,
+      "name": "Al-Qari’ah",
+      "arabic": "القارعة",
+      "aliases": [
+        "Qariah",
+        "AlQaria",
+        "Qaria",
+        "AlQariah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*q[aeiouy]*r[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "number": 102,
+      "name": "At-Takathur",
+      "arabic": "التكاثر",
+      "aliases": [
+        "Takathur",
+        "AtTakathur"
+      ],
+      "regexAliases": [
+        "[aeiouy]*th?[aeiouy]*k[aeiouy]*th?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 103,
+      "name": "Al-Asr",
+      "arabic": "العصر",
+      "aliases": [
+        "Asr"
+      ],
+      "regexAliases": [
+        "(?:AlAsr|Asr)"
+      ]
+    },
+    {
+      "number": 104,
+      "name": "Al-Humazah",
+      "arabic": "الهمزة",
+      "aliases": [
+        "Humazah",
+        "AlHumaza",
+        "AlHumazah"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*m[aeiouy]*z[aeiouy]*h?"
+      ]
+    },
+    {
+      "number": 105,
+      "name": "Al-Fil",
+      "arabic": "الفيل",
+      "aliases": [
+        "Fil"
+      ],
+      "regexAliases": [
+        "(?:AlFil|Fil|fyl)"
+      ]
+    },
+    {
+      "number": 106,
+      "name": "Quraysh",
+      "arabic": "قريش",
+      "aliases": [
+        "Quraysh"
+      ],
+      "regexAliases": [
+        "q[aeiouy]*r[aeiouy]*y[aeiouy]*sh?[aeiouy]*"
+      ]
+    },
+    {
+      "number": 107,
+      "name": "Al-Ma’un",
+      "arabic": "الماعون",
+      "aliases": [
+        "Maun"
+      ],
+      "regexAliases": [
+        "(?:AlMaun|Maun|mwn)"
+      ]
+    },
+    {
+      "number": 108,
+      "name": "Al-Kawthar",
+      "arabic": "الكوثر",
+      "aliases": [
+        "Kawthar",
+        "AlKawthar"
+      ],
+      "regexAliases": [
+        "[aeiouy]*k[aeiouy]*w[aeiouy]*th?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 109,
+      "name": "Al-Kafirun",
+      "arabic": "الكافرون",
+      "aliases": [
+        "Kafirun",
+        "AlKafirun",
+        "kfrwn"
+      ],
+      "regexAliases": [
+        "[aeiouy]*k[aeiouy]*f[aeiouy]*r[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "number": 110,
+      "name": "An-Nasr",
+      "arabic": "النصر",
+      "aliases": [
+        "Nasr",
+        "AnNasr"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*s[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "number": 111,
+      "name": "Al-Masad",
+      "arabic": "المسد",
+      "aliases": [
+        "Masad",
+        "AlMasad"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*s[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "number": 112,
+      "name": "Al-Ikhlas",
+      "arabic": "الإخلاص",
+      "aliases": [
+        "Ikhlas",
+        "AlIkhlas"
+      ],
+      "regexAliases": [
+        "[aeiouy]*kh?[aeiouy]*l[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "number": 113,
+      "name": "Al-Falaq",
+      "arabic": "الفلق",
+      "aliases": [
+        "Falaq",
+        "AlFalaq"
+      ],
+      "regexAliases": [
+        "[aeiouy]*f[aeiouy]*l[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "number": 114,
+      "name": "An-Nas",
+      "arabic": "الناس",
+      "aliases": [
+        "Nas"
+      ],
+      "regexAliases": [
+        "(?:AnNas|naas|nas)"
+      ]
+    }
+  ],
+  "hadith": [
+    {
+      "id": "abudawud",
+      "name": "Sunan Abi Dawud",
+      "aliases": [
+        "abudawud",
+        "abudaud",
+        "abwd",
+        "dwod",
+        "dwd",
+        "sunanabidaud",
+        "سننأبيداود",
+        "سننابيداود",
+        "أبوداود",
+        "ابوداود",
+        "داود"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*",
+        "[aeiouy]*s[aeiouy]*n[aeiouy]*n[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "bukhari",
+      "name": "Sahih Al-Bukhari",
+      "aliases": [
+        "bukhari",
+        "bohkari",
+        "صحيحالبخاري",
+        "بخاري"
+      ],
+      "regexAliases": [
+        "b[aeiouy]*kh?[aeiouy]*r[aeiouy]*",
+        "s[aeiouy]*h[aeiouy]*h[aeiouy]*b[aeiouy]*kh?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "shahwaliullah40",
+      "name": "The Forty Hadith of Shah Waliullah",
+      "aliases": [
+        "shahwaliullah40",
+        "dehlawi",
+        "FortyHadithofShahWaliullahDehlawi",
+        "الأربعونالوليالله",
+        "الدهلوية",
+        "دهلوي",
+        "dhlw"
+      ],
+      "regexAliases": [
+        "sh?[aeiouy]*h[aeiouy]*w[aeiouy]*l[aeiouy]*l[aeiouy]*l[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ibnmajah",
+      "name": "Sunan Ibn Majah",
+      "aliases": [
+        "ibnmajah",
+        "sunanibnemajah",
+        "سننابنماجه",
+        "سننابنماجة",
+        "ابنماجه",
+        "ابنماجة"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*n[aeiouy]*m[aeiouy]*j[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "id": "malik",
+      "name": "Muwatta Malik",
+      "aliases": [
+        "malik",
+        "muwatta",
+        "muwattaimammalik",
+        "موطأمالك",
+        "موطامالك",
+        "مالك"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*w[aeiouy]*t[aeiouy]*t[aeiouy]*m[aeiouy]*l[aeiouy]*k[aeiouy]*"
+      ]
+    },
+    {
+      "id": "muslim",
+      "name": "Sahih Muslim",
+      "aliases": [
+        "muslim",
+        "SahihAlMuslim",
+        "صحيحمسلم",
+        "مسلم"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*",
+        "s[aeiouy]*h[aeiouy]*h[aeiouy]*m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "id": "nasai",
+      "name": "Sunan An-Nasa'i",
+      "aliases": [
+        "nasai",
+        "nsi",
+        "nasaee",
+        "nisaai",
+        "sunanannasai",
+        "سننالنسائي",
+        "النسائي",
+        "نسائي"
+      ],
+      "regexAliases": [
+        "s[aeiouy]*n[aeiouy]*n[aeiouy]*n[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "id": "nawawi40",
+      "name": "The Forty Hadith of Imam Nawawi",
+      "aliases": [
+        "nawawi40",
+        "FortyHadithofanNawawi",
+        "FortyHadithofalNawawi",
+        "fortyhadith",
+        "arbaeen",
+        "fortyhadithnawawi",
+        "thefortyhadithofimamnawawi",
+        "الأربعونالنووية",
+        "الاربعونالنووية",
+        "النووية",
+        "نووي"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*w[aeiouy]*w[aeiouy]*"
+      ]
+    },
+    {
+      "id": "qudsi40",
+      "name": "The Forty Hadith Qudsi",
+      "aliases": [
+        "qudsi40",
+        "FortyHadithQudsi",
+        "thefortyhadithqudsi",
+        "الأربعونالقدسية",
+        "الاربعونالقدسية",
+        "القدسية",
+        "قدسي"
+      ],
+      "regexAliases": [
+        "q[aeiouy]*d[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tirmidhi",
+      "name": "Jami' At-Tirmidhi",
+      "aliases": [
+        "tirmidhi",
+        "SunanAtTirmidhi",
+        "tirmizi",
+        "jamiattirmidhi",
+        "jamialtirmidhi",
+        "جامعالترمذي",
+        "سننالترمذي",
+        "الترمذي",
+        "ترمذي",
+        "snntrmd"
+      ],
+      "regexAliases": [
+        "j[aeiouy]*m[aeiouy]*t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*",
+        "t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ibnrajab50",
+      "name": "Jami' Al-Ulum wal-Hikam",
+      "aliases": [
+        "ibnrajab50",
+        "جامعالعلوموالحكم",
+        "ابنرجب"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*n[aeiouy]*r[aeiouy]*j[aeiouy]*b[aeiouy]*"
+      ]
+    },
+    {
+      "id": "riyadussalihin",
+      "name": "Riyad As-Salihin",
+      "aliases": [
+        "riyadussalihin",
+        "riyadassalihin",
+        "رياضالصالحين",
+        "رياض"
+      ],
+      "regexAliases": [
+        "r[aeiouy]*y[aeiouy]*d[aeiouy]*s[aeiouy]*l[aeiouy]*h[aeiouy]*n[aeiouy]*",
+        "r[aeiouy]*y[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "aladab_almufrad",
+      "name": "Al-Adab Al-Mufrad",
+      "aliases": [
+        "aladabalmufrad",
+        "adab",
+        "adabalmufrad",
+        "الأدبالمفرد",
+        "الادبالمفرد",
+        "الأدب",
+        "ادب"
+      ],
+      "regexAliases": [
+        "[aeiouy]*d[aeiouy]*b[aeiouy]*m[aeiouy]*f[aeiouy]*r[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "shamail_muhammadiyah",
+      "name": "Shama'il Muhammadiyah",
+      "aliases": [
+        "shamailmuhammadiyah",
+        "AshShamailAlMuhammadiyyah",
+        "الشمائلالمحمدية",
+        "الشمائل",
+        "شمائل"
+      ],
+      "regexAliases": [
+        "[aeiouy]*sh?[aeiouy]*m[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "id": "lulu-marjan",
+      "name": "Al-Lu'lu' wal-Marjan",
+      "aliases": [
+        "lulumarjan",
+        "اللؤلؤوالمرجان",
+        "اللؤلؤوالمرجانفيمااتفقعليهالشيخان"
+      ],
+      "regexAliases": [
+        "[aeiouy]*l[aeiouy]*l[aeiouy]*m[aeiouy]*r[aeiouy]*j[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "id": "darimi",
+      "name": "Sunan Ad-Darimi",
+      "aliases": [
+        "darimi",
+        "sunanaddarimi",
+        "سننالدارمي",
+        "الدارمي",
+        "دارمي"
+      ],
+      "regexAliases": [
+        "s[aeiouy]*n[aeiouy]*n[aeiouy]*d[aeiouy]*r[aeiouy]*m[aeiouy]*",
+        "d[aeiouy]*r[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ahmad",
+      "name": "Musnad Ahmad Ibn Hanbal",
+      "aliases": [
+        "ahmad",
+        "مسندأحمد",
+        "مسنداحمد",
+        "أحمد",
+        "احمد"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*s[aeiouy]*nh?[aeiouy]*d[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "hakim",
+      "name": "Al-Mustadrak",
+      "aliases": [
+        "hakim",
+        "almustadrak",
+        "المستدرك",
+        "الحاكم",
+        "حاكم"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*s[aeiouy]*t[aeiouy]*d[aeiouy]*r[aeiouy]*k[aeiouy]*",
+        "[aeiouy]*h[aeiouy]*k[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ibnhibban",
+      "name": "Sahih Ibn Hibban",
+      "aliases": [
+        "ibnhibban",
+        "صحيحابنحبان",
+        "ابنحبان"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*nh?[aeiouy]*h[aeiouy]*b[aeiouy]*b[aeiouy]*nh?[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ibnkhuzaymah",
+      "name": "Sahih Ibn Khuzaymah",
+      "aliases": [
+        "ibnkhuzaymah",
+        "صحيحابنخزيمة",
+        "ابنخزيمة"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*n[aeiouy]*kh?[aeiouy]*z[aeiouy]*y[aeiouy]*m[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "id": "bazzar",
+      "name": "Musnad Al-Bazzar",
+      "aliases": [
+        "bazzar",
+        "مسندالبزار",
+        "البزار"
+      ],
+      "regexAliases": [
+        "b[aeiouy]*z[aeiouy]*z[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "daraqutni",
+      "name": "Sunan Ad-Daraqutni",
+      "aliases": [
+        "daraqutni",
+        "سننالدارقطني",
+        "الدارقطني"
+      ],
+      "regexAliases": [
+        "d[aeiouy]*r[aeiouy]*q[aeiouy]*t[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "id": "abdalrazzaq",
+      "name": "Musannaf Abd Ar-Razzaq",
+      "aliases": [
+        "abdalrazzaq",
+        "مصنفعبدالرزاق",
+        "عبدالرزاق"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*d[aeiouy]*l[aeiouy]*r[aeiouy]*z[aeiouy]*z[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "id": "ibnabishaybah",
+      "name": "Musannaf Ibn Abi Shaybah",
+      "aliases": [
+        "ibnabishaybah",
+        "مصنفابنأبيشيبة",
+        "ابنأبيشيبة",
+        "ابنابيشيبة"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*n[aeiouy]*b[aeiouy]*sh?[aeiouy]*y[aeiouy]*b[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "id": "nasai-kubra",
+      "name": "As-Sunan Al-Kubra (An-Nasa'i)",
+      "aliases": [
+        "nasaikubra",
+        "sunankubra",
+        "السننالكبرى",
+        "السننالكبرىللنسائي"
+      ],
+      "regexAliases": [
+        "[aeiouy]*n[aeiouy]*s[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "bayhaqi",
+      "name": "As-Sunan Al-Kubra (Al-Bayhaqi)",
+      "aliases": [
+        "bayhaqi",
+        "sunankubrabayhaqi",
+        "السننالكبرىللبيهقي",
+        "البيهقي",
+        "بيهقي"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*yh?[aeiouy]*h[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tayalisi",
+      "name": "Musnad At-Tayalisi",
+      "aliases": [
+        "tayalisi",
+        "مسندالطيالسي",
+        "الطيالسي"
+      ],
+      "regexAliases": [
+        "t[aeiouy]*y[aeiouy]*l[aeiouy]*s[aeiouy]*"
+      ]
+    },
+    {
+      "id": "abuyaala",
+      "name": "Musnad Abu Ya'la",
+      "aliases": [
+        "abuyaala",
+        "مسندأبييعلى",
+        "أبويعلى",
+        "ابويعلى"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*s[aeiouy]*n[aeiouy]*d[aeiouy]*b[aeiouy]*y[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "id": "matalib",
+      "name": "Al-Matalib Al-Aliya",
+      "aliases": [
+        "matalib",
+        "المطالبالعالية",
+        "مطالب"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*t[aeiouy]*l[aeiouy]*b[aeiouy]*y[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tabarani-saghir",
+      "name": "Al-Mu'jam As-Saghir",
+      "aliases": [
+        "tabaranisaghir",
+        "المعجمالصغير",
+        "الطبرانيالصغير"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*s[aeiouy]*gh?[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tabarani-awsat",
+      "name": "Al-Mu'jam Al-Awsat",
+      "aliases": [
+        "tabaraniawsat",
+        "المعجمالأوسط",
+        "المعجمالاوسط",
+        "الطبرانيالأوسط"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*w[aeiouy]*s[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tabarani",
+      "name": "Al-Mu'jam Al-Kabir",
+      "aliases": [
+        "tabarani",
+        "المعجمالكبير",
+        "الطبراني",
+        "طبراني"
+      ],
+      "regexAliases": [
+        "[aeiouy]*t[aeiouy]*b[aeiouy]*r[aeiouy]*n[aeiouy]*",
+        "[aeiouy]*m[aeiouy]*j[aeiouy]*m[aeiouy]*k[aeiouy]*b[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "suyuti",
+      "name": "Suyuti",
+      "aliases": [
+        "suyuti",
+        "السيوطي",
+        "سيوطي"
+      ],
+      "regexAliases": [
+        "s[aeiouy]*y[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "id": "yawm-laylah",
+      "name": "Morning and Evening Routines by Nasai",
+      "aliases": [
+        "yawmlaylah",
+        "عملاليوموالليلة",
+        "اليوموالليلة"
+      ],
+      "regexAliases": [
+        "[aeiouy]*y[aeiouy]*w[aeiouy]*m[aeiouy]*l[aeiouy]*y[aeiouy]*l[aeiouy]*h[aeiouy]*"
+      ]
+    },
+    {
+      "id": "adhkar",
+      "name": "Book of Adhkar by Nawawi",
+      "aliases": [
+        "adhkar",
+        "الأذكار",
+        "الاذكار",
+        "اذكار"
+      ],
+      "regexAliases": [
+        "[aeiouy]*dh?[aeiouy]*k[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "mujtaba",
+      "name": "al-Mujtaba: Morning and Evening Daily Routines",
+      "aliases": [
+        "mujtaba",
+        "المجتبى",
+        "مجتبى"
+      ],
+      "regexAliases": [
+        "[aeiouy]*m[aeiouy]*j[aeiouy]*t[aeiouy]*b[aeiouy]*"
+      ]
+    },
+    {
+      "id": "mishkat_almasabih",
+      "name": "Mishkat Al-Masabih",
+      "aliases": [
+        "mishkatalmasabih",
+        "مشكاةالمصابيح",
+        "المشكاة",
+        "مشكاة"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*sh?[aeiouy]*k[aeiouy]*t[aeiouy]*"
+      ]
+    },
+    {
+      "id": "shuab",
+      "name": "Shuab al-Iman",
+      "aliases": [
+        "shuab",
+        "shuabaliman",
+        "شعبالإيمان",
+        "شعبالايمان",
+        "شعب"
+      ],
+      "regexAliases": [
+        "sh?[aeiouy]*b[aeiouy]*m[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "id": "bulugh_almaram",
+      "name": "Bulugh Al-Maram",
+      "aliases": [
+        "bulughalmaram",
+        "bam",
+        "bm",
+        "blgm",
+        "بلوغالمرام",
+        "المرام"
+      ],
+      "regexAliases": [
+        "b[aeiouy]*l[aeiouy]*gh?[aeiouy]*m[aeiouy]*r[aeiouy]*m[aeiouy]*"
+      ]
+    },
+    {
+      "id": "hisn",
+      "name": "Hisn al-Muslim (Fortress of the Muslim)",
+      "aliases": [
+        "hisn",
+        "hisnalmuslim",
+        "fortressofthemuslim",
+        "حصنالمسلم",
+        "حصن"
+      ],
+      "regexAliases": [
+        "h[aeiouy]*s[aeiouy]*n[aeiouy]*"
+      ]
+    },
+    {
+      "id": "virtues",
+      "name": "Special Virtues of the Qur'an's Chapters and Verses",
+      "aliases": [
+        "virtues",
+        "فضائلالقرآن",
+        "فضائلالقران",
+        "virtuesofthequran"
+      ],
+      "regexAliases": [
+        "v[aeiouy]*r[aeiouy]*th?[aeiouy]*s[aeiouy]*"
+      ]
+    }
+  ]
+}

@@ -123,6 +123,7 @@ These can be switched on or off in settings (**Command palette commands**):
 | `Convert Variants of RA used for the Sahaba to رَضِيَ ٱللَّٰهُ عَنْهُ` | Standardize "RA" and similar phrases for the Companions into Arabic |
 | `Check provider health`                                                | Ask every source if it's reachable and report any problems          |
 | `Toggle Text Conversions`                                              | Switch the text tidying above on or off, quickly                    |
+| `Toggle Quick Lens Lookup`                                             | Turn clickable reference previews on or off                         |
 | `Manage offline databases`                                             | Install or remove downloaded books                                  |
 | `Set Quran link website`                                               | Choose the website used for Ayah links                              |
 | `Set Hadith translation`                                               | Choose your preferred hadith translation                            |
@@ -134,7 +135,7 @@ These can be switched on or off in settings (**Command palette commands**):
 
 ## Settings and Shortcuts
 
-Settings sit in four tabs — **Providers**, **Formatting**, **Text Conversions**, and **General** — covering sources and translations, links, layout, copy behavior, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
+Settings sit in five tabs — **Providers**, **Formatting**, **Text Conversions**, **Quick Lens**, and **General** — covering sources and translations, links, layout, copy behavior, Quick Lens Lookup, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
 
 In plugin windows you can move around entirely from the keyboard:
 

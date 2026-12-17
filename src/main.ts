@@ -1,4 +1,4 @@
-import { Editor, MarkdownView, Modal, Notice, Platform, Plugin } from 'obsidian';
+import { Editor, MarkdownView, Modal, Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { ObsidianHttpClient } from './core/http';
 import { OperationManager } from './core/operation';
 import { mapWithConcurrency } from './core/fetch';
@@ -13,7 +13,7 @@ import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, 
 import { fetchHadithReferencesWithMisses, expandHadithReferences, assertHadithFetchLimit, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
 import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
-import { planSelectionInsertion, scanSelectedReferences, selectedReferenceIdentity, type ScannedReferenceToken, type SelectedReference, type SelectionLineTarget } from './parsing/selection-references';
+import { planSelectionInsertion, scanSelectedReferences, selectedReferenceIdentity, type ScannedReferenceToken, type SelectedReference, type SelectionEdit, type SelectionLineTarget } from './parsing/selection-references';
 import { calloutMarkdownForLineInsertion, ensureBlankLineAfterCallouts } from './core/callout-spacing';
 import { formatReferenceErrorCallout } from './core/selection-errors';
 import { hadithNavigationStep, hadithReferenceLabel, quranNavigationStep, quranReferenceLabel } from './core/reference-navigation';
@@ -49,7 +49,7 @@ import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOff
 import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
 import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, MAX_FETCH_LIMIT, type Settings } from './settings/model';
-import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewNavigation, type PreviewTarget } from './obsidian/modals';
+import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, ConfirmModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewNavigation, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
 import { SURAH_NAMES } from './core/quran';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from './core/tafsir';
@@ -57,12 +57,22 @@ import { COMMAND_DEFINITIONS, type CommandId } from './core/commands';
 import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
+import { createQuickLensExtension, type QuickLensHost } from './obsidian/quick-lens-extension';
+import type { QuickLensAction } from './core/quick-lens';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 interface HadithDebugItem { index:number; label:string; source:string; error?:unknown; }
 interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; }
 const EDITOR_ONLY_COMMANDS = new Set<CommandId>(['all-in-one','normalize-salutations','convert-ra']);
+const REFERENCE_DETECTION_URL='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/blob/main/docs/reference-detection.md';
+function referenceDetectionNotice(reference:string):DocumentFragment {
+  const fragment=createFragment();
+  fragment.append(`Failed to find reference ${reference}, see `);
+  const link=createEl('a',{text:'Reference detection',href:REFERENCE_DETECTION_URL,attr:{target:'_blank',rel:'noopener noreferrer'}});
+  fragment.append(link,' to understand usage');
+  return fragment;
+}
 const QURAN_PROVIDER_DEFAULTS: Record<string,[string,string]> = {
   'alquran-cloud':['en','en.hilali'], 'quran-unlocked':['en','hilali-khan'], 'quran-api':['en','eng-muhammadtaqiudd'],
   'quran-project':['en','en'], ummahapi:['en','sahih_international'], quranpedia:['en','1948'], quranenc:['en','english_hilali_khan'], tanzil:['en','en.hilali'],
@@ -162,6 +172,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private offlineStore!:ObsidianOfflineDatabaseStore; private offlineCatalogStore!:ObsidianOfflineCatalogStore;
   private hadithJsonBookCache!:ObsidianPersistentJsonStore; private hadithDatasetBookCache!:ObsidianPersistentJsonStore;
   private lastActiveEditor:Editor|null=null; private settingsSaveQueue:Promise<void>=Promise.resolve(); private settingsSaveTimer:number|null=null;
+  private quickLensToggled=false; private quickLensCollections:readonly CollectionDefinition[]=[]; private quickLensCollectionsFor='';
+  private quickLensCollectionsGeneration=0; private quickLensCollectionsLoading:Promise<void>|null=null;
+  private readonly quickLensRefreshListeners=new Set<()=>void>(); private readonly quickLensActiveEditors=new Set<object>();
+  private quickLensStatusEl:HTMLElement|null=null;
   private readonly ambientController=new AbortController(); private activeFetchProgress?:FetchProgressReporter;
   private hadithFetchGeneration=0; private tafsirProviderGeneration=0; private smartCatalogRetryAt=0;
   private readonly smartInstallRetryAt=new Map<string,number>();
@@ -213,6 +227,21 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       void this.offlineStore.installedIds().catch(error=>console.warn('[Quran Hadith Fetcher] Installed database index warm-up failed; it will be retried on demand.',error));
     });
     this.registerCommands();
+    this.registerEditorExtension(createQuickLensExtension(this.createQuickLensHost()));
+    if(!Platform.isMobile){
+      const status=this.addStatusBarItem();
+      status.addClass('qhf-quick-lens-status');
+      status.setAttr('role','button'); status.setAttr('tabindex','0');
+      setIcon(status,'search');
+      status.addEventListener('click',()=>this.promptDisableQuickLens());
+      status.addEventListener('keydown',event=>{
+        if(event.key!=='Enter' && event.key!==' ') return;
+        event.preventDefault(); this.promptDisableQuickLens();
+      });
+      this.quickLensStatusEl=status;
+      this.updateQuickLensStatus();
+    }
+    void this.refreshQuickLensCollections(true);
     this.addSettingTab(new FetcherSettingTab(this.app,this,()=>this.runHealthChecks()));
   }
   clearOfflineMemoryCache(): void { this.offlineStore.clearMemory(); }
@@ -237,6 +266,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.commandModals.clear();
     if(this.settingsSaveTimer!==null){ this.flushScheduledSettingsSave(); void this.saveSettings().catch(error=>console.warn('[Quran Hadith Fetcher] Settings write failed during unload.',error)); }
     this.ambientController.abort(); resetAccessKeysEnabled();
+    this.quickLensRefreshListeners.clear(); this.quickLensActiveEditors.clear();
+    this.quickLensStatusEl?.remove(); this.quickLensStatusEl=null;
   }
   async listQuranTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>{ return this.registry.getQuran(providerId).listTranslations({signal:signal ?? this.ambientController.signal}); }
   async listHadithTranslations(providerId:string, signal?:AbortSignal):Promise<TranslationDefinition[]>{ return this.registry.getHadith(providerId).listTranslations({signal:signal ?? this.ambientController.signal}); }
@@ -285,6 +316,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const s=this.pluginSettings;
     s.hadithProvider=id; s.hadithLanguage='en'; s.hadithTranslation=id==='hadith-api' ? 'eng' : 'en';
     await this.saveSettings();
+    this.quickLensCollections=[]; this.notifyQuickLensChanged();
+    await this.refreshQuickLensCollections(true);
   }
   quranFootnotesSupported():boolean { return this.registry.getQuran(this.pluginSettings.quranProvider).capabilities.quranFootnotes===true; }
   private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
@@ -504,6 +537,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       case 'fetch-hadith': { const editor=this.getInsertionEditor(); if(editor) await this.insertHadith(editor); else new Notice('Open a note to fetch Hadith.'); return; }
       case 'fetch-selected-preview': { const editor=this.getInsertionEditor(); if(editor) await this.previewSelectedReferences(editor); else new Notice('Open a note to preview selected references.'); return; }
       case 'fetch-selected-insert': { const editor=this.getInsertionEditor(); if(editor) await this.insertSelectedReferences(editor); else new Notice('Open a note to insert selected references.'); return; }
+      case 'toggle-quick-lens': {
+        if(!this.pluginSettings.quickLensEnabled){
+          this.pluginSettings.quickLensEnabled=true; this.quickLensToggled=true;
+          if(this.quickLensCollections.length===0) await this.refreshQuickLensCollections(true);
+          await this.saveSettings(); this.refreshQuickLens();
+          new Notice('Quick Lens Lookup enabled and active.'); return;
+        }
+        this.quickLensToggled=!this.quickLensToggled;
+        if(this.quickLensToggled && this.quickLensCollections.length===0) await this.refreshQuickLensCollections(true);
+        this.refreshQuickLens();
+        new Notice(this.quickLensToggled ? 'Quick Lens Lookup: Active' : 'Quick Lens Lookup: Off');
+        return;
+      }
       case 'all-in-one': { const editor=this.getActiveEditor(); if(editor) await this.openAllInOne(editor); return; }
       case 'all-in-one-tab': return this.openAllInOneTab();
       case 'set-quran-provider': return this.pickProvider('quran');
@@ -880,12 +926,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     try { collections=await this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal}); }
     catch(error){ if(!signal.aborted) new Notice(errorToNotice(error)); }
     if(signal.aborted) return null;
-    const tokensByLine=lines.map(line=>scanSelectedReferences(line.selectedText,collections));
+    const tokensByLine=lines.map(line=>scanSelectedReferences(line.selectedText,collections,this.pluginSettings.referenceMatcher));
     const references:SelectedReference[]=[];
     for(const tokens of tokensByLine) for(const token of tokens) for(const reference of token.references) references.push(reference);
     const entries=this.selectedEntries(references);
     if(!entries.length){
-      new Notice('No reference found. See docs/selected-references.md for examples and syntax.');
+      const reference=lines.map(line=>line.selectedText.trim()).filter(Boolean).join(' / ') || 'the selected text';
+      new Notice(referenceDetectionNotice(reference),10000);
       return null;
     }
     return {lines,tokensByLine,entries,collections};
@@ -1096,16 +1143,93 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(!this.operations.isCurrent(operation.id)) return;
     const blocks=new Map(scanned.entries.map(entry=>[entry.identity,entry.block ?? '']));
     const edits=planSelectionInsertion(scanned.lines,scanned.tokensByLine,blocks);
+    this.applySelectionEdits(editor,scanned.lines,edits);
+  }
+  private applySelectionEdits(editor:Editor, lines:readonly SelectionLineTarget[], edits:readonly SelectionEdit[]):void {
     for(const edit of [...edits].sort((a,b)=>b.lineIndex-a.lineIndex)){
-      const line=scanned.lines.find(item=>item.lineIndex===edit.lineIndex);
+      const line=lines.find(item=>item.lineIndex===edit.lineIndex);
       if(!line) continue;
-      const nextLine=scanned.lines.find(item=>item.lineIndex===edit.lineIndex+1);
+      const nextLine=lines.find(item=>item.lineIndex===edit.lineIndex+1);
       const nextLineIsBlank=nextLine ? nextLine.fullLine.trim()===''
         : edit.lineIndex+1<editor.lineCount() && editor.getLine(edit.lineIndex+1).trim()==='';
       const markdown=calloutMarkdownForLineInsertion(edit.markdown,nextLineIsBlank);
       if(edit.action==='replace') editor.replaceRange(markdown,{line:edit.lineIndex,ch:0},{line:edit.lineIndex,ch:line.fullLine.length});
       else editor.replaceRange(`\n${markdown}`,{line:edit.lineIndex,ch:line.fullLine.length});
     }
+  }
+  private createQuickLensHost():QuickLensHost {
+    return {
+      getConfig:()=>({ enabled:this.pluginSettings.quickLensEnabled, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
+      onActiveChange:(source,active)=>this.setQuickLensEditorActive(source,active),
+      onLookup:(editor,lineIndex,token,action)=>this.runQuickLensLookup(editor,lineIndex,token,action),
+      subscribe:listener=>{ this.quickLensRefreshListeners.add(listener); return ()=>{ this.quickLensRefreshListeners.delete(listener); }; },
+    };
+  }
+  private async refreshQuickLensCollections(force=false):Promise<void> {
+    const providerId=this.pluginSettings.hadithProvider;
+    if(!force && this.quickLensCollectionsFor===providerId && (this.quickLensCollectionsLoading || this.quickLensCollections.length)) {
+      if(this.quickLensCollectionsLoading) await this.quickLensCollectionsLoading;
+      return;
+    }
+    const generation=++this.quickLensCollectionsGeneration; this.quickLensCollectionsFor=providerId;
+    let task!:Promise<void>;
+    task=(async()=>{
+      try {
+        const collections=await this.listHadithCollections(this.ambientController.signal);
+        if(generation!==this.quickLensCollectionsGeneration || this.pluginSettings.hadithProvider!==providerId) return;
+        this.quickLensCollections=collections; this.notifyQuickLensChanged();
+      } catch {
+        if(generation===this.quickLensCollectionsGeneration){ this.quickLensCollections=[]; this.notifyQuickLensChanged(); }
+      } finally {
+        if(this.quickLensCollectionsLoading===task) this.quickLensCollectionsLoading=null;
+      }
+    })();
+    this.quickLensCollectionsLoading=task; await task;
+  }
+  private notifyQuickLensChanged():void {
+    for(const listener of [...this.quickLensRefreshListeners]){ try{ listener(); }catch{ /* keep other editors refreshed */ } }
+  }
+  refreshQuickLens():void {
+    if(!this.pluginSettings.quickLensEnabled) this.quickLensToggled=false;
+    this.notifyQuickLensChanged(); this.updateQuickLensStatus();
+  }
+  private setQuickLensEditorActive(source:object, active:boolean):void {
+    if(active) this.quickLensActiveEditors.add(source); else this.quickLensActiveEditors.delete(source);
+    this.updateQuickLensStatus();
+  }
+  private updateQuickLensStatus():void {
+    const status=this.quickLensStatusEl; if(!status) return;
+    const active=this.pluginSettings.quickLensEnabled && (this.quickLensToggled || this.quickLensActiveEditors.size>0);
+    status.toggleClass('qhf-hidden',!active);
+    status.setAttr('title',active ? 'Quick Lens Lookup is active. Click to disable.' : '');
+    status.setAttr('aria-label',active ? 'Quick Lens Lookup is active. Click to disable.' : 'Quick Lens Lookup');
+  }
+  private promptDisableQuickLens():void {
+    this.openCommandModal('quick-lens-disable',new ConfirmModal(this.app,'Disable Quick Lens Lookup?','Quick Lens Lookup is active. Do you want to disable it?','Disable',()=>{ void this.disableQuickLens(); }));
+  }
+  private async disableQuickLens():Promise<void> {
+    this.pluginSettings.quickLensEnabled=false; this.quickLensToggled=false;
+    await this.saveSettings(); this.refreshQuickLens();
+    new Notice('Quick Lens Lookup disabled.');
+  }
+  private async runQuickLensLookup(editor:Editor, lineIndex:number, token:ScannedReferenceToken, action:QuickLensAction):Promise<void> {
+    const fullLine=editor.getLine(lineIndex); if(fullLine===undefined) return;
+    const references=token.references; if(!references.length) return;
+    const entries=this.selectedEntries(references); if(!entries.length) return;
+    const collections=[...this.quickLensCollections];
+    const opts={quran:this.pluginSettings.lastQuranOptions,hadith:this.pluginSettings.lastHadithOptions};
+    const operation=this.operations.begin();
+    if(action==='preview'){
+      editor.setCursor({line:lineIndex,ch:Math.min(fullLine.length,token.end)});
+      await this.renderSelectedPreview(editor,references,collections,opts,operation.id,operation.signal);
+      return;
+    }
+    await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal);
+    if(!this.operations.isCurrent(operation.id)) return;
+    const blocks=new Map(entries.map(entry=>[entry.identity,entry.block ?? '']));
+    const lines:SelectionLineTarget[]=[{lineIndex,fullLine,selectedText:fullLine,selectionStartCh:0}];
+    const edits=planSelectionInsertion(lines,[[token]],blocks);
+    this.applySelectionEdits(editor,lines,edits);
   }
   private async insertHadith(editor:Editor):Promise<void> {
     const operation=this.operations.begin(), selectedRefs=parseHadithReferences(editor.getSelection()), provider=this.registry.getHadith(this.pluginSettings.hadithProvider);

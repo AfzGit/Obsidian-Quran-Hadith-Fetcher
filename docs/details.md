@@ -89,9 +89,9 @@ number. Provider-specific behavior worth knowing:
 Each provider section under **Settings → Providers** also has a download row
 for the current selection: download the selected Quran provider's Arabic text
 and translation, the complete Hadith catalog of the selected provider in the
-selected language, or the selected Tafsir. The row lists what is downloaded
-and what is missing, updates when provider settings change, and shows
-Reinstall and Remove buttons once installed.
+selected language, or the selected Tafsir. The row updates when provider settings change, shows Reinstall and Remove
+buttons once installed, and has a **View Downloaded/Missing files** button
+listing what is downloaded and what is missing.
 
 New installs use Al Quran Cloud and hadith-api. English is the default
 translation language; Hilali-Khan is preferred for Quran where available.
@@ -348,6 +348,39 @@ Qur'an and Hadith, navigation controls such as Go to, Previous/Next, range
 controls, and Back are disabled while Copy and Insert remain available.
 **Directly Fetch and Insert Selected References** skips the preview and
 applies the insertion rules described in [selected references](selected-references.md).
+
+**Quick Lens Lookup** has its own **Quick Lens** settings tab with separate
+controls: enable or disable it, choose the modifier key (`Only by command`,
+`Ctrl`, `Alt`, or `Alt + Ctrl`), and choose the action (`Preview` or
+`Insert`). `Only by command` and `Alt + Ctrl` always use Preview and hide the
+Action setting. While Quick Lens is enabled, holding the chosen modifier
+underlines and highlights recognized references in the editor; with **Only by
+command**, the **Toggle Quick Lens Lookup** command turns Quick Lens on or
+off. Clicking a highlighted reference previews or inserts it using
+the same preview, formatting, and replace-line/insert-below behavior as the
+selected-reference commands. The highlight extends around the reference over
+up to two surrounding spaces without underlining nearby text. Hovering a
+highlight shows a tooltip such as **Click to preview Sahih Al-Bukhari:1** or
+**Click to insert Surah Al-Baqarah, 2:255**. Quick Lens **Appearances** settings (below a divider in the Quick Lens tab)
+let you customize **Recognized text color** (unset by default, inheriting the
+Obsidian theme), **Underline** (on by default), **Bold** (off), and
+**Background** (on by default). Colors can be reset with a reset icon; underline
+inherits the text color and there is no separate underline color. When active, a colored magnifying-glass icon
+appears in the status bar; clicking it asks whether to disable Quick Lens
+Lookup.
+
+The **Reference aliases** row in the Quick Lens tab opens the editable
+Surah/Hadith alias table. Each row has the name, assigned aliases, and an
+**Edit** button. Conflicts are highlighted red with a hover explanation. The
+**Reference aliases JSON** row directly below provides JSON import/export.
+The edit modal lets you add aliases as a list with **Add alias**, pressing
+Enter creates the next input for continuous entry, and comma-separated input
+is normalized to clean `alias, alias` form. Tick **Regex** beside an input to
+add it as a regular-expression alias instead of a literal alias; regex
+aliases are shown as `/pattern/`, exported under `regexAliases`, and must
+match the complete clean word before `:`—spaces, quotes, and other symbols
+break the match. Previous/Next moves between entries without leaving the
+editor.
 
 Lists used to choose providers, translations, Surahs, or Hadith collections
 support the arrow keys plus **Ctrl+J/K** and **Alt+J/K** to move the
