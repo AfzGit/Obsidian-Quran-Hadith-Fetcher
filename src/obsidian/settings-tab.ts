@@ -13,6 +13,7 @@ import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon } from './icons';
 import { addDropdown, addSettingButton, addText, addTextArea, addToggle, createButton, createSetting, errorText } from './ui';
 import { setDebugLoggingEnabled } from '../core/debug';
+import { COPY_BEHAVIOR_OPTIONS, isCopyBehavior } from '../core/copy';
 const QURAN_PROVIDERS={'alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
 const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (December dataset)'};
 const CALLOUT_TYPES={none:'None',quote:'Quote',note:'Note',abstract:'Abstract',info:'Info',todo:'Todo',tip:'Tip',success:'Success',question:'Question',warning:'Warning',failure:'Failure',danger:'Danger',bug:'Bug',example:'Example',cite:'Cite',custom:'Custom'};
@@ -322,7 +323,10 @@ export class FetcherSettingTab extends PluginSettingTab {
     },{desc:'Choose how backticks in inserted Quran and Hadith text are handled, so transliteration marks do not look like Markdown code syntax.'});
     this.renderCalloutSetting(containerEl,'Callout style','Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.','callout','customCalloutType');
     this.renderCalloutSetting(containerEl,'Footnotes callout style','Choose the callout used for the Footnotes block.','footnoteCallout','footnoteCustomCalloutType');
-    this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType'); }
+    this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType');
+    addDropdown(containerEl,'Copy behavior',COPY_BEHAVIOR_OPTIONS,this.plugin.pluginSettings.copyBehavior,async v=>{
+      if(isCopyBehavior(v)) this.plugin.pluginSettings.copyBehavior=v; await this.plugin.saveSettings();
+    },{desc:'Choose how the preview Copy button works. “Copy without callout” removes callouts, quote markers, and other Obsidian Markdown syntax so the text can be pasted into apps that do not support Markdown. “Add Copy (clean) button” keeps the normal Copy button and shows an extra clean-copy button. “Right-click Copy without callout” makes right-clicking Copy strip the markup without closing the preview.'}); }
   private renderCalloutSetting(containerEl:HTMLElement,name:string,description:string,styleKey:'callout'|'footnoteCallout'|'tafsirCallout',customKey:'customCalloutType'|'footnoteCustomCalloutType'|'tafsirCustomCalloutType'):void {
     const formatting=this.plugin.pluginSettings.formatting;
     addDropdown(containerEl,name,CALLOUT_TYPES,formatting[styleKey],async v=>{

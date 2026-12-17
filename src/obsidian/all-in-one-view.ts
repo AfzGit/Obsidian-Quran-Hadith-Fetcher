@@ -9,7 +9,8 @@ import { createButton, errorText, normalizeRangeInput } from './ui';
 import {
   populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane, setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
-import { createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 export interface AllInOneViewState { tab:'quran'|'hadith'; surah:number; ayah:string; book:string; reference:string; }
 export interface AllInOneHadithCapabilities { arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean; }
@@ -19,7 +20,7 @@ export interface AllInOneViewHost {
   quranProviders():ReadonlyArray<{id:string;name:string}>; hadithProviders():ReadonlyArray<{id:string;name:string}>;
   tafsirProviders():ReadonlyArray<{id:string;name:string}>; quranProviderId():string; hadithProviderId():string; quranLanguage():string;
   hadithLanguage():string; tafsirProviderId():string; tafsirId():string; tafsirLanguage():string;
-  quranFootnotesSupported():boolean; debugMode():boolean; accessKeysEnabled():boolean; setQuranProvider(id:string):Promise<void>;
+  quranFootnotesSupported():boolean; debugMode():boolean; accessKeysEnabled():boolean; copyBehavior():CopyBehavior; setQuranProvider(id:string):Promise<void>;
   setHadithProvider(id:string):Promise<void>; setTafsirProvider(id:string):Promise<void>;
   setTafsirLanguage(id:string,language:string):Promise<void>; listTafsirs(providerId:string,signal:AbortSignal):Promise<TafsirDefinition[]>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>; hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
@@ -123,6 +124,10 @@ export class AllInOneView extends ItemView {
   private renderPreview(parent:HTMLElement):void{
     const header=parent.createDiv({cls:'qhf-aio-preview-header'}); header.createEl('strong',{text:'Preview'});
     createRenderedViewToggle(header,this.renderedView,value=>{void this.setRenderedView(value);});
+    const behavior=this.host.copyBehavior();
+    const copyTitle=behavior==='without-callout' ? 'Copy without callout. Right-click to copy without callout without closing anything.'
+      : behavior==='right-click-clean' ? 'Copy to clipboard. Right-click to copy without callout without closing anything.'
+      : 'Copy to clipboard. Right-click to copy without closing anything.';
     const preview=createPreviewSection({
       parent, rows:24, value:this.markdown, placeholder:'Fetch a reference to see the preview.', actionsClass:'qhf-modal-actions qhf-aio-preview-actions',
       onInput:textarea=>{
@@ -134,9 +139,9 @@ export class AllInOneView extends ItemView {
         onIncreaseRange:()=>{this.previewNavigation.onIncreaseRange?.();}, getShiftPrevious:()=>this.previewNavigation.onShiftPrevious,
         getShiftNext:()=>this.previewNavigation.onShiftNext, getDecreaseBy5:()=>this.previewNavigation.onDecreaseRangeBy5,
         getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5, onBack:()=>{this.previewNavigation.onBack?.();},
-        onCopy:()=>{void this.copyMarkdown();}, onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
-        copyTitle:'Copy to clipboard. Right-click to copy without closing anything.', alwaysBackButton:true,
-      }, }); this.preview=preview; this.syncNavigation(); this.updatePreviewActions();
+        onCopy:action=>{void this.copyMarkdown(action.clean);}, onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
+        copyTitle, getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
+      }, }); this.preview=preview; this.syncNavigation(); syncPreviewCopyControls(preview,behavior); this.updatePreviewActions();
     if(this.renderedView) void this.setRenderedView(true); }
   private applyMarkdown(markdown:string):void{
     if(this.closed || markdown===this.markdown) return; this.markdown=markdown;
@@ -147,7 +152,7 @@ export class AllInOneView extends ItemView {
     if(this.preview) this.preview.goToInput.value=navigation.currentReference ?? ''; this.syncNavigation(); }
   private syncNavigation():void{ if(this.preview) syncPreviewNavigation(this.preview,this.previewNavigation,true); }
   private updatePreviewActions():void{
-    if(!this.preview) return; const enabled=this.markdown.length>0; this.preview.insertButton.disabled=!enabled; this.preview.copyButton.disabled=!enabled; }
+    if(!this.preview) return; const enabled=this.markdown.length>0; this.preview.insertButton.disabled=!enabled; this.preview.copyButton.disabled=!enabled; this.preview.copyCleanButton.disabled=!enabled; }
   private clearPreview():void{
     // Any render already in flight belongs to the cleared content.
     this.renderGeneration++; this.markdown='';
@@ -168,10 +173,12 @@ export class AllInOneView extends ItemView {
     finally{ previous.unload(); }
     if(generation!==this.renderGeneration){ if(this.renderComponent===component) container.empty(); }
   }
-  private async copyMarkdown():Promise<void>{
+  private async copyMarkdown(clean:boolean):Promise<void>{
     try{
-      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.'); await navigator.clipboard.writeText(this.preview?.textarea.value ?? this.markdown);
-      new Notice('Copied to clipboard.');
+      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+      const source=this.preview?.textarea.value ?? this.markdown;
+      await navigator.clipboard.writeText(clean ? markdownToPlainText(source) : source);
+      new Notice(clean ? 'Copied without callout.' : 'Copied to clipboard.');
     }catch{ new Notice('Could not copy to clipboard.'); }
   }
   private async fetchCurrent():Promise<void>{

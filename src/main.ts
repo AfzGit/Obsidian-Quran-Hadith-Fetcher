@@ -591,7 +591,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       saveQuranOptions:async options=>{ this.saveLastOptionsSoon('quran',options); }, saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
       listCollections:signal=>this.listHadithCollections(signal), quranProviders:()=>this.providerOptions('quran'), hadithProviders:()=>this.providerOptions('hadith'), tafsirProviders:()=>this.providerOptions('tafsir'),
       quranProviderId:()=>s().quranProvider, hadithProviderId:()=>s().hadithProvider, quranLanguage:()=>s().quranLanguage, hadithLanguage:()=>s().hadithLanguage,
-      tafsirProviderId:()=>s().tafsirProvider, tafsirId:()=>s().tafsirId, tafsirLanguage:()=>s().tafsirLanguage, quranFootnotesSupported:()=>this.quranFootnotesSupported(), debugMode:()=>s().debugMode, accessKeysEnabled:()=>s().accessKeysEnabled,
+      tafsirProviderId:()=>s().tafsirProvider, tafsirId:()=>s().tafsirId, tafsirLanguage:()=>s().tafsirLanguage, quranFootnotesSupported:()=>this.quranFootnotesSupported(), debugMode:()=>s().debugMode, accessKeysEnabled:()=>s().accessKeysEnabled, copyBehavior:()=>s().copyBehavior,
       setQuranProvider:id=>this.setQuranProvider(id), setHadithProvider:id=>this.setHadithProvider(id), setTafsirProvider:id=>this.setTafsirProvider(id),
       setTafsirLanguage:(id,language)=>this.setTafsirLanguage(id,language), listTafsirs:(providerId,signal)=>this.listTafsirs(providerId,signal), hadithCapabilities:collections=>this.hadithUiCapabilities(collections),
       fetchQuran:async(reference,options,target,back)=>{ const operation=this.operations.begin(); await this.fetchAndInsertQuran(null,reference,operation.id,operation.signal,options,target,back); },
@@ -750,7 +750,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }
         markdown=this.prependDebugCallout(markdown,debugLines);
       }
-      const modal=preview ?? new PreviewModal(this.app,markdown,edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); });
+      const modal=preview ?? new PreviewModal(this.app,markdown,edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
       modal.setMarkdown(markdown);
       const navigationStep=quranNavigationStep(ref), currentOperation=()=>this.operations.isCurrent(id) ? {id,signal} : this.operations.begin();
       const navigate=(next:QuranReference)=>{ const operation=currentOperation(); void this.fetchAndInsertQuran(editor,next,operation.id,operation.signal,opts,modal,back); };
@@ -1015,7 +1015,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const sections=new Map<number,string>();
       items.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({ collectionName:this.hadithCollectionName(collections,reference.collectionId), referenceLabel:hadithReferenceLabel([reference]), url:resolveResourceUrl(reference) })));
       const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
-      const target=preview ?? new PreviewModal(this.app,compose(),edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); });
+      const target=preview ?? new PreviewModal(this.app,compose(),edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
       modal=target; target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back}));
       if(preview) target.setMarkdown(compose()); else this.openCommandModal('hadith-flow',target as PreviewModal);
       if(!isCurrent()) return;

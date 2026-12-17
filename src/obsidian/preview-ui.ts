@@ -1,15 +1,18 @@
 import { setIcon } from 'obsidian';
+import type { CopyBehavior } from '../core/copy';
 import { createButton, createIconSpanButton } from './ui';
 export interface PreviewNavigationState {
   onBack?:()=>void; onPrevious?:()=>void; onNext?:()=>void; onDecreaseRange?:()=>void; onIncreaseRange?:()=>void; onGoTo?:(reference:string)=>void; }
+export interface PreviewCopyAction { clean:boolean; fromContextMenu:boolean; }
 export interface PreviewElements {
   textarea:HTMLTextAreaElement; renderedEl:HTMLElement; goToRow:HTMLElement; goToInput:HTMLInputElement;
   rangeActions:HTMLElement; decreaseRangeButton:HTMLButtonElement; increaseRangeButton:HTMLButtonElement;
-  previousButton:HTMLButtonElement; nextButton:HTMLButtonElement; backButton?:HTMLButtonElement; copyButton:HTMLButtonElement; insertButton:HTMLButtonElement; }
+  previousButton:HTMLButtonElement; nextButton:HTMLButtonElement; backButton?:HTMLButtonElement;
+  copyButton:HTMLButtonElement; copyCleanButton:HTMLButtonElement; insertButton:HTMLButtonElement; }
 export interface PreviewActionHandlers {
   onGoTo:(value:string)=>void; onPrevious:()=>void; onNext:()=>void; onDecreaseRange:()=>void; onIncreaseRange:()=>void;
   getShiftPrevious?:()=>(()=>void)|undefined; getShiftNext?:()=>(()=>void)|undefined; getDecreaseBy5?:()=>(()=>void)|undefined; getIncreaseBy5?:()=>(()=>void)|undefined;
-  onBack?:()=>void; onCopy:(fromContextMenu:boolean)=>void; onInsert:()=>void; copyTitle:string; alwaysBackButton?:boolean; }
+  onBack?:()=>void; onCopy:(action:PreviewCopyAction)=>void; onInsert:()=>void; copyTitle:string; getCopyBehavior?:()=>CopyBehavior; alwaysBackButton?:boolean; }
 export interface PreviewSectionConfig {
   parent:HTMLElement; rows:number; value:string; placeholder?:string; goToValue?:string; actionsClass?:string;
   handlers:PreviewActionHandlers; onInput:(textarea:HTMLTextAreaElement)=>void; }
@@ -18,6 +21,8 @@ export function createRenderedViewToggle(parent:HTMLElement, checked:boolean, on
   const label=parent.createEl('label',{cls:'qhf-aio-rendered-toggle'}); const checkbox=label.createEl('input',{type:'checkbox'});
   checkbox.checked=checked; checkbox.onchange=()=>onChange(checkbox.checked); setIcon(label.createSpan({cls:'qhf-inline-icon'}),'eye'); label.createSpan({text:'Rendered view'});
   return checkbox; }
+export function syncPreviewCopyControls(elements:Pick<PreviewElements,'copyCleanButton'>, behavior:CopyBehavior):void {
+  elements.copyCleanButton.toggleClass('qhf-hidden',behavior!=='clean-button'); }
 function secondaryAction(event:MouseEvent, getAction?:()=>(()=>void)|undefined):void {
   const action=getAction?.();
   if(!action) return; event.preventDefault(); action(); }
@@ -43,9 +48,18 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   const nextButton=createIconSpanButton(nav,'Next','chevron-right',()=>handlers.onNext(), {cls:'qhf-preview-nav-button',title:'Next. Right-click to shift the whole range one step forward.'});
   nextButton.oncontextmenu=event=>secondaryAction(event,handlers.getShiftNext); let backButton:HTMLButtonElement|undefined;
   if(handlers.onBack || handlers.alwaysBackButton) backButton=createButton(row,'Back','arrow-left',()=>handlers.onBack?.());
-  const copyButton=createButton(row,'Copy','copy',()=>handlers.onCopy(false)); copyButton.setAttribute('title',handlers.copyTitle);
-  copyButton.oncontextmenu=event=>{ event.preventDefault(); handlers.onCopy(true); }; const insertButton=createButton(row,'Insert','check',()=>handlers.onInsert(),{cta:true});
-  return {textarea,renderedEl,goToRow,goToInput,rangeActions,decreaseRangeButton,increaseRangeButton,previousButton,nextButton,backButton,copyButton,insertButton}; }
+  const behavior=handlers.getCopyBehavior?.() ?? 'default';
+  const normalCopyClean=behavior==='without-callout';
+  const copyButton=createButton(row,'Copy','copy',()=>handlers.onCopy({clean:normalCopyClean,fromContextMenu:false}));
+  copyButton.setAttribute('title',handlers.copyTitle);
+  copyButton.oncontextmenu=event=>{ event.preventDefault(); handlers.onCopy({clean:behavior==='without-callout' || behavior==='right-click-clean',fromContextMenu:true}); };
+  const copyCleanButton=createButton(row,'Copy (clean)','copy',()=>handlers.onCopy({clean:true,fromContextMenu:false}),
+    {title:'Copy without callouts or Markdown formatting. Right-click to copy without closing.'});
+  copyCleanButton.oncontextmenu=event=>{ event.preventDefault(); handlers.onCopy({clean:true,fromContextMenu:true}); };
+  const insertButton=createButton(row,'Insert','check',()=>handlers.onInsert(),{cta:true});
+  const elements={textarea,renderedEl,goToRow,goToInput,rangeActions,decreaseRangeButton,increaseRangeButton,previousButton,nextButton,backButton,copyButton,copyCleanButton,insertButton};
+  syncPreviewCopyControls(elements,behavior);
+  return elements; }
 export function syncPreviewNavigation(elements:PreviewElements, navigation:PreviewNavigationState, includeBack=false):void {
   elements.previousButton.toggleClass('qhf-hidden',!navigation.onPrevious); elements.nextButton.toggleClass('qhf-hidden',!navigation.onNext);
   elements.rangeActions.toggleClass('qhf-hidden',!navigation.onDecreaseRange && !navigation.onIncreaseRange);
