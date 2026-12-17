@@ -73,6 +73,18 @@ function prepareQuranFootnotes(result: QuranResult): QuranFootnoteOutput {
     } byAyah.set(ayah.reference.startAyah, map);
   } return { byAyah, footnotes };
 }
+interface TafsirTextGroup { start: number; end: number; text: string; }
+function groupTafsirText(ayahs: NonNullable<QuranResult['tafsir']>['ayahs']): TafsirTextGroup[] {
+  const groups: TafsirTextGroup[] = [];
+  for (const ayah of ayahs) {
+    const text = ayah.text; if (!text) continue;
+    const start = ayah.reference.startAyah, end = ayah.reference.endAyah ?? start;
+    const last = groups[groups.length - 1];
+    if (last && last.text === text) { last.end = Math.max(last.end, end); continue; }
+    groups.push({ start, end, text });
+  }
+  return groups;
+}
 function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: FormatOptions & { quranFootnotes?: boolean; tafsir?: boolean; }): string[] {
   const base: QuranRangeBase = options.quranRangeBase ?? 'line-by-line';
   const isRange = result.reference.startAyah !== result.reference.endAyah;
@@ -171,28 +183,21 @@ function quranBlockText(result: QuranResult, cfg: FormattingConfig, options: For
       for (const footnote of footnoteOutput.footnotes) lines.push(`${prefix}- [${footnote.number}]: ${footnote.text}`);
     }
   } const tafsir = result.tafsir;
-  if (options.tafsir && tafsir && tafsir.ayahs.some(ayah => ayah.text)) {
-    const withText = tafsir.ayahs.filter((ayah): ayah is typeof ayah & { text: string } => Boolean(ayah.text));
-    const label = result.reference.startAyah === result.reference.endAyah
-      ? `${result.reference.surah}:${result.reference.startAyah}`
-      : `${result.reference.surah}:${result.reference.startAyah}-${result.reference.endAyah}`;
-    const title = `${tafsir.name}, ${label}`;
-    const addText = (text: string, prefix: string) => {
-      const textLines = text.split('\n'); textLines.forEach((line, index) => {
-        lines.push(`${prefix}${line}`.trimEnd());
-        if (index < textLines.length - 1) lines.push(prefix.trimEnd());
-      });
-    };
-    const sameText = withText.length === 1 || withText.every(ayah => ayah.text === withText[0]!.text);
-    if (cfg.callout === 'none') {
-      if (sameText) { lines.push('', title); addText(withText[0]!.text, ''); }
-      else for (const ayah of withText) { lines.push('', `${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`); addText(ayah.text, ''); }
-    } else if (sameText) {
-      lines.push(separator, nestedCalloutLine(cfg.tafsirCallout, cfg.tafsirCustomCalloutType, title, '>> '));
-      addText(withText[0]!.text, '>> ');
-    } else { for (const ayah of withText) {
-        lines.push(separator, nestedCalloutLine(cfg.tafsirCallout, cfg.tafsirCustomCalloutType, `${tafsir.name}, ${result.reference.surah}:${ayah.reference.startAyah}`, '>> '));
-        addText(ayah.text, '>> ');
+  if (options.tafsir && tafsir) {
+    const groups = groupTafsirText(tafsir.ayahs);
+    if (groups.length) {
+      const addText = (text: string, prefix: string) => {
+        const textLines = text.split('\n'); textLines.forEach((line, index) => {
+          lines.push(`${prefix}${line}`.trimEnd());
+          if (index < textLines.length - 1) lines.push(prefix.trimEnd());
+        });
+      };
+      for (const group of groups) {
+        const range = group.start === group.end ? String(group.start) : `${group.start}-${group.end}`;
+        const title = `${tafsir.name}, ${result.reference.surah}:${range}`;
+        if (cfg.callout === 'none') { lines.push('', title); addText(group.text, ''); continue; }
+        lines.push(separator, nestedCalloutLine(cfg.tafsirCallout, cfg.tafsirCustomCalloutType, title, '>> '));
+        addText(group.text, '>> ');
       }
     }
   } return lines;

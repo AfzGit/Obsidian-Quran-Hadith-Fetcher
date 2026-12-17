@@ -11,7 +11,7 @@ test('Quran range preserves requested block order',()=>{const out=formatQuran(q,
 test('Quran formatting appends Tafsir and configurable footnote callouts',()=>{
   const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[{reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Explanation one.'}],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
   const out=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'abstract'},{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
-  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-257/);
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255/);
   assert.match(out,/>> Explanation one\./);
   const custom=formatQuran(result,{...DEFAULT_FORMATTING,tafsirCallout:'custom',tafsirCustomCalloutType:'study'},{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(custom,/\[!Study\] Tafsir Ibn Kathir/);
@@ -44,6 +44,43 @@ test('Quran Tafsir keeps every ayah when callouts are disabled',()=>{
   const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
   assert.match(out,/Tafsir Ibn Kathir, 2:255\nFirst explanation\./);
   assert.match(out,/Tafsir Ibn Kathir, 2:256\nSecond explanation\./);
+});
+
+test('Quran Tafsir merges repeated text across consecutive ayahs into one range callout',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Shared explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Shared explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:257,endAyah:257},text:'Different explanation.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-256\n>> Shared explanation\./);
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:257\n>> Different explanation\./);
+  assert.equal(out.match(/Shared explanation\./g)?.length,1);
+  assert.doesNotMatch(out,/Tafsir Ibn Kathir, 2:256\n/u);
+});
+
+test('Quran Tafsir shows one range callout when every ayah shares the same text',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Shared explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Shared explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:257,endAyah:257},text:'Shared explanation.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-257\n>> Shared explanation\./);
+  assert.equal(out.match(/\[!Abstract\]/g)?.length,1);
+  const plain=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(plain,/Tafsir Ibn Kathir, 2:255-257\nShared explanation\./);
+  assert.equal(plain.match(/Shared explanation\./g)?.length,1);
+});
+
+test('Quran Tafsir groups repeated text into ranges when callouts are disabled',()=>{
+  const result:QuranResult={...q,tafsir:{kind:'tafsir',reference:q.reference,name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Shared explanation.'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},text:'Shared explanation.'},
+  ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}}};
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'none'},{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(out,/Tafsir Ibn Kathir, 2:255-256\nShared explanation\./);
+  assert.equal(out.match(/Shared explanation\./g)?.length,1);
 });
 
 test('Quran footnotes use the configured callout style',()=>{
