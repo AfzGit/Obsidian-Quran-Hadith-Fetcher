@@ -1,6 +1,8 @@
 export const COMMAND_DEFINITIONS = [
   { id:'fetch-quran', name:'Fetch Quran', defaultEnabled:true },
   { id:'fetch-hadith', name:'Fetch Hadith', defaultEnabled:true },
+  { id:'fetch-selected-preview', name:'Fetch and Preview the Selected References', defaultEnabled:true },
+  { id:'fetch-selected-insert', name:'Directly Fetch and Insert Selected References', defaultEnabled:true },
   { id:'all-in-one', name:'All-in-one fetcher', defaultEnabled:true },
   { id:'all-in-one-tab', name:'Open All-in-one fetcher in a new tab', defaultEnabled:true },
   { id:'set-quran-provider', name:'Set Quran content provider', defaultEnabled:true },

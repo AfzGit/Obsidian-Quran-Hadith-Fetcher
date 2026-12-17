@@ -84,6 +84,8 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `normalization.ts` | Salutations, transliteration, RA wording, configurable replacement rules, and plain-ASCII fast paths |
 | `hadith-references.ts` | Expands ranges, probes Sahih Muslim lettered narrations, normalizes missing-reference errors |
 | `hadith-errors.ts` | Missing, failed, and in-progress Hadith callout formatting |
+| `selection-errors.ts` | Error callouts for selected references that fail validation or fetching |
+| `arabic.ts` | Arabic-Indic/Persian digit normalization and Arabic letter folding for references and search |
 | `reference-navigation.ts` | Preview Previous/Next steps and Go-to labels for Quran/Hadith ranges |
 | `preview-scroll.ts` | Normalized scroll-position helpers used when toggling raw and rendered preview views |
 | `preview-links.ts` | Extracts copyable Markdown, autolink, and bare-URL links from preview text |
@@ -113,6 +115,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 `src/parsing/` handles user input without performing I/O.
 
 - `references.ts` parses `surah:ayah`, Ayah ranges, Hadith numbers, letter suffixes, collection aliases, comma-separated references, and extended Sunnah.com-style numbers.
+- `selection-references.ts` scans selected text (or the current line) for mixed Qur'an/Hadith references, including Arabic numerals, Arabic book names/ramz, root-spelled book names, and `H`/`ح` book indexes; it also plans replacement-vs-insert-below edits for direct insertion.
 - `validation.ts` checks Quran bounds, Hadith collection membership, reference syntax, alphabetic-range limits, and configured fetch limits.
 
 Parsing and validation are separate so modals can validate input and providers remain focused on retrieval.

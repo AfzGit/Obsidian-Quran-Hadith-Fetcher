@@ -1,4 +1,5 @@
 import type { CollectionDefinition, TranslationDefinition } from '../domain/models';
+import { normalizeArabicDigits, normalizeArabicText } from './arabic';
 const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'>> = {
   bukhari: {name:'Sahih Al-Bukhari',author:'Imam Muhammad Ibn Ismail Al-Bukhari'},
   muslim: {name:'Sahih Muslim',author:'Imam Muslim Ibn Al-Hajjaj Al-Naysaburi'},
@@ -69,4 +70,191 @@ export function normalizeQuranTranslationMetadata(translation: TranslationDefini
   const haystack = `${translation.id} ${translation.name} ${translation.author ?? ''}`;
   const canonical = QURAN_TRANSLATION_PATTERNS.find(item => item.match.test(haystack));
   return canonical ? { ...translation, name: canonical.name, author: canonical.author } : { ...translation };
+}
+
+/** Extra English/Arabic names and common spellings used by reference parsing and list search. */
+const HADITH_COLLECTION_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  bukhari: ['bokhari', 'bookhari', 'bohkari', 'bukharee', 'sahih bukhari', 'صحيح البخاري', 'بخاري'],
+  muslim: ['moslem', 'moslim', 'sahih muslim', 'صحيح مسلم', 'مسلم'],
+  abudawud: ['abu dawud', 'abu daud', 'abudaud', 'sunan abi daud', 'سنن أبي داود', 'سنن ابي داود', 'أبو داود', 'ابو داود', 'داود'],
+  tirmidhi: ['tirmizi', 'tirmidhee', 'jami tirmidhi', 'jami at tirmidhi', 'jami al tirmidhi', 'جامع الترمذي', 'سنن الترمذي', 'الترمذي', 'ترمذي'],
+  nasai: ['nasaee', 'nisaai', 'sunan nasai', 'sunan an nasai', 'سنن النسائي', 'النسائي', 'نسائي'],
+  ibnmajah: ['ibn majah', 'ibne majah', 'sunan ibne majah', 'سنن ابن ماجه', 'سنن ابن ماجة', 'ابن ماجه', 'ابن ماجة'],
+  malik: ['muwatta', 'muwatta malik', 'muwatta imam malik', 'موطأ مالك', 'موطا مالك', 'مالك'],
+  ahmad: ['ahmed', 'musnad ahmad', 'musnad ahmed', 'مسند أحمد', 'مسند احمد', 'أحمد', 'احمد'],
+  darimi: ['sunan darimi', 'sunan ad darimi', 'سنن الدارمي', 'الدارمي', 'دارمي'],
+  nawawi40: ['nawawi', 'nawawi 40', 'forty hadith nawawi', 'the forty hadith of imam nawawi', 'الأربعون النووية', 'الاربعون النووية', 'النووية', 'نووي'],
+  qudsi40: ['qudsi', 'qudsi 40', 'forty hadith qudsi', 'the forty hadith qudsi', 'الأربعون القدسية', 'الاربعون القدسية', 'القدسية', 'قدسي'],
+  shahwaliullah40: ['dehlawi', 'shah waliullah', 'shah waliullah 40', 'الأربعون الولي الله', 'الدهلوية', 'دهلوي'],
+  riyadussalihin: ['riyad', 'riyad as salihin', 'رياض الصالحين', 'رياض'],
+  mishkat_almasabih: ['mishkat', 'مشكاة المصابيح', 'المشكاة', 'مشكاة'],
+  aladab_almufrad: ['adab', 'adab al mufrad', 'al adab al mufrad', 'الأدب المفرد', 'الادب المفرد', 'الأدب', 'ادب'],
+  shamail_muhammadiyah: ['shamail', 'shamail muhammadiyah', 'الشمائل المحمدية', 'الشمائل', 'شمائل'],
+  bulugh_almaram: ['بلوغ المرام', 'المرام'],
+  hisn: ['hisn al muslim', 'fortress of the muslim', 'حصن المسلم', 'حصن'],
+  virtues: ['فضائل القرآن', 'فضائل القران', 'virtues of the quran'],
+  ibnrajab50: ['ibn rajab', 'ibn rajab 50', 'جامع العلوم والحكم', 'ابن رجب'],
+  'lulu-marjan': ['lulu marjan', 'اللؤلؤ والمرجان', 'اللؤلؤ والمرجان فيما اتفق عليه الشيخان'],
+  hakim: ['mustadrak', 'al mustadrak', 'المستدرك', 'الحاكم', 'حاكم'],
+  ibnhibban: ['صحيح ابن حبان', 'ابن حبان'],
+  ibnkhuzaymah: ['صحيح ابن خزيمة', 'ابن خزيمة'],
+  bazzar: ['مسند البزار', 'البزار'],
+  daraqutni: ['سنن الدارقطني', 'الدارقطني'],
+  abdalrazzaq: ['مصنف عبد الرزاق', 'عبد الرزاق'],
+  ibnabishaybah: ['مصنف ابن أبي شيبة', 'ابن أبي شيبة', 'ابن ابي شيبة'],
+  'nasai-kubra': ['sunan kubra', 'السنن الكبرى', 'السنن الكبرى للنسائي'],
+  bayhaqi: ['sunan kubra bayhaqi', 'السنن الكبرى للبيهقي', 'البيهقي', 'بيهقي'],
+  tayalisi: ['مسند الطيالسي', 'الطيالسي'],
+  abuyaala: ['مسند أبي يعلى', 'أبو يعلى', 'ابو يعلى'],
+  matalib: ['المطالب العالية', 'مطالب'],
+  'tabarani-saghir': ['المعجم الصغير', 'الطبراني الصغير'],
+  'tabarani-awsat': ['المعجم الأوسط', 'المعجم الاوسط', 'الطبراني الأوسط'],
+  tabarani: ['المعجم الكبير', 'الطبراني', 'طبراني'],
+  suyuti: ['السيوطي', 'سيوطي'],
+  'yawm-laylah': ['عمل اليوم والليلة', 'اليوم والليلة'],
+  adhkar: ['الأذكار', 'الاذكار', 'اذكار'],
+  mujtaba: ['المجتبى', 'مجتبى'],
+  shuab: ['شعب الإيمان', 'شعب الايمان', 'شعب'],
+};
+
+/** Normalized Arabic hadith-book abbreviations (ramz). `ح` is reserved for H-index references. */
+const HADITH_ARABIC_RAMZ: Readonly<Record<string, string | readonly string[]>> = {
+  'خ': 'bukhari', 'م': 'muslim', 'ق': ['bukhari', 'muslim'], 'د': 'abudawud', 'ت': 'tirmidhi', 'ن': 'nasai',
+  'ه': 'ibnmajah', 'جه': 'ibnmajah', 'خد': 'aladab_almufrad', 'اد': 'aladab_almufrad',
+  'ط': 'malik', 'حم': 'ahmad', 'ك': 'hakim', 'هق': 'bayhaqi', 'هب': 'shuab', 'ش': 'ibnabishaybah',
+  'عب': 'abdalrazzaq', 'ع': 'abuyaala', 'مي': 'darimi', 'قط': 'daraqutni', 'طب': 'tabarani',
+  'طس': 'tabarani-awsat', 'طص': 'tabarani-saghir', 'حب': 'ibnhibban', 'خز': 'ibnkhuzaymah',
+  'عم': 'shafii', 'ر': 'rabi',
+};
+
+const ARABIC_SKELETON: Readonly<Record<string, string>> = {
+  'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 't', 'ج': 'j', 'چ': 'c', 'ح': 'h', 'خ': 'k', 'د': 'd', 'ذ': 'd',
+  'ر': 'r', 'ز': 'z', 'ژ': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': '',
+  'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ھ': 'h',
+};
+
+function stripAliasArticles(value: string): string {
+  return normalizeArabicText(value).toLocaleLowerCase('en-US')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/u).filter(Boolean)
+    .filter(word => word !== 'al' && word !== 'ال')
+    .map(word => word.startsWith('ال') && word.length > 2 ? word.slice(2)
+      : word.startsWith('al') && word.length > 3 ? word.slice(2) : word)
+    .join(' ');
+}
+
+function normalizeAliasKey(value: string): string {
+  return stripAliasArticles(value).replace(/\s+/gu, '');
+}
+
+function aliasSkeleton(value: string): string {
+  const text = stripAliasArticles(value);
+  let out = '';
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index]!;
+    const arabic = ARABIC_SKELETON[character];
+    if (arabic !== undefined) { out += arabic; continue; }
+    if (character < 'a' || character > 'z') continue;
+    const pair = text.slice(index, index + 2);
+    if (pair === 'kh') { out += 'k'; index++; continue; }
+    if (pair === 'gh') { out += 'g'; index++; continue; }
+    if (pair === 'sh') { out += 's'; index++; continue; }
+    if (pair === 'th') { out += 't'; index++; continue; }
+    if (pair === 'dh') { out += 'd'; index++; continue; }
+    if (pair === 'ch') { out += 'c'; index++; continue; }
+    if (pair === 'ph') { out += 'f'; index++; continue; }
+    if (pair === 'ck') { out += 'k'; index++; continue; }
+    if (pair === 'qu') { out += 'k'; index++; continue; }
+    if ('aeiou'.includes(character)) continue;
+    out += character === 'q' ? 'k' : character;
+  }
+  return out;
+}
+
+function collectionCandidateNames(collection: CollectionDefinition): string[] {
+  const canonical = canonicalHadithCollectionId(collection.id);
+  const metadata = normalizeHadithCollectionMetadata(collection);
+  const names = new Set<string>();
+  const add = (value: string | undefined): void => { if (value) names.add(value); };
+  add(collection.id); add(canonical); add(collection.name); add(metadata.name);
+  for (const [alias, target] of Object.entries(HADITH_ALIASES)) {
+    if (target === canonical || target === collection.id) add(alias);
+  }
+  for (const alias of HADITH_COLLECTION_ALIASES[canonical] ?? []) add(alias);
+  for (const alias of HADITH_COLLECTION_ALIASES[collection.id] ?? []) add(alias);
+  return [...names];
+}
+
+/** Searchable names and Arabic aliases used by Hadith-book suggestion lists. */
+export function hadithCollectionSearchText(collection: CollectionDefinition): string {
+  return collectionCandidateNames(collection).join(' ');
+}
+
+/** Resolve Latin root spellings, English aliases, Arabic names, and Arabic ramz for a provider's books. */
+export function createHadithCollectionMatcher(collections: readonly CollectionDefinition[]): { resolve(token: string): string[] | null } {
+  const sorted = [...collections].sort((a, b) => hadithCollectionOrder(a.id) - hadithCollectionOrder(b.id) || a.name.localeCompare(b.name));
+  const exact = new Map<string, string[]>(), skeletons = new Map<string, string[]>();
+  const add = (map: Map<string, string[]>, key: string, id: string): void => {
+    if (!key) return; const existing = map.get(key);
+    if (!existing) map.set(key, [id]); else if (!existing.includes(id)) existing.push(id);
+  };
+  for (const collection of sorted) {
+    for (const name of collectionCandidateNames(collection)) {
+      add(exact, normalizeAliasKey(name), collection.id);
+      const skeleton = aliasSkeleton(name);
+      if (skeleton.length >= 2) add(skeletons, skeleton, collection.id);
+    }
+  }
+  const idsForTarget = (target: string): string[] => sorted
+    .filter(collection => collection.id === target || canonicalHadithCollectionId(collection.id) === target)
+    .map(collection => collection.id);
+  const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
+  return {
+    resolve(rawToken: string): string[] | null {
+      const token = normalizeArabicDigits(rawToken).trim();
+      if (!token) return null;
+      const indexMatch = /^(?:h|ح)(\d{1,3})$/iu.exec(token);
+      if (indexMatch) {
+        const index = Number(indexMatch[1]);
+        const matches = sorted.filter(collection => hadithCollectionOrder(collection.id) === index).map(collection => collection.id);
+        return matches.length ? [matches[0]!] : null;
+      }
+      const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
+      const ramz = HADITH_ARABIC_RAMZ[ramzKey];
+      if (ramz !== undefined) {
+        const targets = typeof ramz === 'string' ? [ramz] : ramz;
+        const ids = unique(targets.flatMap(target => idsForTarget(target)));
+        return ids.length ? ids : null;
+      }
+      const key = normalizeAliasKey(token);
+      if (!key) return null;
+      const exactMatches = exact.get(key);
+      if (exactMatches?.length) return [exactMatches[0]!];
+      if (/[0-9]/u.test(key)) return null;
+      const skeleton = aliasSkeleton(token);
+      if (skeleton.length < 2) return null;
+      const matches = unique(skeletons.get(skeleton) ?? []);
+      return matches.length === 1 ? matches : null;
+    },
+  };
+}
+
+/** Resolve an Arabic-only book name/ramz for the standalone reference parser. */
+export function resolveArabicHadithAlias(token: string): string | null {
+  const normalized = normalizeArabicDigits(token).trim();
+  if (!normalized) return null;
+  const ramzKey = normalizeArabicText(normalized).trim().replace(/\s+/gu, '');
+  const ramz = HADITH_ARABIC_RAMZ[ramzKey];
+  if (typeof ramz === 'string') return ramz;
+  if (Array.isArray(ramz)) return null;
+  const key = normalizeAliasKey(normalized);
+  if (!key) return null;
+  const canonicalIds = new Set<string>([
+    ...Object.keys(HADITH_CANONICAL), ...Object.keys(HADITH_COLLECTION_ORDER), ...Object.keys(HADITH_COLLECTION_ALIASES),
+  ]);
+  for (const id of canonicalIds) {
+    const metadata = normalizeHadithCollectionMetadata({ id, name: id, providerId: '' });
+    const names = [id, canonicalHadithCollectionId(id), metadata.name, ...(HADITH_COLLECTION_ALIASES[canonicalHadithCollectionId(id)] ?? []), ...(HADITH_COLLECTION_ALIASES[id] ?? [])];
+    if (names.some(name => normalizeAliasKey(name) === key)) return id;
+  }
+  return null;
 }
