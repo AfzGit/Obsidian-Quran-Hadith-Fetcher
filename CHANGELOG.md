@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4
+
+- Fixed Quick Lens highlighting in Reading view. Obsidian passes rendered Markdown elements detached from the page, so the plugin now waits until those elements are attached before registering them. Recognized references are highlighted again in Reading view, including ranges such as `Bqr:100-120` and text split across rendered inline segments.
+
 ## 2.3.3
 
 - Fixed Quick Lens in Reading view so references split across rendered inline text segments, including ranges such as `Bqr:2-30`, are highlighted. Also recognizes additional Unicode range dashes and reference-like auto-linked anchors while continuing to skip ordinary Markdown links.

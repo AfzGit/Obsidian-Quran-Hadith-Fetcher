@@ -63,6 +63,9 @@ class QuickLensReadingManager {
   private readonly roots = new Map<HTMLElement, ReadingRootState>();
   private readonly spanTargets = new WeakMap<HTMLElement, ReadingSpanTarget>();
   private readonly documents = new Map<Document, ReadingDocumentBinding>();
+  private readonly pendingRoots = new Map<HTMLElement, string | undefined>();
+  private readonly pendingObservers = new Map<Document, MutationObserver>();
+  private readonly pendingCleanupTimers = new Map<Document, number>();
   private readonly unsubscribe: () => void;
 
   constructor(readonly host: QuickLensHost) {
@@ -74,7 +77,19 @@ class QuickLensReadingManager {
   }
 
   scan(el: HTMLElement, sourcePath: string | undefined): void {
+    // Markdown post processors receive detached elements in Reading view. Wait
+    // until Obsidian inserts the element so nearest preview-container checks work.
+    if (!el.isConnected) {
+      this.pendingRoots.set(el, sourcePath);
+      this.observePending(el.ownerDocument);
+      return;
+    }
+    this.untrackPending(el);
     if (!isReadingPreviewRoot(el)) return;
+    this.registerRoot(el, sourcePath);
+  }
+
+  private registerRoot(el: HTMLElement, sourcePath: string | undefined): void {
     const binding = this.ensureBinding(el.ownerDocument);
     let state = this.roots.get(el);
     if (state) {
@@ -88,6 +103,59 @@ class QuickLensReadingManager {
     // is built on first activation and reused (hidden) for later activations.
     binding.syncActive();
     if (binding.isActive()) this.ensureDecorated(state, this.host.getConfig());
+  }
+
+  private observePending(document: Document): void {
+    if (this.pendingObservers.has(document)) return;
+    const observer = new MutationObserver(() => this.flushPending(document));
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    this.pendingObservers.set(document, observer);
+    const win = document.defaultView ?? window;
+    const timer = win.setTimeout(() => {
+      this.pendingCleanupTimers.delete(document);
+      this.flushPending(document, true);
+    }, 5_000);
+    this.pendingCleanupTimers.set(document, timer);
+  }
+
+  private flushPending(document: Document, dropDisconnected = false): void {
+    for (const [el, sourcePath] of [...this.pendingRoots]) {
+      if (el.ownerDocument !== document) continue;
+      if (!el.isConnected) {
+        if (dropDisconnected) this.pendingRoots.delete(el);
+        continue;
+      }
+      this.pendingRoots.delete(el);
+      if (isReadingPreviewRoot(el)) this.registerRoot(el, sourcePath);
+    }
+    let hasPending = false;
+    for (const el of this.pendingRoots.keys()) {
+      if (el.ownerDocument === document) { hasPending = true; break; }
+    }
+    if (!hasPending) this.stopPendingObserver(document);
+  }
+
+  private untrackPending(el: HTMLElement): void {
+    if (!this.pendingRoots.delete(el)) return;
+    const document = el.ownerDocument;
+    let hasPending = false;
+    for (const pending of this.pendingRoots.keys()) {
+      if (pending.ownerDocument === document) { hasPending = true; break; }
+    }
+    if (!hasPending) this.stopPendingObserver(document);
+  }
+
+  private stopPendingObserver(document: Document): void {
+    const observer = this.pendingObservers.get(document);
+    if (observer) {
+      observer.disconnect();
+      this.pendingObservers.delete(document);
+    }
+    const timer = this.pendingCleanupTimers.get(document);
+    if (timer !== undefined) {
+      (document.defaultView ?? window).clearTimeout(timer);
+      this.pendingCleanupTimers.delete(document);
+    }
   }
 
   getSpanTarget(span: HTMLElement): ReadingSpanTarget | undefined {
@@ -131,6 +199,11 @@ class QuickLensReadingManager {
     this.unsubscribe();
     for (const state of this.roots.values()) this.restoreEntries(state);
     this.roots.clear();
+    for (const observer of this.pendingObservers.values()) observer.disconnect();
+    this.pendingObservers.clear();
+    for (const [document, timer] of this.pendingCleanupTimers) (document.defaultView ?? window).clearTimeout(timer);
+    this.pendingCleanupTimers.clear();
+    this.pendingRoots.clear();
     for (const binding of this.documents.values()) binding.dispose();
     this.documents.clear();
   }
