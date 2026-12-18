@@ -13,8 +13,6 @@ import {
 } from '../core/quick-lens';
 import { setQuickLensLoading, type QuickLensHost } from './quick-lens-extension';
 
-const SKIPPED_TEXT_ANCESTORS = 'a, .qhf-quick-lens-highlight, .qhf-quick-lens-reading-span, script, style, textarea, input, select, button, .math, .mjx-container';
-
 interface ReadingSpanEntry {
   span: HTMLSpanElement;
   token: ScannedReferenceToken;
@@ -26,6 +24,7 @@ interface ReadingRootState {
   sourcePath: string | undefined;
   entries: ReadingSpanEntry[];
   decorated: boolean;
+  appearanceStale: boolean;
   matcher: ReferenceMatcherConfig | undefined;
   collections: readonly CollectionDefinition[] | undefined;
 }
@@ -62,13 +61,14 @@ class QuickLensReadingManager {
     if (state) {
       this.restoreEntries(state);
     } else {
-      state = { root: el, sourcePath, entries: [], decorated: false, matcher: undefined, collections: undefined };
+      state = { root: el, sourcePath, entries: [], decorated: false, appearanceStale: false, matcher: undefined, collections: undefined };
       this.roots.set(el, state);
     }
     state.sourcePath = sourcePath;
-    const config = this.host.getConfig();
-    if (config.enabled) this.decorateEntries(state, config);
+    // Reading render stays O(1) until Quick Lens is actually active. Decoration
+    // is built on first activation and reused (hidden) for later activations.
     binding.syncActive();
+    if (binding.isActive()) this.ensureDecorated(state, this.host.getConfig());
   }
 
   getSpanTarget(span: HTMLElement): ReadingSpanTarget | undefined {
@@ -83,18 +83,29 @@ class QuickLensReadingManager {
         continue;
       }
       if (!config.enabled) {
-        if (state.entries.length) this.restoreEntries(state);
-        state.decorated = false;
+        if (state.decorated) this.restoreEntries(state);
         continue;
       }
-      if (!state.decorated || state.matcher !== config.matcher || state.collections !== config.collections) {
+      if (!state.decorated) continue;
+      if (state.matcher !== config.matcher || state.collections !== config.collections) {
         this.restoreEntries(state);
-        this.decorateEntries(state, config);
-      } else {
-        this.updateEntries(state, config);
+        continue;
       }
+      if (this.documents.get(root.ownerDocument)?.isActive() === true) this.updateEntries(state, config);
+      else state.appearanceStale = true;
     }
     for (const binding of this.documents.values()) binding.syncActive();
+    for (const [document, binding] of this.documents) {
+      if (binding.isActive()) this.activateDocument(document, config);
+    }
+  }
+
+  activateDocument(document: Document, config: QuickLensHostConfig): void {
+    if (!config.enabled) return;
+    for (const state of this.roots.values()) {
+      if (!state.root.isConnected || state.root.ownerDocument !== document) continue;
+      this.ensureDecorated(state, config);
+    }
   }
 
   dispose(): void {
@@ -114,26 +125,53 @@ class QuickLensReadingManager {
     return binding;
   }
 
+  private ensureDecorated(state: ReadingRootState, config: QuickLensHostConfig): void {
+    if (!config.enabled) return;
+    if (!state.decorated || state.matcher !== config.matcher || state.collections !== config.collections) {
+      if (state.decorated) this.restoreEntries(state);
+      this.decorateEntries(state, config);
+    } else if (state.appearanceStale) {
+      this.updateEntries(state, config);
+    }
+  }
+
+  private isSkippedElement(element: Element): boolean {
+    const tag = element.tagName;
+    if (tag === 'A' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT'
+      || tag === 'SELECT' || tag === 'BUTTON' || tag === 'SVG' || tag === 'MJX-CONTAINER' || tag === 'MJX-MATH') return true;
+    const classes = element.classList;
+    return classes.contains('qhf-quick-lens-highlight') || classes.contains('qhf-quick-lens-reading-span')
+      || classes.contains('math') || classes.contains('mjx-container');
+  }
+
+  private collectColonTextNodes(root: HTMLElement): Text[] {
+    const nodes: Text[] = [];
+    const stack: Node[] = [];
+    for (let child = root.lastChild; child; child = child.previousSibling) stack.push(child);
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node as Text;
+        if (text.nodeValue?.includes(':')) nodes.push(text);
+        continue;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE && this.isSkippedElement(node as Element)) continue;
+      for (let child = node.lastChild; child; child = child.previousSibling) stack.push(child);
+    }
+    return nodes;
+  }
+
   private decorateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
     state.decorated = true;
+    state.appearanceStale = false;
     state.matcher = config.matcher;
     state.collections = config.collections;
     state.entries = [];
     const document = state.root.ownerDocument;
-    const walker = document.createTreeWalker(state.root, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node: Node): number => {
-        const parent = node.parentElement;
-        if (!parent || parent.closest(SKIPPED_TEXT_ANCESTORS)) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
-    const textNodes: Text[] = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.nodeType === Node.TEXT_NODE) textNodes.push(node as Text);
-    }
-    for (const textNode of textNodes) {
+    const action = quickLensEffectiveAction(config.modifier, config.action);
+    for (const textNode of this.collectColonTextNodes(state.root)) {
       const text = textNode.nodeValue;
-      if (!text || !text.includes(':')) continue;
+      if (!text) continue;
       const spans = quickLensSpansForLine(text, config.collections, config.matcher);
       if (!spans.length) continue;
       const fragment = document.createDocumentFragment();
@@ -144,7 +182,7 @@ class QuickLensReadingManager {
         if (spanInfo.start > cursor) fragment.append(document.createTextNode(text.slice(cursor, spanInfo.start)));
         const span = document.createElement('span');
         const entry: ReadingSpanEntry = { span, token: spanInfo.token, sourcePath: state.sourcePath };
-        this.applyEntryAppearance(entry, config);
+        this.applyEntryAppearance(entry, config, action);
         span.textContent = text.slice(spanInfo.start, spanInfo.end);
         fragment.append(span);
         state.entries.push(entry);
@@ -159,15 +197,16 @@ class QuickLensReadingManager {
   }
 
   private updateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
+    const action = quickLensEffectiveAction(config.modifier, config.action);
     for (const entry of state.entries) {
-      if (entry.span.isConnected) this.applyEntryAppearance(entry, config);
+      if (entry.span.isConnected) this.applyEntryAppearance(entry, config, action);
     }
     state.matcher = config.matcher;
     state.collections = config.collections;
+    state.appearanceStale = false;
   }
 
-  private applyEntryAppearance(entry: ReadingSpanEntry, config: QuickLensHostConfig): void {
-    const action = quickLensEffectiveAction(config.modifier, config.action);
+  private applyEntryAppearance(entry: ReadingSpanEntry, config: QuickLensHostConfig, action: QuickLensAction): void {
     const tooltip = quickLensTooltip(entry.token.references, action, config.matcher, config.collections);
     const appearance = quickLensHighlightAppearance(config.style, tooltip);
     entry.span.className = `${appearance.className} qhf-quick-lens-reading-span`;
@@ -191,6 +230,7 @@ class QuickLensReadingManager {
     for (const parent of parents) parent.normalize();
     state.entries = [];
     state.decorated = false;
+    state.appearanceStale = false;
   }
 }
 
@@ -231,13 +271,22 @@ class ReadingDocumentBinding {
     document.addEventListener('contextmenu', this.onContextMenu, true);
   }
 
+  isActive(): boolean {
+    return this.active;
+  }
+
   syncActive(): void {
     const config = this.manager.host.getConfig();
     const active = config.enabled && isQuickLensActive(config.modifier, this.modifiers, config.toggled);
+    if (active && !this.active) {
+      this.active = true;
+      this.manager.activateDocument(this.document, config);
+      this.manager.host.onActiveChange(this, true);
+    } else if (!active && this.active) {
+      this.active = false;
+      this.manager.host.onActiveChange(this, false);
+    }
     this.document.body?.classList.toggle('qhf-quick-lens-reading-active', active);
-    if (active === this.active) return;
-    this.active = active;
-    this.manager.host.onActiveChange(this, active);
   }
 
   dispose(): void {
