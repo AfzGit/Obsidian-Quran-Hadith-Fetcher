@@ -236,9 +236,6 @@
 .qhf-quick-lens-status:hover { color: var(--interactive-accent-hover, var(--interactive-accent)); opacity: 0.85; }
 
 .qhf-alias-modal { width: min(98vw, 1500px); }
-.qhf-alias-modal .modal-header { display: flex; align-items: center; gap: 0.5rem; }
-.qhf-alias-modal .modal-header .modal-title { flex: 1 1 auto; }
-.qhf-alias-header-reset { flex: 0 0 auto; margin-left: auto; }
 .qhf-alias-modal .modal-content { display: flex; flex-direction: column; max-height: calc(100vh - 4rem); }
 .qhf-alias-description { color: var(--text-muted); margin: 0 0 0.75rem; }
 .qhf-alias-table-wrap { flex: 1 1 auto; min-height: 18rem; max-height: 78vh; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }

@@ -384,9 +384,9 @@ clicking it asks whether to disable Quick Lens Lookup.
 The separate **Edit Surah Aliases** and **Edit Hadith Aliases** rows open the
 editable alias tables, and **Reference aliases JSON** below them imports or
 exports both tables together. Each row has the name, assigned aliases, and an
-**Edit** button. The **Reset** button in each alias modal's header restores
-that modal's Surah or Hadith aliases to the bundled defaults without changing
-the other table. Hadith rows are sorted by **Hadith Index**, starting with
+**Edit** button. **Reset** beside **Edit Surah Aliases** or **Edit Hadith
+Aliases** restores that table's aliases to the bundled defaults without
+changing the other table. Hadith rows are sorted by **Hadith Index**, starting with
 Sahih Al-Bukhari, Sahih Muslim, Sunan An-Nasa'i, and continuing in the same
 order used by `H1:1`, `H2:1`, and the Hadith book list. Conflicts are
 highlighted red with a hover explanation. The edit modal lets you add aliases

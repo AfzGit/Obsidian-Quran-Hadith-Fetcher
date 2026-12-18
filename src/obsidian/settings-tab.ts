@@ -11,7 +11,7 @@ import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
 import { CommandVisibilityModal, ProviderOfflineFilesModal, ReplacementRuleModal, createOfflineProgressNotice } from './modals';
 import { ReferenceAliasesModal } from './reference-alias-modals';
-import { parseReferenceMatcherJson, serializeReferenceMatcherJson } from '../core/reference-matcher';
+import { parseReferenceMatcherJson, resetReferenceMatcherKind, serializeReferenceMatcherJson } from '../core/reference-matcher';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon } from './icons';
 import { addDropdown, addSettingButton, addText, addTextArea, addToggle, createButton, createSetting, errorText, progressText } from './ui';
@@ -359,14 +359,32 @@ export class FetcherSettingTab extends PluginSettingTab {
         this.plugin.refreshQuickLens();
       },
     };
-    createSetting(containerEl,'Surah aliases',{icon:'book-open',desc:'Edit the Surah names and aliases used for matching. Changes apply to Quick Lens and the selected-reference commands.'}).addButton(button=>{
+    const resetAliases=async(kind:'surah'|'hadith'):Promise<void>=>{
+      const label=kind==='surah' ? 'Surah' : 'Hadith';
+      await aliasHost.saveConfig(resetReferenceMatcherKind(this.plugin.pluginSettings.referenceMatcher,kind));
+      new Notice(`${label} aliases reset to default.`);
+    };
+    const addAliasResetButton=(setting:Setting,kind:'surah'|'hadith'):void=>{
+      const label=kind==='surah' ? 'Surah' : 'Hadith';
+      setting.addButton(button=>{
+        button.setButtonText('Reset'); setButtonIcon(button.buttonEl,'rotate-ccw');
+        button.buttonEl.setAttr('aria-label',`Reset ${label} aliases to default`);
+        button.buttonEl.setAttr('title',`Reset ${label} aliases to default`);
+        button.onClick(()=>{ void resetAliases(kind); });
+      });
+    };
+    const surahAliasesSetting=createSetting(containerEl,'Surah aliases',{icon:'book-open',desc:'Edit the Surah names and aliases used for matching. Changes apply to Quick Lens and the selected-reference commands.'});
+    surahAliasesSetting.addButton(button=>{
       button.setButtonText('Edit Surah Aliases'); setButtonIcon(button.buttonEl,'list');
       button.onClick(()=>new ReferenceAliasesModal(this.app,aliasHost,'surah').open());
     });
-    createSetting(containerEl,'Hadith aliases',{icon:'library',desc:'Edit the Hadith book names and aliases used for matching. Changes apply to Quick Lens and the selected-reference commands.'}).addButton(button=>{
+    addAliasResetButton(surahAliasesSetting,'surah');
+    const hadithAliasesSetting=createSetting(containerEl,'Hadith aliases',{icon:'library',desc:'Edit the Hadith book names and aliases used for matching. Changes apply to Quick Lens and the selected-reference commands.'});
+    hadithAliasesSetting.addButton(button=>{
       button.setButtonText('Edit Hadith Aliases'); setButtonIcon(button.buttonEl,'list');
       button.onClick(()=>new ReferenceAliasesModal(this.app,aliasHost,'hadith').open());
     });
+    addAliasResetButton(hadithAliasesSetting,'hadith');
     createSetting(containerEl,'Reference aliases JSON',{desc:'Import or export the complete Surah and Hadith alias tables together as one JSON file.',icon:'braces'})
       .addButton(button=>{
         button.setButtonText('Import JSON'); setButtonIcon(button.buttonEl,'upload');
