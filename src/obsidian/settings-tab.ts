@@ -346,6 +346,11 @@ export class FetcherSettingTab extends PluginSettingTab {
       actionSelect.value=hidden ? quickLensEffectiveAction(settings.quickLensModifier,settings.quickLensAction) : settings.quickLensAction;
     };
     syncAction();
+    createSetting(containerEl,'Hover preview',{icon:'eye',desc:'Hold the modifier key (or toggle Quick Lens on) and hover a highlighted reference to show a preview popup, like page previews for internal links.'}).addToggle(toggle=>{
+      toggle.setValue(settings.quickLensHoverPreview).onChange(async value=>{
+        settings.quickLensHoverPreview=value; await this.plugin.saveSettings(); this.plugin.refreshQuickLens();
+      });
+    });
     const aliasHost={
       getConfig:()=>this.plugin.pluginSettings.referenceMatcher,
       saveConfig:async (config:import('../core/reference-matcher').ReferenceMatcherConfig)=>{

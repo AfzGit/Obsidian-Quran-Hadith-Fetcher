@@ -16,7 +16,7 @@ export interface Settings {
   blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean; copyBehavior:CopyBehavior;
   promptHadithBookDownload:boolean; smartDownloadDatabases:boolean; offlineLanguageFilter:string;
   romanEnglish:boolean; raNormalization:boolean; textConversionsEnabled:boolean;
-  quickLensEnabled:boolean; quickLensModifier:QuickLensModifier; quickLensAction:QuickLensAction; quickLensStyle:QuickLensStyle;
+  quickLensEnabled:boolean; quickLensHoverPreview:boolean; quickLensModifier:QuickLensModifier; quickLensAction:QuickLensAction; quickLensStyle:QuickLensStyle;
   referenceMatcher:ReferenceMatcherConfig;
   quranFetchLimit:number; hadithFetchLimit:number;
   /** Minutes of inactivity after which unused installed books are unloaded; 0 disables. */
@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''},
   replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
-  quickLensEnabled:true, quickLensModifier:DEFAULT_QUICK_LENS_MODIFIER, quickLensAction:DEFAULT_QUICK_LENS_ACTION, quickLensStyle:{...DEFAULT_QUICK_LENS_STYLE},
+  quickLensEnabled:true, quickLensHoverPreview:true, quickLensModifier:DEFAULT_QUICK_LENS_MODIFIER, quickLensAction:DEFAULT_QUICK_LENS_ACTION, quickLensStyle:{...DEFAULT_QUICK_LENS_STYLE},
   referenceMatcher:getDefaultReferenceMatcherConfig(),
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, idleUnloadMinutes:5, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
@@ -196,7 +196,7 @@ export function migrateSettings(raw:unknown):Settings {
     offlineLanguageFilter:typeof source.offlineLanguageFilter==='string' && source.offlineLanguageFilter.trim() ? source.offlineLanguageFilter.trim() : 'all',
     romanEnglish:typeof _sourceRomanEnglish === 'boolean' ? _sourceRomanEnglish : (_legacyRomanEnglishAyat === true || _sourceRomanEnglish === undefined),
     raNormalization:source.raNormalization === true, textConversionsEnabled,
-    quickLensEnabled:boolOr(source.quickLensEnabled,true), quickLensModifier, quickLensAction:isQuickLensAction(source.quickLensAction) ? source.quickLensAction : DEFAULT_QUICK_LENS_ACTION, quickLensStyle:normalizeQuickLensStyle(source.quickLensStyle),
+    quickLensEnabled:boolOr(source.quickLensEnabled,true), quickLensHoverPreview:boolOr(source.quickLensHoverPreview,true), quickLensModifier, quickLensAction:isQuickLensAction(source.quickLensAction) ? source.quickLensAction : DEFAULT_QUICK_LENS_ACTION, quickLensStyle:normalizeQuickLensStyle(source.quickLensStyle),
     referenceMatcher:normalizeReferenceMatcherConfig(source.referenceMatcher) ?? getDefaultReferenceMatcherConfig(),
     quranFetchLimit:normalizeFetchLimit(source.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit),
     hadithFetchLimit:normalizeFetchLimit(source.hadithFetchLimit,DEFAULT_SETTINGS.hadithFetchLimit),

@@ -3,7 +3,7 @@ import { StateEffect, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { CollectionDefinition } from '../domain/models';
 import type { ReferenceMatcherConfig } from '../core/reference-matcher';
-import type { ScannedReferenceToken } from '../parsing/selection-references';
+import type { ScannedReferenceToken, SelectedReference } from '../parsing/selection-references';
 import {
   isQuickLensActive,
   quickLensEffectiveAction,
@@ -19,6 +19,7 @@ import {
 
 export interface QuickLensConfig {
   enabled: boolean;
+  hoverPreview: boolean;
   matcher: ReferenceMatcherConfig;
   modifier: QuickLensModifier;
   action: QuickLensAction;
@@ -32,6 +33,8 @@ export interface QuickLensHost {
   onActiveChange(source: object, active: boolean): void;
   onLookup(editor: Editor, lineIndex: number, token: ScannedReferenceToken, action: QuickLensAction): void | Promise<void>;
   onReadingLookup?: (sourcePath: string | undefined, token: ScannedReferenceToken, action: QuickLensAction) => void | Promise<void>;
+  onHoverPreview?: (anchor: HTMLElement, references: readonly SelectedReference[]) => void;
+  onHoverPreviewEnd?: (anchor: HTMLElement) => void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -49,12 +52,19 @@ export function setQuickLensLoading(document: Document, active: boolean): void {
 class QuickLensPlugin {
   decorations: DecorationSet = Decoration.none;
   private active = false;
+  private hoverAnchor: HTMLElement | null = null;
+  private hoverFrame: number | null = null;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
   private readonly modifiers: Required<QuickLensEventModifiers> = { ctrlKey: false, altKey: false, metaKey: false };
   private readonly unsubscribe: () => void;
   private readonly root: Window;
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onKeyUp: (event: KeyboardEvent) => void;
   private readonly onBlur: () => void;
+  private readonly onMouseLeave: () => void;
+  private readonly onMouseOver: (event: MouseEvent) => void;
+  private readonly onMouseOut: (event: MouseEvent) => void;
 
   constructor(private readonly view: EditorView, private readonly host: QuickLensHost) {
     this.root = view.dom.ownerDocument.defaultView ?? window;
@@ -66,19 +76,30 @@ class QuickLensPlugin {
       this.modifiers.ctrlKey = false; this.modifiers.altKey = false; this.modifiers.metaKey = false;
       if (changed) this.syncActive();
     };
+    this.onMouseLeave = () => this.endHover();
+    this.onMouseOver = event => this.handleMouseOver(event);
+    this.onMouseOut = event => this.handleMouseOut(event);
     this.root.addEventListener('keydown', this.onKeyDown, true);
     this.root.addEventListener('keyup', this.onKeyUp, true);
     this.root.addEventListener('blur', this.onBlur);
+    this.view.dom.addEventListener('mouseleave', this.onMouseLeave);
+    this.view.dom.addEventListener('mouseover', this.onMouseOver);
+    this.view.dom.addEventListener('mouseout', this.onMouseOut);
     this.active = this.computeActive();
     if (this.active) this.host.onActiveChange(this, true);
     this.decorations = this.active ? this.buildDecorations() : Decoration.none;
   }
 
   destroy(): void {
+    this.endHover();
+    if (this.hoverFrame !== null) { window.cancelAnimationFrame(this.hoverFrame); this.hoverFrame = null; }
     this.unsubscribe();
     this.root.removeEventListener('keydown', this.onKeyDown, true);
     this.root.removeEventListener('keyup', this.onKeyUp, true);
     this.root.removeEventListener('blur', this.onBlur);
+    this.view.dom.removeEventListener('mouseleave', this.onMouseLeave);
+    this.view.dom.removeEventListener('mouseover', this.onMouseOver);
+    this.view.dom.removeEventListener('mouseout', this.onMouseOut);
     this.host.onActiveChange(this, false);
   }
 
@@ -87,6 +108,7 @@ class QuickLensPlugin {
       if (this.decorations !== Decoration.none) this.decorations = Decoration.none;
       return;
     }
+    if (update.docChanged) this.endHover();
     if (update.docChanged || update.viewportChanged || update.transactions.some(transaction => transaction.effects.some(effect => effect.is(refreshEffect)))) {
       this.decorations = this.buildDecorations();
     }
@@ -118,6 +140,8 @@ class QuickLensPlugin {
     this.active = active;
     this.host.onActiveChange(this, active);
     this.requestRefresh();
+    if (active) this.scheduleHoverAtPointer();
+    else this.endHover();
   }
 
   private refreshFromHost(): void {
@@ -127,6 +151,9 @@ class QuickLensPlugin {
       this.host.onActiveChange(this, active);
     }
     this.requestRefresh();
+    const config = this.host.getConfig();
+    if (active && config.hoverPreview) this.scheduleHoverAtPointer();
+    else this.endHover();
   }
 
   private requestRefresh(): void {
@@ -152,15 +179,18 @@ class QuickLensPlugin {
           if (to <= from) continue;
           const tooltip = quickLensTooltip(span.token.references, action, config.matcher, config.collections);
           const appearance = quickLensHighlightAppearance(config.style, tooltip);
-          ranges.push(Decoration.mark({ class: appearance.className, attributes: appearance.attributes }).range(from, to));
+          const attributes = config.hoverPreview
+            ? (appearance.attributes.style ? { style: appearance.attributes.style } : {})
+            : appearance.attributes;
+          ranges.push(Decoration.mark({ class: appearance.className, attributes }).range(from, to));
         }
       }
     }
     return ranges.length ? Decoration.set(ranges, true) : Decoration.none;
   }
 
-  private hitTest(event: MouseEvent, view: EditorView): { lineIndex: number; token: ScannedReferenceToken } | null {
-    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+  private hitTestAtCoords(x: number, y: number, view: EditorView): { lineIndex: number; token: ScannedReferenceToken } | null {
+    const pos = view.posAtCoords({ x, y });
     if (pos === null) return null;
     const line = view.state.doc.lineAt(pos);
     const config = this.host.getConfig();
@@ -169,12 +199,65 @@ class QuickLensPlugin {
     return span ? { lineIndex: line.number - 1, token: span.token } : null;
   }
 
-  private clickedHighlight(event: MouseEvent): boolean {
+  private hitTest(event: MouseEvent, view: EditorView): { lineIndex: number; token: ScannedReferenceToken } | null {
+    return this.hitTestAtCoords(event.clientX, event.clientY, view);
+  }
+
+  private highlightedElement(event: MouseEvent): HTMLElement | null {
     const target = event.target;
     const element = target && typeof (target as Element).closest === 'function'
       ? target as Element
       : (target as Node | null)?.parentElement ?? null;
-    return Boolean(element?.closest('.qhf-quick-lens-highlight'));
+    return element?.closest<HTMLElement>('.qhf-quick-lens-highlight') ?? null;
+  }
+
+  private clickedHighlight(event: MouseEvent): boolean {
+    return this.highlightedElement(event) !== null;
+  }
+
+  private endHover(): void {
+    if (!this.hoverAnchor) return;
+    this.host.onHoverPreviewEnd?.(this.hoverAnchor);
+    this.hoverAnchor = null;
+  }
+
+  private scheduleHoverAtPointer(): void {
+    if (this.hoverFrame !== null) return;
+    this.hoverFrame = window.requestAnimationFrame(() => {
+      this.hoverFrame = null;
+      if (!this.active || !this.host.getConfig().hoverPreview) return;
+      const doc = this.view.dom.ownerDocument;
+      const element = doc.elementFromPoint(this.lastMouseX, this.lastMouseY);
+      const span = element?.closest<HTMLElement>('.qhf-quick-lens-highlight');
+      if (!span) return;
+      const hit = this.hitTestAtCoords(this.lastMouseX, this.lastMouseY, this.view);
+      if (!hit) return;
+      this.hoverAnchor = span;
+      this.host.onHoverPreview?.(span, hit.token.references);
+    });
+  }
+
+  private handleMouseOver(event: MouseEvent): void {
+    if (event.buttons !== 0) {
+      this.endHover();
+      return;
+    }
+    const span = this.highlightedElement(event);
+    if (!span || span === this.hoverAnchor) return;
+    if (this.hoverAnchor) this.host.onHoverPreviewEnd?.(this.hoverAnchor);
+    this.hoverAnchor = span;
+    if (!this.active) return;
+    const config = this.host.getConfig();
+    if (!config.enabled || !config.hoverPreview) return;
+    const hit = this.hitTest(event, this.view);
+    if (hit) this.host.onHoverPreview?.(span, hit.token.references);
+  }
+
+  private handleMouseOut(event: MouseEvent): void {
+    if (!this.hoverAnchor) return;
+    const related = event.relatedTarget;
+    if (related && typeof (related as Node).nodeType === 'number' && this.hoverAnchor.contains(related as Node)) return;
+    this.endHover();
   }
 
   handleMouseDown(event: MouseEvent, view: EditorView): boolean {
@@ -189,6 +272,7 @@ class QuickLensPlugin {
     if (!editor) return false;
     event.preventDefault();
     event.stopPropagation();
+    this.endHover();
     const document = view.dom.ownerDocument;
     setQuickLensLoading(document, true);
     void Promise.resolve(this.host.onLookup(editor, hit.lineIndex, hit.token, quickLensEffectiveAction(config.modifier, config.action)))
@@ -197,6 +281,8 @@ class QuickLensPlugin {
   }
 
   handleMouseMove(event: MouseEvent): void {
+    this.lastMouseX = event.clientX;
+    this.lastMouseY = event.clientY;
     this.updateModifiersFromMouse(event);
   }
 

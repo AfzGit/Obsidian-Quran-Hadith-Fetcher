@@ -1,4 +1,4 @@
-import { App, setIcon } from 'obsidian';
+import { App, Notice, setIcon } from 'obsidian';
 import type { ReferenceAliasEntryRef, ReferenceMatcherConfig } from '../core/reference-matcher';
 import { hadithCollectionOrder } from '../core/catalog';
 import {
@@ -6,6 +6,7 @@ import {
   aliasMatchesTestWord,
   buildReferenceAliasIndex,
   formatAliasList,
+  resetReferenceMatcherKind,
   parseAliasesInput,
   referenceMatcherEntries,
   regexConflictLabels,
@@ -42,8 +43,30 @@ export class ReferenceAliasesModal extends PluginModal {
   override onOpen(): void {
     this.prepare(this.kind === 'surah' ? 'Surah Aliases' : 'Hadith Book Aliases');
     this.modalEl.addClass('qhf-alias-modal');
+    this.addHeaderResetButton();
     this.tableWrap = this.contentEl.createDiv({ cls: 'qhf-alias-table-wrap' });
     this.renderTable();
+  }
+
+  private addHeaderResetButton(): void {
+    const header = this.titleEl.parentElement ?? this.modalEl;
+    header.querySelector('.qhf-alias-header-reset')?.remove();
+    const label = this.kind === 'surah' ? 'Surah' : 'Hadith';
+    const reset = createButton(header, 'Reset', 'rotate-ccw', () => { void this.resetAliases(); }, {
+      cls: 'qhf-alias-header-reset',
+      title: `Reset ${label} aliases to default`,
+      ariaLabel: `Reset ${label} aliases to default`,
+    });
+    const closeButton = header.querySelector('.modal-close-button');
+    if (closeButton?.parentElement === header) header.insertBefore(reset, closeButton);
+    else header.appendChild(reset);
+  }
+
+  private async resetAliases(): Promise<void> {
+    const resetConfig = resetReferenceMatcherKind(this.host.getConfig(), this.kind);
+    await this.host.saveConfig(resetConfig);
+    this.renderTable();
+    new Notice(`${this.kind === 'surah' ? 'Surah' : 'Hadith'} aliases reset to default.`);
   }
 
   private renderTable(): void {

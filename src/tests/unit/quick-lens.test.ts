@@ -27,10 +27,13 @@ const collections: readonly CollectionDefinition[] = [
 
 test('Quick Lens settings defaults, validation, and option combinations', () => {
   assert.equal(DEFAULT_SETTINGS.quickLensEnabled, true);
+  assert.equal(DEFAULT_SETTINGS.quickLensHoverPreview, true);
   assert.equal(DEFAULT_SETTINGS.quickLensModifier, 'ctrl');
   assert.equal(DEFAULT_SETTINGS.quickLensAction, 'preview');
   assert.equal(migrateSettings({ quickLensEnabled: false }).quickLensEnabled, false);
   assert.equal(migrateSettings({ quickLensEnabled: 'bad' }).quickLensEnabled, true);
+  assert.equal(migrateSettings({ quickLensHoverPreview: false }).quickLensHoverPreview, false);
+  assert.equal(migrateSettings({ quickLensHoverPreview: 'bad' }).quickLensHoverPreview, true);
   assert.equal(migrateSettings({ quickLensModifier: 'bogus', quickLensAction: 'bogus' }).quickLensModifier, 'ctrl');
   assert.equal(migrateSettings({ quickLensModifier: 'bogus', quickLensAction: 'bogus' }).quickLensAction, 'preview');
   assert.equal(migrateSettings({ quickLensModifier: 'ctrl+alt', quickLensAction: 'insert' }).quickLensModifier, 'alt+ctrl');

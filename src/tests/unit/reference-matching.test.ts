@@ -16,6 +16,7 @@ import {
   regexConflictLabels,
   regexMatchesSurahToken,
   regexPatternError,
+  resetReferenceMatcherKind,
   referenceMatcherEntries,
   serializeReferenceMatcherJson,
   withReferenceEntryAliases,
@@ -352,6 +353,19 @@ test('ASCII alias normalization matches full normalization for articles, case, a
   assert.equal(normalizeAliasKey('alaq'), 'alaq');
   assert.equal(normalizeAliasKey('al'), '');
   assert.equal(normalizeAliasKey('an'), '');
+});
+
+test('resetting one matcher kind restores defaults without touching the other kind', () => {
+  const base = getDefaultReferenceMatcherConfig();
+  const customSurah = withReferenceEntryAliases(base, 'surah', 1, 'custom-surah', ['^custom$']);
+  const customHadith = withReferenceEntryAliases(customSurah, 'hadith', 0, 'custom-hadith', ['^custom-h$']);
+  const resetSurah = resetReferenceMatcherKind(customHadith, 'surah');
+  assert.deepEqual(resetSurah.surahs, base.surahs);
+  assert.deepEqual(resetSurah.hadith, customHadith.hadith);
+  const resetHadith = resetReferenceMatcherKind(customHadith, 'hadith');
+  assert.deepEqual(resetHadith.surahs, customHadith.surahs);
+  assert.deepEqual(resetHadith.hadith, base.hadith);
+  assert.notEqual(resetSurah.surahs, base.surahs);
 });
 
 test('settings migration keeps custom matcher configs and falls back for invalid ones', () => {

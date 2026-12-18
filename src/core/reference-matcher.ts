@@ -275,6 +275,14 @@ export function referenceMatcherEntries(config: ReferenceMatcherConfig): Referen
   return entries;
 }
 
+/** Replace one alias table (Surah or Hadith) with its bundled default while preserving the other. */
+export function resetReferenceMatcherKind(config: ReferenceMatcherConfig, kind: 'surah' | 'hadith'): ReferenceMatcherConfig {
+  const defaults = getDefaultReferenceMatcherConfig();
+  return kind === 'surah'
+    ? { ...config, surahs: defaults.surahs }
+    : { ...config, hadith: defaults.hadith };
+}
+
 export function withReferenceEntryAliases(
   config: ReferenceMatcherConfig,
   kind: 'surah' | 'hadith',
