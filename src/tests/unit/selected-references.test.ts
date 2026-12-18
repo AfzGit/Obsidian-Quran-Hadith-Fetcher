@@ -42,6 +42,12 @@ test('selection scanner resolves Arabic and English Surah names to Quran referen
   assert.deepEqual(refsOf('bukhar:255'),[h('bukhari',255)]);
 });
 
+test('selection scanner accepts all common Unicode range dashes',()=>{
+  for(const dash of ['-','\u2010','\u2011','\u2012','\u2013','\u2014','\u2212','\uFE63','\uFF0D']){
+    assert.deepEqual(refsOf(`Bqr:2${dash}30`),[q(2,2,30)],`U+${dash.charCodeAt(0).toString(16)}`);
+  }
+});
+
 test('selection scanner reads mixed Quran and Hadith references in order',()=>{
   assert.deepEqual(refsOf('2:2 bkr:2 H02:3 h1:1'),[q(2,2),h('bukhari',2),h('muslim',3),h('bukhari',1)]);
   assert.deepEqual(refsOf('H01:1 H1:2 bkr:3 Bukhari:4 mslm:2-3'),[

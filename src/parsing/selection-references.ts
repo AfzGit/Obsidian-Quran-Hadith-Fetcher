@@ -45,7 +45,8 @@ const isSpaceChar = (value: string | undefined): boolean => {
   if (code === 32 || (code >= 9 && code <= 13)) return true;
   return code >= 128 && SPACE.test(value);
 };
-const isRangeDash = (value: string | undefined): boolean => value === '-' || value === '–' || value === '—';
+const RANGE_DASHES = new Set(['-', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2212', '\uFE63', '\uFF0D']);
+const isRangeDash = (value: string | undefined): boolean => value !== undefined && RANGE_DASHES.has(value);
 const skipSpaces = (text: string, index: number, limit: number): number => {
   let cursor = index;
   while (cursor < limit) {

@@ -6,8 +6,9 @@ import {
   isQuickLensActive,
   quickLensEffectiveAction,
   quickLensHighlightAppearance,
-  quickLensSpansForLine,
+  quickLensSegmentSpans,
   quickLensTooltip,
+  type QuickLensSegmentSpan,
   type QuickLensAction,
   type QuickLensEventModifiers,
 } from '../core/quick-lens';
@@ -33,6 +34,24 @@ interface ReadingSpanTarget {
   token: ScannedReferenceToken;
   sourcePath: string | undefined;
 }
+
+interface ReadingTextSegment {
+  node: Text;
+  start: number;
+  end: number;
+}
+
+interface ReadingTextRun {
+  text: string;
+  segments: ReadingTextSegment[];
+}
+
+const READING_BLOCK_ELEMENTS = new Set([
+  'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'CAPTION', 'DD', 'DETAILS', 'DIALOG', 'DIV', 'DL', 'DT',
+  'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HGROUP',
+  'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'SUMMARY', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH',
+  'THEAD', 'TR', 'UL',
+]);
 
 function isReadingPreviewRoot(el: HTMLElement): boolean {
   if (el.closest('.qhf-preview-rendered, .qhf-aio-view, .modal')) return false;
@@ -137,28 +156,74 @@ class QuickLensReadingManager {
 
   private isSkippedElement(element: Element): boolean {
     const tag = element.tagName;
-    if (tag === 'A' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT'
+    if (tag === 'A') return !this.isReferenceLikeAnchor(element);
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT'
       || tag === 'SELECT' || tag === 'BUTTON' || tag === 'SVG' || tag === 'MJX-CONTAINER' || tag === 'MJX-MATH') return true;
     const classes = element.classList;
     return classes.contains('qhf-quick-lens-highlight') || classes.contains('qhf-quick-lens-reading-span')
       || classes.contains('math') || classes.contains('mjx-container');
   }
 
-  private collectColonTextNodes(root: HTMLElement): Text[] {
-    const nodes: Text[] = [];
-    const stack: Node[] = [];
-    for (let child = root.lastChild; child; child = child.previousSibling) stack.push(child);
-    while (stack.length) {
-      const node = stack.pop()!;
-      if (node.nodeType === Node.TEXT_NODE) {
-        const text = node as Text;
-        if (text.nodeValue?.includes(':')) nodes.push(text);
-        continue;
-      }
-      if (node.nodeType === Node.ELEMENT_NODE && this.isSkippedElement(node as Element)) continue;
-      for (let child = node.lastChild; child; child = child.previousSibling) stack.push(child);
+  private isReferenceLikeAnchor(element: Element): boolean {
+    const text = (element.textContent ?? '').trim();
+    if (!text || !text.includes(':')) return false;
+    const lowerText = text.toLowerCase();
+    for (const attribute of ['href', 'data-href']) {
+      const value = element.getAttribute(attribute)?.trim();
+      if (!value) continue;
+      if (value.toLowerCase() === lowerText) return true;
+      try {
+        const decoded = decodeURIComponent(value).toLowerCase();
+        if (decoded === lowerText) return true;
+      } catch { /* keep the raw comparison */ }
     }
-    return nodes;
+    return false;
+  }
+
+  private collectTextRuns(root: HTMLElement): ReadingTextRun[] {
+    const runs: ReadingTextRun[] = [];
+    let pending: Text[] = [];
+    const flush = (): void => {
+      if (!pending.length) return;
+      const segments: ReadingTextSegment[] = [];
+      let text = '';
+      for (const node of pending) {
+        const value = node.nodeValue ?? '';
+        if (!value) continue;
+        const start = text.length;
+        text += value;
+        segments.push({ node, start, end: text.length });
+      }
+      if (segments.length) runs.push({ text, segments });
+      pending = [];
+    };
+    const visit = (node: Node): void => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.nodeValue) pending.push(node as Text);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const element = node as Element;
+      const tag = element.tagName;
+      if (this.isSkippedElement(element)) {
+        flush();
+        return;
+      }
+      if (tag === 'BR' || tag === 'IMG') {
+        flush();
+        return;
+      }
+      if (READING_BLOCK_ELEMENTS.has(tag)) {
+        flush();
+        for (let child = element.firstChild; child; child = child.nextSibling) visit(child);
+        flush();
+        return;
+      }
+      for (let child = element.firstChild; child; child = child.nextSibling) visit(child);
+    };
+    for (let child = root.firstChild; child; child = child.nextSibling) visit(child);
+    flush();
+    return runs;
   }
 
   private decorateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
@@ -167,33 +232,59 @@ class QuickLensReadingManager {
     state.matcher = config.matcher;
     state.collections = config.collections;
     state.entries = [];
-    const document = state.root.ownerDocument;
     const action = quickLensEffectiveAction(config.modifier, config.action);
-    for (const textNode of this.collectColonTextNodes(state.root)) {
-      const text = textNode.nodeValue;
-      if (!text) continue;
-      const spans = quickLensSpansForLine(text, config.collections, config.matcher);
-      if (!spans.length) continue;
-      const fragment = createFragment();
-      let cursor = 0;
-      let wrapped = false;
-      for (const spanInfo of spans) {
-        if (spanInfo.start < 0 || spanInfo.end > text.length || spanInfo.end <= spanInfo.start) continue;
-        if (spanInfo.start > cursor) fragment.append(document.createTextNode(text.slice(cursor, spanInfo.start)));
-        const span = createSpan();
-        const entry: ReadingSpanEntry = { span, token: spanInfo.token, sourcePath: state.sourcePath };
-        this.applyEntryAppearance(entry, config, action);
-        span.textContent = text.slice(spanInfo.start, spanInfo.end);
-        fragment.append(span);
-        state.entries.push(entry);
-        this.spanTargets.set(span, { token: spanInfo.token, sourcePath: state.sourcePath });
-        cursor = spanInfo.end;
-        wrapped = true;
+    for (const run of this.collectTextRuns(state.root)) {
+      if (!run.text.includes(':')) continue;
+      const pieces = quickLensSegmentSpans(
+        run.segments.map(segment => segment.node.nodeValue ?? ''),
+        config.collections,
+        config.matcher,
+      );
+      if (!pieces.length) continue;
+      const bySegment = new Map<number, QuickLensSegmentSpan[]>();
+      for (const piece of pieces) {
+        const list = bySegment.get(piece.segmentIndex);
+        if (list) list.push(piece);
+        else bySegment.set(piece.segmentIndex, [piece]);
       }
-      if (!wrapped) continue;
-      if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
-      textNode.parentNode?.replaceChild(fragment, textNode);
+      for (const [segmentIndex, segmentPieces] of bySegment) {
+        const segment = run.segments[segmentIndex];
+        if (segment) this.decorateTextNode(segment.node, segmentPieces, state, config, action);
+      }
     }
+  }
+
+  private decorateTextNode(
+    textNode: Text,
+    pieces: readonly QuickLensSegmentSpan[],
+    state: ReadingRootState,
+    config: QuickLensHostConfig,
+    action: QuickLensAction,
+  ): void {
+    const text = textNode.nodeValue;
+    if (!text || !pieces.length) return;
+    const document = state.root.ownerDocument;
+    const fragment = createFragment();
+    let cursor = 0;
+    let wrapped = false;
+    for (const piece of pieces) {
+      const start = Math.max(cursor, Math.min(text.length, piece.start));
+      const end = Math.min(text.length, Math.max(start, piece.end));
+      if (start > cursor) fragment.append(document.createTextNode(text.slice(cursor, start)));
+      if (end <= start) continue;
+      const span = createSpan();
+      const entry: ReadingSpanEntry = { span, token: piece.token, sourcePath: state.sourcePath };
+      this.applyEntryAppearance(entry, config, action);
+      span.textContent = text.slice(start, end);
+      fragment.append(span);
+      state.entries.push(entry);
+      this.spanTargets.set(span, { token: piece.token, sourcePath: state.sourcePath });
+      cursor = end;
+      wrapped = true;
+    }
+    if (!wrapped) return;
+    if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+    textNode.parentNode?.replaceChild(fragment, textNode);
   }
 
   private updateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {

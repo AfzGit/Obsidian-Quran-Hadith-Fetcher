@@ -6,12 +6,14 @@ import {
   DEFAULT_QUICK_LENS_STYLE,
   isQuickLensActive,
   isQuickLensAction,
+  isQuickLensAvailable,
   isQuickLensModifier,
   quickLensEffectiveAction,
   quickLensHighlightAppearance,
   quickLensHidesAction,
   quickLensModifierMatches,
   quickLensReferenceLabel,
+  quickLensSegmentSpans,
   quickLensSpanAt,
   quickLensTooltip,
   quickLensSpansForLine,
@@ -55,6 +57,13 @@ test('Quick Lens hides Action for Only by command and Alt + Ctrl and uses Previe
   assert.equal(quickLensEffectiveAction('alt', 'preview'), 'preview');
   assert.equal(quickLensEffectiveAction('alt+ctrl', 'insert'), 'preview');
   assert.equal(quickLensEffectiveAction('toggled-command', 'insert'), 'preview');
+});
+
+test('Quick Lens availability keeps the settings toggle separate from the persistent command', () => {
+  assert.equal(isQuickLensAvailable(true, false), true);
+  assert.equal(isQuickLensAvailable(false, true), true);
+  assert.equal(isQuickLensAvailable(true, true), true);
+  assert.equal(isQuickLensAvailable(false, false), false);
 });
 
 test('Quick Lens modifier matching supports all ctrl/alt combinations and toggled command', () => {
@@ -128,6 +137,30 @@ test('Quick Lens uses the same selected-reference engine for Quran and Hadith re
   assert.deepEqual(spans.map(span => span.token), tokens);
   assert.deepEqual(spans.map(span => span.token.references), tokens.map(token => token.references));
   assert.deepEqual(spans.map(span => line.slice(span.start, span.end)), [' [1:1]', ' bkr:2', ' nsi:3', ' nisa:4-5']);
+});
+
+test('Quick Lens maps ranges split across adjacent reading text segments', () => {
+  const segments = ['Read Bqr', ':2-', '30', ' now'];
+  const pieces = quickLensSegmentSpans(segments, collections);
+  assert.deepEqual(pieces.map(piece => ({
+    segment: piece.segmentIndex,
+    start: piece.start,
+    end: piece.end,
+    text: segments[piece.segmentIndex]!.slice(piece.start, piece.end),
+  })), [
+    { segment: 0, start: 4, end: 8, text: ' Bqr' },
+    { segment: 1, start: 0, end: 3, text: ':2-' },
+    { segment: 2, start: 0, end: 2, text: '30' },
+    { segment: 3, start: 0, end: 1, text: ' ' },
+  ]);
+  assert.equal(pieces.every(piece => piece.token.references[0]?.kind === 'quran'), true);
+  const reference = pieces[0]!.token.references[0]!;
+  assert.equal(reference.kind, 'quran');
+  if (reference.kind === 'quran') {
+    assert.equal(reference.surah, 2);
+    assert.equal(reference.startAyah, 2);
+    assert.equal(reference.endAyah, 30);
+  }
 });
 
 test('Quick Lens insertion uses the same replace-line or insert-below rule as selected references', () => {

@@ -95,6 +95,11 @@ export function quickLensModifierMatches(modifier: QuickLensModifier, event: Qui
   return false;
 }
 
+/** Quick Lens is available when its settings toggle is on or the persistent command is on. */
+export function isQuickLensAvailable(enabled: boolean, toggled: boolean): boolean {
+  return enabled || toggled;
+}
+
 /** Quick Lens is active while toggled on, or while the configured modifier is held. */
 export function isQuickLensActive(modifier: QuickLensModifier, event: QuickLensEventModifiers, toggled: boolean): boolean {
   if (toggled) return true;
@@ -329,6 +334,46 @@ export function quickLensSpansForLine(text: string, collections: readonly Collec
   }
   cache.set(text, spans);
   return spans;
+}
+
+export interface QuickLensSegmentSpan {
+  segmentIndex: number;
+  start: number;
+  end: number;
+  token: ScannedReferenceToken;
+}
+
+/** Map line spans over adjacent text-node segments back onto each segment. */
+export function quickLensSegmentSpans(
+  segments: readonly string[],
+  collections: readonly CollectionDefinition[],
+  matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG,
+): QuickLensSegmentSpan[] {
+  if (!segments.length) return [];
+  const offsets: number[] = [];
+  let combined = '';
+  for (const segment of segments) {
+    offsets.push(combined.length);
+    combined += segment;
+  }
+  if (!combined.includes(':')) return [];
+  const spans = quickLensSpansForLine(combined, collections, matcherConfig);
+  if (!spans.length) return [];
+  const pieces: QuickLensSegmentSpan[] = [];
+  for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
+    const segment = segments[segmentIndex] ?? '';
+    const segmentStart = offsets[segmentIndex]!;
+    const segmentEnd = segmentStart + segment.length;
+    if (segmentEnd <= segmentStart) continue;
+    for (const span of spans) {
+      const start = Math.max(span.start, segmentStart);
+      const end = Math.min(span.end, segmentEnd);
+      if (end > start) {
+        pieces.push({ segmentIndex, start: start - segmentStart, end: end - segmentStart, token: span.token });
+      }
+    }
+  }
+  return pieces;
 }
 
 /** Find the reference span at a line-relative offset, including its padded spaces. */

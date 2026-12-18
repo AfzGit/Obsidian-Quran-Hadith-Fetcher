@@ -355,8 +355,9 @@ controls: enable or disable it, choose the modifier key (`Only by command`,
 and toggle **Hover preview** (on by default). `Only by command` and
 `Alt + Ctrl` always use Preview and hide the Action setting. While Quick Lens
 is enabled, holding the chosen modifier underlines and highlights recognized
-references in the editor and Reading view; with **Only by command**, the
-**Toggle Quick Lens Lookup** command turns Quick Lens on or off. The main
+references in the editor and Reading view. The **Toggle Quick Lens Lookup**
+command separately turns persistent highlighting on or off; it does not change
+the settings toggle. The main
 reference forms are `1:1` for Qur'an and `H1:1` for Hadith by book index;
 named forms such as `bukhari:1` are optional advanced aliases. Clicking a
 highlighted reference previews or inserts it using the same preview,
@@ -364,7 +365,9 @@ formatting, and replace-line/insert-below behavior as the selected-reference
 commands, while the cursor shows a loading indicator until the fetch finishes.
 Only clicks on the highlighted span trigger Quick Lens; the highlight extends
 around the reference over up to two surrounding spaces without underlining
-nearby text, and references inside Markdown links are not highlighted.
+nearby text, and references inside Markdown links are not highlighted. In
+Reading view, references split across rendered inline text segments—including
+ranges such as `Bqr:2-30`—are still recognized.
 With **Hover preview** on, holding the chosen modifier (or toggling Quick Lens
 on) and resting the pointer on a highlight shows a floating preview popover,
 like Obsidian's internal-link page previews. Move into the popover to read or
@@ -377,8 +380,10 @@ and let you customize **Recognized text color** (unset by default, inheriting
 the Obsidian theme), **Underline** (on by default), **Bold** (off), and
 **Background** (on by default). Colors can be reset with a reset icon;
 underline inherits the text color and there is no separate underline color.
-When active, a colored magnifying-glass icon appears in the status bar;
-clicking it asks whether to disable Quick Lens Lookup.
+When the **Toggle Quick Lens Lookup** command is on, a colored magnifying-glass
+icon appears in the status bar; holding the modifier alone never shows it.
+Clicking the icon asks whether to turn off persistent highlighting, which
+leaves the Quick Lens Lookup settings toggle and modifier behavior unchanged.
 
 
 The separate **Edit Surah Aliases** and **Edit Hadith Aliases** rows open the

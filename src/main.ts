@@ -60,7 +60,7 @@ import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-
 import { createQuickLensExtension, type QuickLensHost } from './obsidian/quick-lens-extension';
 import { createQuickLensReading } from './obsidian/quick-lens-reading';
 import { QuickLensHoverPreview } from './obsidian/quick-lens-hover';
-import type { QuickLensAction } from './core/quick-lens';
+import { isQuickLensAvailable, type QuickLensAction } from './core/quick-lens';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
@@ -577,16 +577,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       case 'fetch-selected-preview': { const editor=this.getInsertionEditor(); if(editor) await this.previewSelectedReferences(editor); else new Notice('Open a note to preview selected references.'); return; }
       case 'fetch-selected-insert': { const editor=this.getInsertionEditor(); if(editor) await this.insertSelectedReferences(editor); else new Notice('Open a note to insert selected references.'); return; }
       case 'toggle-quick-lens': {
-        if(!this.pluginSettings.quickLensEnabled){
-          this.pluginSettings.quickLensEnabled=true; this.quickLensToggled=true;
-          if(this.quickLensCollections.length===0) await this.refreshQuickLensCollections(true);
-          await this.saveSettings(); this.refreshQuickLens();
-          new Notice('Quick Lens Lookup enabled and active.'); return;
-        }
         this.quickLensToggled=!this.quickLensToggled;
         if(this.quickLensToggled && this.quickLensCollections.length===0) await this.refreshQuickLensCollections(true);
         this.refreshQuickLens();
-        new Notice(this.quickLensToggled ? 'Quick Lens Lookup: Active' : 'Quick Lens Lookup: Off');
+        new Notice(this.quickLensToggled ? 'Quick Lens Lookup: Persistent highlighting on' : 'Quick Lens Lookup: Persistent highlighting off');
         return;
       }
       case 'all-in-one': { const editor=this.getActiveEditor(); if(editor) await this.openAllInOne(editor); return; }
@@ -1198,13 +1192,15 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       else editor.replaceRange(`\n${markdown}`,{line:edit.lineIndex,ch:line.fullLine.length});
     }
   }
+  isQuickLensToggled():boolean { return this.quickLensToggled; }
+  private quickLensAvailable():boolean { return isQuickLensAvailable(this.pluginSettings.quickLensEnabled,this.quickLensToggled); }
   private createQuickLensHost():QuickLensHost {
     return {
-      getConfig:()=>({ enabled:this.pluginSettings.quickLensEnabled, hoverPreview:this.pluginSettings.quickLensHoverPreview, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
+      getConfig:()=>({ enabled:this.quickLensAvailable(), hoverPreview:this.pluginSettings.quickLensHoverPreview, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
       onActiveChange:(source,active)=>this.setQuickLensEditorActive(source,active),
       onLookup:(editor,lineIndex,token,action)=>this.runQuickLensLookup(editor,lineIndex,token,action),
       onReadingLookup:(sourcePath,token,action)=>this.runQuickLensReadingLookup(sourcePath,token,action),
-      onHoverPreview:(anchor,references)=>{ if(this.pluginSettings.quickLensEnabled && this.pluginSettings.quickLensHoverPreview) this.quickLensHover?.schedule(anchor,references); },
+      onHoverPreview:(anchor,references)=>{ if(this.quickLensAvailable() && this.pluginSettings.quickLensHoverPreview) this.quickLensHover?.schedule(anchor,references); },
       onHoverPreviewEnd:(anchor)=>{ this.quickLensHover?.end(anchor); },
       subscribe:listener=>{ this.quickLensRefreshListeners.add(listener); return ()=>{ this.quickLensRefreshListeners.delete(listener); }; },
     };
@@ -1235,7 +1231,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     for(const listener of [...this.quickLensRefreshListeners]){ try{ listener(); }catch{ /* keep other editors refreshed */ } }
   }
   refreshQuickLens():void {
-    if(!this.pluginSettings.quickLensEnabled) this.quickLensToggled=false;
     this.quickLensHover?.dismiss();
     this.notifyQuickLensChanged(); this.updateQuickLensStatus();
   }
@@ -1245,18 +1240,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
   private updateQuickLensStatus():void {
     const status=this.quickLensStatusEl; if(!status) return;
-    const active=this.pluginSettings.quickLensEnabled && (this.quickLensToggled || this.quickLensActiveEditors.size>0);
+    const active=this.quickLensToggled;
     status.toggleClass('qhf-hidden',!active);
-    status.setAttr('title',active ? 'Quick Lens Lookup is active. Click to disable.' : '');
-    status.setAttr('aria-label',active ? 'Quick Lens Lookup is active. Click to disable.' : 'Quick Lens Lookup');
+    status.setAttr('title',active ? 'Quick Lens persistent highlighting is on. Click to turn off.' : '');
+    status.setAttr('aria-label',active ? 'Quick Lens persistent highlighting is on. Click to turn off.' : 'Quick Lens persistent highlighting');
   }
   private promptDisableQuickLens():void {
-    this.openCommandModal('quick-lens-disable',new ConfirmModal(this.app,'Disable Quick Lens Lookup?','Quick Lens Lookup is active. Do you want to disable it?','Disable',()=>{ void this.disableQuickLens(); }));
+    this.openCommandModal('quick-lens-disable',new ConfirmModal(this.app,'Turn off persistent Quick Lens highlighting?','Persistent highlighting from the Toggle Quick Lens Lookup command is on. Turn it off? Quick Lens Lookup settings stay unchanged.','Turn off',()=>{ this.disableQuickLens(); }));
   }
-  private async disableQuickLens():Promise<void> {
-    this.pluginSettings.quickLensEnabled=false; this.quickLensToggled=false;
-    await this.saveSettings(); this.refreshQuickLens();
-    new Notice('Quick Lens Lookup disabled.');
+  private disableQuickLens():void {
+    this.quickLensToggled=false;
+    this.refreshQuickLens();
+    new Notice('Quick Lens persistent highlighting off.');
   }
   private findReadingEditor(sourcePath:string|undefined):Editor|null {
     let editor:Editor|null=null;

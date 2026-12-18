@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.3
+
+- Fixed Quick Lens in Reading view so references split across rendered inline text segments, including ranges such as `Bqr:2-30`, are highlighted. Also recognizes additional Unicode range dashes and reference-like auto-linked anchors while continuing to skip ordinary Markdown links.
+- Separated the **Toggle Quick Lens Lookup** command from the Quick Lens settings toggle. The status bar icon now appears only while the command's persistent highlighting is on, never merely while holding the modifier key, and clicking it turns off only persistent highlighting without changing the settings toggle or modifier behavior. The command also no longer changes the settings toggle.
+
 ## 2.3.2
 
 - Made **Tanzil** the default Quran provider and placed it first in the provider lists, including **Settings → Providers**, the provider picker commands, and the All-in-one fetcher. New installs use Tanzil with **Hilali & Khan** (`en.hilali`) as the preferred English translation, now listed first among Tanzil English translations. Existing saved provider and translation choices are preserved.
