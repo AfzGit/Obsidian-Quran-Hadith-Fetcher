@@ -174,13 +174,13 @@ class QuickLensReadingManager {
       if (!text) continue;
       const spans = quickLensSpansForLine(text, config.collections, config.matcher);
       if (!spans.length) continue;
-      const fragment = document.createDocumentFragment();
+      const fragment = createFragment();
       let cursor = 0;
       let wrapped = false;
       for (const spanInfo of spans) {
         if (spanInfo.start < 0 || spanInfo.end > text.length || spanInfo.end <= spanInfo.start) continue;
         if (spanInfo.start > cursor) fragment.append(document.createTextNode(text.slice(cursor, spanInfo.start)));
-        const span = document.createElement('span');
+        const span = createSpan();
         const entry: ReadingSpanEntry = { span, token: spanInfo.token, sourcePath: state.sourcePath };
         this.applyEntryAppearance(entry, config, action);
         span.textContent = text.slice(spanInfo.start, spanInfo.end);

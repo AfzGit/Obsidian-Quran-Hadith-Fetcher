@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1
+
+- Added Quick Lens support in **Reading view**: recognized references are highlighted while Quick Lens is active and can be clicked to Preview or Insert with the same aliases, styles, settings, and loading cursor as editing views.
+- Added **Hover preview** under Quick Lens, enabled by default: hold the modifier (or toggle Quick Lens on) and hover a highlighted reference to open a native-style preview popover, like Obsidian's internal-link page previews. It works in editing and Reading views, shows the loading cursor while fetching, keeps recently used previews cached, and can be turned off to restore the simple tooltip.
+- Added **Reset** buttons beside **Edit Surah Aliases** and **Edit Hadith Aliases** to restore either alias table to its bundled defaults without affecting the other table.
+- Sped up Quick Lens and the reference engine with cached detection results, precomputed alias and regex indexes, lazy Reading view decoration, event-driven hover triggering, and cached hover previews.
+- Cleared the Obsidian Community review warning about DOM element creation by using Obsidian's `createDiv`, `createSpan`, and `createFragment` helpers.
+
 ## 2.3.0
 
 - Added **Fetch and Preview the Selected References** and **Directly Fetch and Insert Selected References** for mixed Qur'an and Hadith references in a selection or the current line, with Arabic numerals, Arabic Surah and book names, Arabic ramz, Latin book-root variants, `H`/`ح` book indexes, duplicate suppression, failure notifications, and replacement/insert-below insertion rules. See [selected references](docs/selected-references.md).

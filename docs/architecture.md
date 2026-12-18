@@ -319,6 +319,7 @@ Bounded process-local caches also back the catalog, text, and detection helpers:
 - `render-queue.ts` — serializes preview renders and coalesces/throttles them.
 - `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, Quick Lens, and General.
 - `quick-lens-extension.ts` — CodeMirror extension that highlights recognizable references, handles Quick Lens clicks/tooltips, and shows the loading cursor.
+- `quick-lens-hover.ts` — floating hover-preview popover for highlighted references, with delayed open, loading cursor, cached preview fetch, and native-style positioning.
 - `reference-alias-modals.ts` — Surah/Hadith alias tables and the alias editor; Hadith rows follow the Hadith index order and regex rows include test-word validation.
 - `ui.ts` — shared settings/button/modal/progress helpers, `PluginModal`, and Ayah formatting controls.
 - `offline-store.ts` — vault adapter implementation of the offline database store.

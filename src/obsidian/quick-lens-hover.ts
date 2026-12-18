@@ -146,10 +146,7 @@ export class QuickLensHoverPreview {
     this.renderComponent = new Component();
     this.renderComponent.load();
     content.replaceChildren();
-    const loading = doc.createElement('div');
-    loading.className = 'qhf-quick-lens-hover-message';
-    loading.textContent = 'Loading preview…';
-    content.appendChild(loading);
+    content.createDiv({ cls: 'qhf-quick-lens-hover-message', text: 'Loading preview…' });
     this.position();
     this.attachDocumentListeners(doc);
 
@@ -165,10 +162,7 @@ export class QuickLensHoverPreview {
       if (markdown.trim()) {
         await MarkdownRenderer.render(this.app, markdown, this.contentEl, '', component);
       } else {
-        const empty = doc.createElement('div');
-        empty.className = 'qhf-quick-lens-hover-message';
-        empty.textContent = 'No preview is available for this reference.';
-        this.contentEl.appendChild(empty);
+        this.contentEl.createDiv({ cls: 'qhf-quick-lens-hover-message', text: 'No preview is available for this reference.' });
       }
       this.clearLoading(target);
       if (this.current !== target || controller.signal.aborted) return;
@@ -177,10 +171,10 @@ export class QuickLensHoverPreview {
       this.clearLoading(target);
       if (this.current !== target || controller.signal.aborted || !this.contentEl) return;
       this.contentEl.replaceChildren();
-      const message = doc.createElement('div');
-      message.className = 'qhf-quick-lens-hover-message qhf-quick-lens-hover-error';
-      message.textContent = error instanceof Error && error.message ? error.message : 'Could not load this reference preview.';
-      this.contentEl.appendChild(message);
+      this.contentEl.createDiv({
+        cls: 'qhf-quick-lens-hover-message qhf-quick-lens-hover-error',
+        text: error instanceof Error && error.message ? error.message : 'Could not load this reference preview.',
+      });
       this.position();
     }
   }
@@ -201,14 +195,10 @@ export class QuickLensHoverPreview {
   }
 
   private createPopover(doc: Document): void {
-    const popover = doc.createElement('div');
-    popover.className = 'popover hover-popover qhf-quick-lens-hover';
-    const content = doc.createElement('div');
-    content.className = 'qhf-quick-lens-hover-content markdown-rendered';
-    popover.appendChild(content);
+    const popover = doc.body.createDiv({ cls: 'popover hover-popover qhf-quick-lens-hover' });
+    const content = popover.createDiv({ cls: 'qhf-quick-lens-hover-content markdown-rendered' });
     popover.addEventListener('mouseenter', this.onPopoverMouseEnter);
     popover.addEventListener('mouseleave', this.onPopoverMouseLeave);
-    doc.body.appendChild(popover);
     this.popoverEl = popover;
     this.contentEl = content;
   }
