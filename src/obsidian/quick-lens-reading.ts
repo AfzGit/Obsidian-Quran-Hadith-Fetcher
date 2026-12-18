@@ -1,0 +1,328 @@
+import type { MarkdownPostProcessorContext } from 'obsidian';
+import type { CollectionDefinition } from '../domain/models';
+import type { ReferenceMatcherConfig } from '../core/reference-matcher';
+import type { ScannedReferenceToken } from '../parsing/selection-references';
+import {
+  isQuickLensActive,
+  quickLensEffectiveAction,
+  quickLensHighlightAppearance,
+  quickLensSpansForLine,
+  quickLensTooltip,
+  type QuickLensAction,
+  type QuickLensEventModifiers,
+} from '../core/quick-lens';
+import { setQuickLensLoading, type QuickLensHost } from './quick-lens-extension';
+
+const SKIPPED_TEXT_ANCESTORS = 'a, .qhf-quick-lens-highlight, .qhf-quick-lens-reading-span, script, style, textarea, input, select, button, .math, .mjx-container';
+
+interface ReadingSpanEntry {
+  span: HTMLSpanElement;
+  token: ScannedReferenceToken;
+  sourcePath: string | undefined;
+}
+
+interface ReadingRootState {
+  root: HTMLElement;
+  sourcePath: string | undefined;
+  entries: ReadingSpanEntry[];
+  decorated: boolean;
+  matcher: ReferenceMatcherConfig | undefined;
+  collections: readonly CollectionDefinition[] | undefined;
+}
+
+interface ReadingSpanTarget {
+  token: ScannedReferenceToken;
+  sourcePath: string | undefined;
+}
+
+function isReadingPreviewRoot(el: HTMLElement): boolean {
+  if (el.closest('.qhf-preview-rendered, .qhf-aio-view, .modal')) return false;
+  return Boolean(el.closest('.markdown-preview-view'));
+}
+
+/** Decorates rendered reading-view text with Quick Lens spans and handles activation/clicks. */
+class QuickLensReadingManager {
+  private readonly roots = new Map<HTMLElement, ReadingRootState>();
+  private readonly spanTargets = new WeakMap<HTMLElement, ReadingSpanTarget>();
+  private readonly documents = new Map<Document, ReadingDocumentBinding>();
+  private readonly unsubscribe: () => void;
+
+  constructor(readonly host: QuickLensHost) {
+    this.unsubscribe = host.subscribe(() => this.refreshAll());
+  }
+
+  process(el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
+    this.scan(el, ctx.sourcePath);
+  }
+
+  scan(el: HTMLElement, sourcePath: string | undefined): void {
+    if (!isReadingPreviewRoot(el)) return;
+    const binding = this.ensureBinding(el.ownerDocument);
+    let state = this.roots.get(el);
+    if (state) {
+      this.restoreEntries(state);
+    } else {
+      state = { root: el, sourcePath, entries: [], decorated: false, matcher: undefined, collections: undefined };
+      this.roots.set(el, state);
+    }
+    state.sourcePath = sourcePath;
+    const config = this.host.getConfig();
+    if (config.enabled) this.decorateEntries(state, config);
+    binding.syncActive();
+  }
+
+  getSpanTarget(span: HTMLElement): ReadingSpanTarget | undefined {
+    return this.spanTargets.get(span);
+  }
+
+  refreshAll(): void {
+    const config = this.host.getConfig();
+    for (const [root, state] of [...this.roots]) {
+      if (!root.isConnected) {
+        this.roots.delete(root);
+        continue;
+      }
+      if (!config.enabled) {
+        if (state.entries.length) this.restoreEntries(state);
+        state.decorated = false;
+        continue;
+      }
+      if (!state.decorated || state.matcher !== config.matcher || state.collections !== config.collections) {
+        this.restoreEntries(state);
+        this.decorateEntries(state, config);
+      } else {
+        this.updateEntries(state, config);
+      }
+    }
+    for (const binding of this.documents.values()) binding.syncActive();
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+    for (const state of this.roots.values()) this.restoreEntries(state);
+    this.roots.clear();
+    for (const binding of this.documents.values()) binding.dispose();
+    this.documents.clear();
+  }
+
+  private ensureBinding(document: Document): ReadingDocumentBinding {
+    let binding = this.documents.get(document);
+    if (!binding) {
+      binding = new ReadingDocumentBinding(this, document);
+      this.documents.set(document, binding);
+    }
+    return binding;
+  }
+
+  private decorateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
+    state.decorated = true;
+    state.matcher = config.matcher;
+    state.collections = config.collections;
+    state.entries = [];
+    const document = state.root.ownerDocument;
+    const walker = document.createTreeWalker(state.root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node: Node): number => {
+        const parent = node.parentElement;
+        if (!parent || parent.closest(SKIPPED_TEXT_ANCESTORS)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const textNodes: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.TEXT_NODE) textNodes.push(node as Text);
+    }
+    for (const textNode of textNodes) {
+      const text = textNode.nodeValue;
+      if (!text || !text.includes(':')) continue;
+      const spans = quickLensSpansForLine(text, config.collections, config.matcher);
+      if (!spans.length) continue;
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+      let wrapped = false;
+      for (const spanInfo of spans) {
+        if (spanInfo.start < 0 || spanInfo.end > text.length || spanInfo.end <= spanInfo.start) continue;
+        if (spanInfo.start > cursor) fragment.append(document.createTextNode(text.slice(cursor, spanInfo.start)));
+        const span = document.createElement('span');
+        const entry: ReadingSpanEntry = { span, token: spanInfo.token, sourcePath: state.sourcePath };
+        this.applyEntryAppearance(entry, config);
+        span.textContent = text.slice(spanInfo.start, spanInfo.end);
+        fragment.append(span);
+        state.entries.push(entry);
+        this.spanTargets.set(span, { token: spanInfo.token, sourcePath: state.sourcePath });
+        cursor = spanInfo.end;
+        wrapped = true;
+      }
+      if (!wrapped) continue;
+      if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+      textNode.parentNode?.replaceChild(fragment, textNode);
+    }
+  }
+
+  private updateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
+    for (const entry of state.entries) {
+      if (entry.span.isConnected) this.applyEntryAppearance(entry, config);
+    }
+    state.matcher = config.matcher;
+    state.collections = config.collections;
+  }
+
+  private applyEntryAppearance(entry: ReadingSpanEntry, config: QuickLensHostConfig): void {
+    const action = quickLensEffectiveAction(config.modifier, config.action);
+    const tooltip = quickLensTooltip(entry.token.references, action, config.matcher, config.collections);
+    const appearance = quickLensHighlightAppearance(config.style, tooltip);
+    entry.span.className = `${appearance.className} qhf-quick-lens-reading-span`;
+    const title = appearance.attributes.title;
+    if (title === undefined) entry.span.removeAttribute('title');
+    else entry.span.setAttribute('title', title);
+    const style = appearance.attributes.style;
+    if (style === undefined) entry.span.removeAttribute('style');
+    else entry.span.setAttribute('style', style);
+  }
+
+  private restoreEntries(state: ReadingRootState): void {
+    const parents = new Set<Node>();
+    for (const entry of state.entries) {
+      this.spanTargets.delete(entry.span);
+      const parent = entry.span.parentNode;
+      if (!parent || !entry.span.isConnected) continue;
+      parent.replaceChild(entry.span.ownerDocument.createTextNode(entry.span.textContent ?? ''), entry.span);
+      parents.add(parent);
+    }
+    for (const parent of parents) parent.normalize();
+    state.entries = [];
+    state.decorated = false;
+  }
+}
+
+type QuickLensHostConfig = ReturnType<QuickLensHost['getConfig']>;
+
+class ReadingDocumentBinding {
+  private readonly modifiers: Required<QuickLensEventModifiers> = { ctrlKey: false, altKey: false, metaKey: false };
+  private readonly window: Window;
+  private readonly keyTarget: Window | Document;
+  private active = false;
+  private readonly onKeyDown: (event: KeyboardEvent) => void;
+  private readonly onKeyUp: (event: KeyboardEvent) => void;
+  private readonly onBlur: () => void;
+  private readonly onMouseMove: (event: MouseEvent) => void;
+  private readonly onMouseDown: (event: MouseEvent) => void;
+  private readonly onContextMenu: (event: MouseEvent) => void;
+
+  constructor(private readonly manager: QuickLensReadingManager, private readonly document: Document) {
+    this.window = document.defaultView ?? window;
+    this.keyTarget = this.window;
+    this.onKeyDown = event => this.updateModifiersFromKey(event, true);
+    this.onKeyUp = event => this.updateModifiersFromKey(event, false);
+    this.onBlur = () => {
+      const changed = this.modifiers.ctrlKey || this.modifiers.altKey || this.modifiers.metaKey;
+      this.modifiers.ctrlKey = false;
+      this.modifiers.altKey = false;
+      this.modifiers.metaKey = false;
+      if (changed) this.syncActive();
+    };
+    this.onMouseMove = event => this.updateModifiersFromMouse(event);
+    this.onMouseDown = event => this.handleMouseDown(event);
+    this.onContextMenu = event => this.handleContextMenu(event);
+    this.keyTarget.addEventListener('keydown', this.onKeyDown as EventListener, true);
+    this.keyTarget.addEventListener('keyup', this.onKeyUp as EventListener, true);
+    this.keyTarget.addEventListener('blur', this.onBlur);
+    document.addEventListener('mousemove', this.onMouseMove, true);
+    document.addEventListener('mousedown', this.onMouseDown, true);
+    document.addEventListener('contextmenu', this.onContextMenu, true);
+  }
+
+  syncActive(): void {
+    const config = this.manager.host.getConfig();
+    const active = config.enabled && isQuickLensActive(config.modifier, this.modifiers, config.toggled);
+    this.document.body?.classList.toggle('qhf-quick-lens-reading-active', active);
+    if (active === this.active) return;
+    this.active = active;
+    this.manager.host.onActiveChange(this, active);
+  }
+
+  dispose(): void {
+    this.keyTarget.removeEventListener('keydown', this.onKeyDown as EventListener, true);
+    this.keyTarget.removeEventListener('keyup', this.onKeyUp as EventListener, true);
+    this.keyTarget.removeEventListener('blur', this.onBlur);
+    this.document.removeEventListener('mousemove', this.onMouseMove, true);
+    this.document.removeEventListener('mousedown', this.onMouseDown, true);
+    this.document.removeEventListener('contextmenu', this.onContextMenu, true);
+    this.document.body?.classList.remove('qhf-quick-lens-reading-active');
+    if (this.active) {
+      this.active = false;
+      this.manager.host.onActiveChange(this, false);
+    }
+  }
+
+  private updateModifiersFromKey(event: KeyboardEvent, down: boolean): void {
+    let changed = false;
+    if (event.key === 'Control') {
+      if (this.modifiers.ctrlKey !== down) { this.modifiers.ctrlKey = down; changed = true; }
+    } else if (event.key === 'Alt') {
+      if (this.modifiers.altKey !== down) { this.modifiers.altKey = down; changed = true; }
+    } else if (event.key === 'Meta') {
+      if (this.modifiers.metaKey !== down) { this.modifiers.metaKey = down; changed = true; }
+    }
+    if (changed) this.syncActive();
+  }
+
+  private updateModifiersFromMouse(event: MouseEvent): void {
+    const ctrl = Boolean(event.ctrlKey), alt = Boolean(event.altKey), meta = Boolean(event.metaKey);
+    if (this.modifiers.ctrlKey === ctrl && this.modifiers.altKey === alt && this.modifiers.metaKey === meta) return;
+    this.modifiers.ctrlKey = ctrl;
+    this.modifiers.altKey = alt;
+    this.modifiers.metaKey = meta;
+    this.syncActive();
+  }
+
+  private highlightFromEvent(event: MouseEvent): HTMLElement | null {
+    const target = event.target;
+    const element = target && typeof (target as Element).closest === 'function'
+      ? target as Element
+      : (target as Node | null)?.parentElement ?? null;
+    return element?.closest<HTMLElement>('.qhf-quick-lens-reading-span') ?? null;
+  }
+
+  private handleMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    const span = this.highlightFromEvent(event);
+    if (!span) return;
+    const target = this.manager.getSpanTarget(span);
+    if (!target) return;
+    const config = this.manager.host.getConfig();
+    if (!config.enabled || !isQuickLensActive(config.modifier, this.modifiers, config.toggled)) return;
+    const lookup = this.manager.host.onReadingLookup;
+    if (!lookup) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const action: QuickLensAction = quickLensEffectiveAction(config.modifier, config.action);
+    setQuickLensLoading(this.document, true);
+    try {
+      void Promise.resolve(lookup(target.sourcePath, target.token, action))
+        .finally(() => setQuickLensLoading(this.document, false));
+    } catch {
+      setQuickLensLoading(this.document, false);
+    }
+  }
+
+  private handleContextMenu(event: MouseEvent): void {
+    if (!this.active) return;
+    const span = this.highlightFromEvent(event);
+    if (!span || !this.manager.getSpanTarget(span)) return;
+    event.preventDefault();
+  }
+}
+
+export interface QuickLensReadingHandle {
+  process: (el: HTMLElement, ctx: MarkdownPostProcessorContext) => void;
+  dispose: () => void;
+}
+
+/** Registers Quick Lens highlighting and click handling for Obsidian Reading view. */
+export function createQuickLensReading(host: QuickLensHost): QuickLensReadingHandle {
+  const manager = new QuickLensReadingManager(host);
+  return {
+    process: (el, ctx) => manager.process(el, ctx),
+    dispose: () => manager.dispose(),
+  };
+}

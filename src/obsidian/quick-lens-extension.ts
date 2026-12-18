@@ -31,13 +31,14 @@ export interface QuickLensHost {
   getConfig(): QuickLensConfig;
   onActiveChange(source: object, active: boolean): void;
   onLookup(editor: Editor, lineIndex: number, token: ScannedReferenceToken, action: QuickLensAction): void | Promise<void>;
+  onReadingLookup?: (sourcePath: string | undefined, token: ScannedReferenceToken, action: QuickLensAction) => void | Promise<void>;
   subscribe(listener: () => void): () => void;
 }
 
 const refreshEffect = StateEffect.define<null>();
 const loadingCounts = new WeakMap<Document, number>();
 
-function setQuickLensLoading(document: Document, active: boolean): void {
+export function setQuickLensLoading(document: Document, active: boolean): void {
   const count = loadingCounts.get(document) ?? 0;
   const next = active ? count + 1 : Math.max(0, count - 1);
   if (next) loadingCounts.set(document, next);

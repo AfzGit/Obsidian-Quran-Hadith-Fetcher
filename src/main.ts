@@ -58,6 +58,7 @@ import { languageName, sanitizeLanguageCode } from './core/languages';
 import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
 import { createQuickLensExtension, type QuickLensHost } from './obsidian/quick-lens-extension';
+import { createQuickLensReading } from './obsidian/quick-lens-reading';
 import type { QuickLensAction } from './core/quick-lens';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
@@ -228,7 +229,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       void this.offlineStore.installedIds().catch(error=>console.warn('[Quran Hadith Fetcher] Installed database index warm-up failed; it will be retried on demand.',error));
     });
     this.registerCommands();
-    this.registerEditorExtension(createQuickLensExtension(this.createQuickLensHost()));
+    const quickLensHost=this.createQuickLensHost();
+    this.registerEditorExtension(createQuickLensExtension(quickLensHost));
+    const quickLensReading=createQuickLensReading(quickLensHost);
+    this.registerMarkdownPostProcessor((el,ctx)=>quickLensReading.process(el,ctx));
+    this.register(()=>quickLensReading.dispose());
     if(!Platform.isMobile){
       const status=this.addStatusBarItem();
       status.addClass('qhf-quick-lens-status');
@@ -1163,6 +1168,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       getConfig:()=>({ enabled:this.pluginSettings.quickLensEnabled, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
       onActiveChange:(source,active)=>this.setQuickLensEditorActive(source,active),
       onLookup:(editor,lineIndex,token,action)=>this.runQuickLensLookup(editor,lineIndex,token,action),
+      onReadingLookup:(sourcePath,token,action)=>this.runQuickLensReadingLookup(sourcePath,token,action),
       subscribe:listener=>{ this.quickLensRefreshListeners.add(listener); return ()=>{ this.quickLensRefreshListeners.delete(listener); }; },
     };
   }
@@ -1212,6 +1218,34 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.pluginSettings.quickLensEnabled=false; this.quickLensToggled=false;
     await this.saveSettings(); this.refreshQuickLens();
     new Notice('Quick Lens Lookup disabled.');
+  }
+  private findReadingEditor(sourcePath:string|undefined):Editor|null {
+    let editor:Editor|null=null;
+    if(sourcePath){
+      this.app.workspace.iterateAllLeaves(leaf=>{
+        if(editor) return;
+        const view=leaf.view;
+        if(view instanceof MarkdownView && view.file?.path===sourcePath) editor=view.editor;
+      });
+    }
+    return editor ?? this.getActiveEditor() ?? this.getInsertionEditor();
+  }
+  private async runQuickLensReadingLookup(sourcePath:string|undefined, token:ScannedReferenceToken, action:QuickLensAction):Promise<void> {
+    const editor=this.findReadingEditor(sourcePath);
+    if(!editor){ new Notice('Open a note to use Quick Lens.'); return; }
+    const references=token.references; if(!references.length) return;
+    const entries=this.selectedEntries(references); if(!entries.length) return;
+    const collections=[...this.quickLensCollections];
+    const opts={quran:this.pluginSettings.lastQuranOptions,hadith:this.pluginSettings.lastHadithOptions};
+    const operation=this.operations.begin();
+    if(action==='preview'){
+      await this.renderSelectedPreview(editor,references,collections,opts,operation.id,operation.signal);
+      return;
+    }
+    await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal);
+    if(!this.operations.isCurrent(operation.id)) return;
+    const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
+    if(markdown) this.insertMarkdownBelowCursor(editor,markdown);
   }
   private async runQuickLensLookup(editor:Editor, lineIndex:number, token:ScannedReferenceToken, action:QuickLensAction):Promise<void> {
     const fullLine=editor.getLine(lineIndex); if(fullLine===undefined) return;
