@@ -62,10 +62,11 @@ To stop accidents, one online fetch brings in at most 30 Ayahs or 15 hadith by d
 
 ## Where the Text Comes from
 
-In settings you choose where Ayahs come from, where hadith come from, and where explanations (tafsir) come from. Each source offers its own translations and books, so the lists you see depend on your choice. A fresh install starts with Al Quran Cloud for Quran and hadith-api for hadith, in English.
+In settings you choose where Ayahs come from, where hadith come from, and where explanations (tafsir) come from. Each source offers its own translations and books, so the lists you see depend on your choice. A fresh install starts with Tanzil for Quran and hadith-api for hadith, in English, with Hilali & Khan as the preferred Quran translation.
 
 | Type   | Source                                     | What you get                                                                        |
 |--------|--------------------------------------------|-------------------------------------------------------------------------------------|
+| Quran  | [Tanzil](https://tanzil.net/trans/) | Six Arabic Quran text types and translations from tanzil.net; Uthmani is recommended, English defaults to Hilali & Khan, and offline copies can be installed |
 | Quran  | [Al Quran Cloud](https://alquran.cloud) | Arabic text and translations                                                        |
 | Quran  | [Quran Unlocked](https://quran.islamunlocked.com/quran) | Arabic text and English translations, including footnotes                           |
 | Quran  | [Quran API](https://github.com/fawazahmed0/quran-api) | Arabic text and translations                                                        |
@@ -73,7 +74,6 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Quran  | [UmmahAPI](https://ummahapi.com/api/docs) | Arabic text and translations                                                        |
 | Quran  | [Quranpedia](https://api.quranpedia.net/) | Arabic text and translations, including footnotes                                   |
 | Quran  | [QuranEnc](https://quranenc.com/en/home) | Arabic text and English translations, including footnotes                           |
-| Quran  | [Tanzil](https://tanzil.net/trans/) | Six Arabic Quran text types and translations from tanzil.net; Uthmani is recommended and offline copies can be installed |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api) | Many books and languages, with Arabic and English text                              |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com) | 36 books with Arabic and English; every book can also be downloaded for offline use |
 | Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json) | 17 books with Arabic and English text                                               |
@@ -84,7 +84,7 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Tafsir | [UmmahAPI Tafsir](https://ummahapi.com/api/docs) | Explanation books listed by the provider, online                                      |
 
 - **Good Starting Points**: 
-	- **Quran**: Quran Unlocked or Al Quran Cloud
+	- **Quran**: Tanzil or Al Quran Cloud
 	- **Hadith**: Hadith Unlocked first, then hadith-api 
 	- **Tafsir**: spa5k's Tafsir API
 

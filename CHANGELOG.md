@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.2
+
+- Made **Tanzil** the default Quran provider and placed it first in the provider lists, including **Settings → Providers**, the provider picker commands, and the All-in-one fetcher. New installs use Tanzil with **Hilali & Khan** (`en.hilali`) as the preferred English translation, now listed first among Tanzil English translations. Existing saved provider and translation choices are preserved.
+- Fixed insertion from **Fetch and Preview Selected References**, **Quick Lens preview**, and **Quick Lens Insert** when the cursor sits inside or beside a reference. Reference-only lines, including ranges and wrapped or symbol-padded references such as `1:1-7`, are now replaced cleanly instead of leaving leftover reference fragments, while lines with surrounding text still insert the callout below.
+
 ## 2.3.1
 
 - Added Quick Lens support in **Reading view**: recognized references are highlighted while Quick Lens is active and can be clicked to Preview or Insert with the same aliases, styles, settings, and loading cursor as editing views.

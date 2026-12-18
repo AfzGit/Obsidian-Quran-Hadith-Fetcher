@@ -60,8 +60,8 @@ function mergeReplacementRules(raw: unknown, legacyRabbConversion?: boolean): Re
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion:20, quranProvider:'alquran-cloud', tanzilQuranText:DEFAULT_TANZIL_QURAN_TEXT, hadithProvider:'hadith-api',
-  quranLanguage:'en', quranTranslation:'hilali-khan', hadithLanguage:'en', hadithTranslation:'eng',
+  schemaVersion:20, quranProvider:'tanzil', tanzilQuranText:DEFAULT_TANZIL_QURAN_TEXT, hadithProvider:'hadith-api',
+  quranLanguage:'en', quranTranslation:'en.hilali', hadithLanguage:'en', hadithTranslation:'eng',
   tafsirProvider:'tafsir-spa5k', tafsirId:'en-tafisr-ibn-kathir', tafsirLanguage:'en',
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''},
@@ -172,7 +172,7 @@ export function migrateSettings(raw:unknown):Settings {
   const quranWebsite = typeof source.quranWebsite === 'string' && QURAN_WEBSITE_IDS.has(source.quranWebsite) ? source.quranWebsite : DEFAULT_SETTINGS.quranWebsite;
   const customQuranUrl = typeof source.customQuranUrl === 'string' && source.customQuranUrl.trim() ? source.customQuranUrl : DEFAULT_SETTINGS.customQuranUrl;
   const hadithLinkDestination:HadithLinkDestination = source.hadithLinkDestination === 'provider' || source.hadithLinkDestination === 'sunnah' || source.hadithLinkDestination === 'hadithhub' ? source.hadithLinkDestination : DEFAULT_SETTINGS.hadithLinkDestination;
-  const quranProvider = legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? 'alquran-cloud' : nonBlank(source.quranProvider, DEFAULT_SETTINGS.quranProvider);
+  const quranProvider = legacyProviderDefaults && source.quranProvider==='quran-unlocked' ? DEFAULT_SETTINGS.quranProvider : nonBlank(source.quranProvider, DEFAULT_SETTINGS.quranProvider);
   const hadithProvider = removedHadithProvider ? DEFAULT_SETTINGS.hadithProvider : nonBlank(source.hadithProvider, DEFAULT_SETTINGS.hadithProvider);
   const hadithLanguage = legacyApiHadithDefault || removedHadithProvider ? 'en' : nonBlank(source.hadithLanguage, 'en');
   const hadithTranslation = legacyApiHadithDefault || removedHadithProvider ? 'eng' : nonBlank(source.hadithTranslation, 'eng');
@@ -185,7 +185,7 @@ export function migrateSettings(raw:unknown):Settings {
   return {
     ...structuredClone(DEFAULT_SETTINGS), ...source, schemaVersion:20, quranProvider, tanzilQuranText:isTanzilQuranTextId(source.tanzilQuranText) ? source.tanzilQuranText : DEFAULT_TANZIL_QURAN_TEXT, quranWebsite, customQuranUrl, hadithProvider, hadithLinkDestination,
     replacementRules:mergeReplacementRules(source.replacementRules, _legacyRabbConversion), formatting:normalizedFormatting,
-    quranLanguage:nonBlank(source.quranLanguage,'en'), quranTranslation:nonBlank(source.quranTranslation,'hilali-khan'), hadithLanguage, hadithTranslation,
+    quranLanguage:nonBlank(source.quranLanguage,'en'), quranTranslation:nonBlank(source.quranTranslation,DEFAULT_SETTINGS.quranTranslation), hadithLanguage, hadithTranslation,
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : nonBlank(source.tafsirProvider,DEFAULT_SETTINGS.tafsirProvider),
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : nonBlank(source.tafsirId,DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : nonBlank(source.tafsirLanguage,DEFAULT_SETTINGS.tafsirLanguage),

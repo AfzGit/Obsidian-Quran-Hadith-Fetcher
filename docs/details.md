@@ -93,8 +93,8 @@ selected language, or the selected Tafsir. The row updates when provider setting
 buttons once installed, and has a **View Downloaded/Missing files** button
 listing what is downloaded and what is missing.
 
-New installs use Al Quran Cloud and hadith-api. English is the default
-translation language; Hilali-Khan is preferred for Quran where available.
+New installs use Tanzil and hadith-api. English is the default
+translation language; Hilali & Khan (`en.hilali`) is preferred for Quran where available.
 Fetch options start with Arabic, English, and links enabled; Hadith grading
 is enabled by default. Output uses an Obsidian Quote callout unless changed
 in formatting settings.

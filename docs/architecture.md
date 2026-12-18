@@ -132,6 +132,7 @@ Parsing and validation are separate so modals can validate input and providers r
 
 ### Quran
 
+- Tanzil (default; listed first)
 - Al Quran Cloud
 - Quran Unlocked
 - Quran API
@@ -139,10 +140,10 @@ Parsing and validation are separate so modals can validate input and providers r
 - UmmahAPI
 - Quranpedia
 - QuranEnc
-- Tanzil
 
 Tanzil serves the six Arabic Quran text types from tanzil.net (Uthmani is the
-default and recommended) and the translations listed on tanzil.net/trans.
+default and recommended) and the translations listed on tanzil.net/trans,
+with Hilali & Khan (`en.hilali`) first among the English translations.
 Installed `tanzil:quran-*` datasets are used first, with a fallback to another
 installed Tanzil Arabic text when the selected one is missing; installed
 `tanzil:<translationId>` datasets supply translations. Missing files are

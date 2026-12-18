@@ -146,7 +146,15 @@ export class TanzilProvider implements QuranProvider {
       const definition = translateDefinition({ id: translationId, language, name: translationId, author: translationId });
       translations.set(translationId, definition);
     }
-    return [...translations.values()].sort((a, b) => a.language.localeCompare(b.language) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return [...translations.values()].sort((a, b) => {
+      const byLanguage = a.language.localeCompare(b.language);
+      if (byLanguage) return byLanguage;
+      if (a.language === 'en' && (a.id === 'en.hilali' || b.id === 'en.hilali')) {
+        if (a.id === b.id) return 0;
+        return a.id === 'en.hilali' ? -1 : 1;
+      }
+      return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    });
   }
 
   async isRangeCached(_reference: QuranReference, translationId: string): Promise<boolean> {

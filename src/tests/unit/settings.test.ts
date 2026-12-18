@@ -22,12 +22,12 @@ test('command palette defaults expose every command',()=>{
 test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.schemaVersion,20);
   assert.equal(DEFAULT_SETTINGS.copyBehavior,'default');
-  assert.equal(DEFAULT_SETTINGS.quranProvider,'alquran-cloud');
+  assert.equal(DEFAULT_SETTINGS.quranProvider,'tanzil');
   assert.equal(DEFAULT_SETTINGS.tanzilQuranText,'quran-uthmani');
   assert.equal(DEFAULT_SETTINGS.hadithProvider,'hadith-api');
   assert.equal(DEFAULT_SETTINGS.quranLanguage,'en');
   assert.equal(DEFAULT_SETTINGS.quranLanguage,'en');
-  assert.equal(DEFAULT_SETTINGS.quranTranslation,'hilali-khan');
+  assert.equal(DEFAULT_SETTINGS.quranTranslation,'en.hilali');
   assert.equal(DEFAULT_SETTINGS.hadithLanguage,'en');
   assert.equal(DEFAULT_SETTINGS.hadithTranslation,'eng');
   assert.equal(DEFAULT_SETTINGS.hadithLinkDestination,'provider');
@@ -187,7 +187,7 @@ test('migration keeps legacy output preferences in separate last-used options',(
   assert.equal(migrated.lastHadithOptions.grading,false);
   assert.equal(migrated.lastHadithOptions.link,false);
   assert.equal(migrated.schemaVersion,20);
-  assert.equal(migrated.quranProvider,'alquran-cloud');
+  assert.equal(migrated.quranProvider,'tanzil');
   assert.equal(migrated.formatting.ayahNumberOpen,'⟪');
   assert.equal(migrated.formatting.ayahNumberClose,'⟫');
   assert.equal(migrated.formatting.arabicAyahNumbers,true);
@@ -247,9 +247,9 @@ test('Standard English defaults on and migrates safely',()=>{
   assert.equal(migrateSettings({schemaVersion:8}).romanEnglish,true);
 });
 
-test('legacy provider defaults migrate to Al Quran Cloud',()=>{
+test('legacy provider defaults migrate to Tanzil',()=>{
   const migrated=migrateSettings({schemaVersion:10,quranProvider:'quran-unlocked'});
-  assert.equal(migrated.quranProvider,'alquran-cloud');
+  assert.equal(migrated.quranProvider,'tanzil');
 });
 
 test('removed Hadith providers migrate to the default provider',()=>{

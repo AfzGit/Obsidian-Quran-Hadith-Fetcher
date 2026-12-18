@@ -166,6 +166,7 @@ test('Tanzil translation catalog lists the website translations and merges insta
   const translations = await provider.listTranslations({ signal: signal() });
   const english = translations.find(item => item.id === 'en.hilali');
   assert.ok(english);
+  assert.equal(translations.filter(item => item.language === 'en')[0]?.id, 'en.hilali');
   assert.equal(english.providerId, 'tanzil');
   assert.equal(english.author, 'Muhammad Taqi-ud-Din Al-Hilali and Muhammad Muhsin Khan');
   assert.ok(translations.some(item => item.id === 'en.sahih'));

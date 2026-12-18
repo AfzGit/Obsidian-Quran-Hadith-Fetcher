@@ -408,6 +408,23 @@ export type SelectionEdit =
   | { lineIndex: number; action: 'replace'; markdown: string }
   | { lineIndex: number; action: 'insert-below'; markdown: string };
 
+/** Choose whether references on a line replace it or insert below its text. */
+export function selectionLineInsertionAction(
+  line: SelectionLineTarget,
+  tokens: readonly ScannedReferenceToken[],
+): 'replace' | 'insert-below' {
+  let cursor = 0;
+  let remainder = '';
+  for (const token of tokens) {
+    const start = line.selectionStartCh + token.start;
+    const end = line.selectionStartCh + token.end;
+    if (start > cursor) remainder += line.fullLine.slice(cursor, start);
+    cursor = Math.max(cursor, end);
+  }
+  remainder += line.fullLine.slice(cursor);
+  return /[\p{L}\p{N}]/u.test(remainder) ? 'insert-below' : 'replace';
+}
+
 /**
  * Decide whether each line's callouts replace the line or go below it.
  * Referenced lines with any non-reference text are kept untouched (FAQ 9).
@@ -421,15 +438,6 @@ export function planSelectionInsertion(
   for (let linePosition = 0; linePosition < lines.length; linePosition++) {
     const line = lines[linePosition]!, tokens = tokensByLine[linePosition] ?? [];
     if (!tokens.length) continue;
-    let cursor = 0;
-    let remainder = '';
-    for (const token of tokens) {
-      const start = line.selectionStartCh + token.start;
-      const end = line.selectionStartCh + token.end;
-      if (start > cursor) remainder += line.fullLine.slice(cursor, start);
-      cursor = Math.max(cursor, end);
-    }
-    remainder += line.fullLine.slice(cursor);
     const blocksOnLine: string[] = [];
     for (const token of tokens) {
       for (const reference of token.references) {
@@ -443,7 +451,7 @@ export function planSelectionInsertion(
     if (!blocksOnLine.length) continue;
     edits.push({
       lineIndex: line.lineIndex,
-      action: /[\p{L}\p{N}]/u.test(remainder) ? 'insert-below' : 'replace',
+      action: selectionLineInsertionAction(line, tokens),
       markdown: blocksOnLine.join('\n\n'),
     });
   }

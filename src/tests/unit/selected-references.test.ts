@@ -6,7 +6,7 @@ import { offlineSearchMatches } from '../../core/offline-search';
 import { surahSearchText } from '../../core/quran';
 import { hadithCollectionSearchText } from '../../core/catalog';
 import { parseHadithReference, parseQuranReference } from '../../parsing/references';
-import { planSelectionInsertion, scanSelectedReferences, selectedReferenceIdentity, type SelectionLineTarget } from '../../parsing/selection-references';
+import { planSelectionInsertion, scanSelectedReferences, selectedReferenceIdentity, selectionLineInsertionAction, type SelectionLineTarget } from '../../parsing/selection-references';
 import type { HadithReference, QuranReference } from '../../domain/models';
 
 const refsOf=(text:string,collections=HADITH_API_COLLECTIONS)=>scanSelectedReferences(text,collections).flatMap(token=>token.references);
@@ -144,6 +144,15 @@ test('insertion replaces reference-only lines and inserts below lines with text'
   assert.deepEqual(plan(['- [2:2] -']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'}]);
   assert.deepEqual(plan(['2:2 h01:2']),[{lineIndex:0,action:'replace',markdown:'[quran:2:2-2]\n\n[hadith:bukhari:2:canonical]'}]);
   assert.deepEqual(plan(['i like these references 2:2 h01:2']),[{lineIndex:0,action:'insert-below',markdown:'[quran:2:2-2]\n\n[hadith:bukhari:2:canonical]'}]);
+});
+
+test('insertion action treats reference-only lines with symbols and ranges as replaceable',()=>{
+  const action=(fullLine:string)=>{
+    const tokens=scanSelectedReferences(fullLine,HADITH_API_COLLECTIONS);
+    return selectionLineInsertionAction({lineIndex:0,fullLine,selectedText:fullLine,selectionStartCh:0},tokens);
+  };
+  for(const line of ['1:1','1:1-7','[1:1]','(2:2-4)','- [1:1-7] -','2:2 h01:2']) assert.equal(action(line),'replace',line);
+  for(const line of ['see 1:1','1:1-7 text','text 1:1-7 trailing','before [1:1] after']) assert.equal(action(line),'insert-below',line);
 });
 
 test('insertion handles multiple selected lines and groups callouts per line',()=>{

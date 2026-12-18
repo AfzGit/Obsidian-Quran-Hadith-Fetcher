@@ -122,7 +122,10 @@ and symbols such as brackets, parentheses, quotes, or punctuation), the whole
 line is replaced with its callout(s). When a line also has text, the line is
 kept untouched and all callouts for that line are inserted together
 immediately below it and above the next line. Inserted callouts are followed
-by a blank line when one is not already present.
+by a blank line when one is not already present. These rules apply to direct
+insertion, Quick Lens Insert, and the Insert button in the selected-reference
+and Quick Lens previews, regardless of where the cursor sits inside the
+reference.
 
 Examples:
 
