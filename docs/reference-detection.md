@@ -11,6 +11,8 @@ The Hadith index order starts with **1 = Sahih Al-Bukhari**, **2 = Sahih Muslim*
 
 **Advanced named form:** once you know the book, you can write its name or a shortcut before `:`, such as `bukhari:1`, `Sahih Al-Bukhari:1`, `bkr:1`, `muslim:2`, `nsi:3`, `malik:1`, Arabic `بخاري:1`, or Arabic ramz `خ:1`. This is optional; `H1:1` is the simplest way to select a Hadith book by index.
 
+With Quick Lens enabled, holding the chosen modifier while hovering a highlighted reference shows a floating preview popover, similar to Obsidian's internal-link page previews. **Hover preview** is on by default under **Settings → Quick Lens**; turning it off restores the simple hover tooltip.
+
 ### More examples
 
 | What you want | Main way | Advanced named way |

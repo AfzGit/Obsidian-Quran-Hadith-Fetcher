@@ -351,21 +351,26 @@ applies the insertion rules described in [selected references](selected-referenc
 
 **Quick Lens Lookup** has its own **Quick Lens** settings tab with separate
 controls: enable or disable it, choose the modifier key (`Only by command`,
-`Ctrl`, `Alt`, or `Alt + Ctrl`), and choose the action (`Preview` or
-`Insert`). `Only by command` and `Alt + Ctrl` always use Preview and hide the
-Action setting. While Quick Lens is enabled, holding the chosen modifier
-underlines and highlights recognized references in the editor; with **Only by
-command**, the **Toggle Quick Lens Lookup** command turns Quick Lens on or
-off. The main reference forms are `1:1` for Qur'an and `H1:1` for Hadith by
-book index; named forms such as `bukhari:1` are optional advanced aliases.
-Clicking a highlighted reference previews or inserts it using the same
-preview, formatting, and replace-line/insert-below behavior as the
-selected-reference commands, while the cursor shows a loading indicator until
-the fetch finishes. Only clicks on the highlighted span trigger Quick Lens;
-the highlight extends around the reference over up to two surrounding spaces
-without underlining nearby text, and references inside Markdown links are not
-highlighted. Hovering a highlight shows a tooltip such as **Click to preview
-Sahih Al-Bukhari:1** or **Click to insert Surah Al-Baqarah, 2:255**.
+`Ctrl`, `Alt`, or `Alt + Ctrl`), choose the action (`Preview` or `Insert`),
+and toggle **Hover preview** (on by default). `Only by command` and
+`Alt + Ctrl` always use Preview and hide the Action setting. While Quick Lens
+is enabled, holding the chosen modifier underlines and highlights recognized
+references in the editor and Reading view; with **Only by command**, the
+**Toggle Quick Lens Lookup** command turns Quick Lens on or off. The main
+reference forms are `1:1` for Qur'an and `H1:1` for Hadith by book index;
+named forms such as `bukhari:1` are optional advanced aliases. Clicking a
+highlighted reference previews or inserts it using the same preview,
+formatting, and replace-line/insert-below behavior as the selected-reference
+commands, while the cursor shows a loading indicator until the fetch finishes.
+Only clicks on the highlighted span trigger Quick Lens; the highlight extends
+around the reference over up to two surrounding spaces without underlining
+nearby text, and references inside Markdown links are not highlighted.
+With **Hover preview** on, holding the chosen modifier (or toggling Quick Lens
+on) and resting the pointer on a highlight shows a floating preview popover,
+like Obsidian's internal-link page previews. Move into the popover to read or
+scroll it, or move away to close it. Turning **Hover preview** off disables the
+popover and restores a simple hover tooltip such as **Click to preview Sahih
+Al-Bukhari:1** or **Click to insert Surah Al-Baqarah, 2:255**.
 
 Quick Lens **Appearances** settings sit below a divider in the Quick Lens tab
 and let you customize **Recognized text color** (unset by default, inheriting
@@ -375,10 +380,13 @@ underline inherits the text color and there is no separate underline color.
 When active, a colored magnifying-glass icon appears in the status bar;
 clicking it asks whether to disable Quick Lens Lookup.
 
+
 The separate **Edit Surah Aliases** and **Edit Hadith Aliases** rows open the
 editable alias tables, and **Reference aliases JSON** below them imports or
 exports both tables together. Each row has the name, assigned aliases, and an
-**Edit** button. Hadith rows are sorted by **Hadith Index**, starting with
+**Edit** button. The **Reset** button in each alias modal's header restores
+that modal's Surah or Hadith aliases to the bundled defaults without changing
+the other table. Hadith rows are sorted by **Hadith Index**, starting with
 Sahih Al-Bukhari, Sahih Muslim, Sunan An-Nasa'i, and continuing in the same
 order used by `H1:1`, `H2:1`, and the Hadith book list. Conflicts are
 highlighted red with a hover explanation. The edit modal lets you add aliases

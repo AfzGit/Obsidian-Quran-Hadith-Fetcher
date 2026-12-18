@@ -210,7 +210,7 @@ class QuickLensReadingManager {
     const tooltip = quickLensTooltip(entry.token.references, action, config.matcher, config.collections);
     const appearance = quickLensHighlightAppearance(config.style, tooltip);
     entry.span.className = `${appearance.className} qhf-quick-lens-reading-span`;
-    const title = appearance.attributes.title;
+    const title = config.hoverPreview ? undefined : appearance.attributes.title;
     if (title === undefined) entry.span.removeAttribute('title');
     else entry.span.setAttribute('title', title);
     const style = appearance.attributes.style;
@@ -238,6 +238,9 @@ type QuickLensHostConfig = ReturnType<QuickLensHost['getConfig']>;
 
 class ReadingDocumentBinding {
   private readonly modifiers: Required<QuickLensEventModifiers> = { ctrlKey: false, altKey: false, metaKey: false };
+  private hoveredSpan: HTMLElement | null = null;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
   private readonly window: Window;
   private readonly keyTarget: Window | Document;
   private active = false;
@@ -245,6 +248,9 @@ class ReadingDocumentBinding {
   private readonly onKeyUp: (event: KeyboardEvent) => void;
   private readonly onBlur: () => void;
   private readonly onMouseMove: (event: MouseEvent) => void;
+  private readonly onDocumentMouseLeave: () => void;
+  private readonly onDocumentMouseOver: (event: MouseEvent) => void;
+  private readonly onDocumentMouseOut: (event: MouseEvent) => void;
   private readonly onMouseDown: (event: MouseEvent) => void;
   private readonly onContextMenu: (event: MouseEvent) => void;
 
@@ -260,7 +266,14 @@ class ReadingDocumentBinding {
       this.modifiers.metaKey = false;
       if (changed) this.syncActive();
     };
-    this.onMouseMove = event => this.updateModifiersFromMouse(event);
+    this.onMouseMove = event => {
+      this.lastPointerX = event.clientX;
+      this.lastPointerY = event.clientY;
+      this.updateModifiersFromMouse(event);
+    };
+    this.onDocumentMouseLeave = () => this.endHover();
+    this.onDocumentMouseOver = event => this.handleDocumentMouseOver(event);
+    this.onDocumentMouseOut = event => this.handleDocumentMouseOut(event);
     this.onMouseDown = event => this.handleMouseDown(event);
     this.onContextMenu = event => this.handleContextMenu(event);
     this.keyTarget.addEventListener('keydown', this.onKeyDown as EventListener, true);
@@ -269,6 +282,9 @@ class ReadingDocumentBinding {
     document.addEventListener('mousemove', this.onMouseMove, true);
     document.addEventListener('mousedown', this.onMouseDown, true);
     document.addEventListener('contextmenu', this.onContextMenu, true);
+    document.addEventListener('mouseover', this.onDocumentMouseOver, true);
+    document.addEventListener('mouseout', this.onDocumentMouseOut, true);
+    document.documentElement.addEventListener('mouseleave', this.onDocumentMouseLeave);
   }
 
   isActive(): boolean {
@@ -282,25 +298,80 @@ class ReadingDocumentBinding {
       this.active = true;
       this.manager.activateDocument(this.document, config);
       this.manager.host.onActiveChange(this, true);
+      this.syncHoverAtPointer(config);
     } else if (!active && this.active) {
+      this.endHover();
       this.active = false;
       this.manager.host.onActiveChange(this, false);
+    } else if (active && config.hoverPreview && this.hoveredSpan?.isConnected) {
+      const target = this.manager.getSpanTarget(this.hoveredSpan);
+      if (target) this.manager.host.onHoverPreview?.(this.hoveredSpan, target.token.references);
     }
     this.document.body?.classList.toggle('qhf-quick-lens-reading-active', active);
   }
 
   dispose(): void {
+    this.endHover();
     this.keyTarget.removeEventListener('keydown', this.onKeyDown as EventListener, true);
     this.keyTarget.removeEventListener('keyup', this.onKeyUp as EventListener, true);
     this.keyTarget.removeEventListener('blur', this.onBlur);
     this.document.removeEventListener('mousemove', this.onMouseMove, true);
     this.document.removeEventListener('mousedown', this.onMouseDown, true);
     this.document.removeEventListener('contextmenu', this.onContextMenu, true);
+    this.document.removeEventListener('mouseover', this.onDocumentMouseOver, true);
+    this.document.removeEventListener('mouseout', this.onDocumentMouseOut, true);
+    this.document.documentElement.removeEventListener('mouseleave', this.onDocumentMouseLeave);
     this.document.body?.classList.remove('qhf-quick-lens-reading-active');
     if (this.active) {
       this.active = false;
       this.manager.host.onActiveChange(this, false);
     }
+  }
+
+  private readingSpanFromTarget(target: EventTarget | null): HTMLElement | null {
+    const element = target && typeof (target as Element).closest === 'function'
+      ? target as Element
+      : (target as Node | null)?.parentElement ?? null;
+    return element?.closest<HTMLElement>('.qhf-quick-lens-reading-span') ?? null;
+  }
+
+  private endHover(): void {
+    if (!this.hoveredSpan) return;
+    this.manager.host.onHoverPreviewEnd?.(this.hoveredSpan);
+    this.hoveredSpan = null;
+  }
+
+  private handleDocumentMouseOver(event: MouseEvent): void {
+    if (event.buttons !== 0) return;
+    const span = this.readingSpanFromTarget(event.target);
+    if (!span || span === this.hoveredSpan) return;
+    if (this.hoveredSpan) this.manager.host.onHoverPreviewEnd?.(this.hoveredSpan);
+    this.hoveredSpan = span;
+    if (!this.active) return;
+    const config = this.manager.host.getConfig();
+    if (!config.enabled || !config.hoverPreview) return;
+    const target = this.manager.getSpanTarget(span);
+    if (target) this.manager.host.onHoverPreview?.(span, target.token.references);
+  }
+
+  private handleDocumentMouseOut(event: MouseEvent): void {
+    if (!this.hoveredSpan) return;
+    const related = event.relatedTarget;
+    if (related && typeof (related as Node).nodeType === 'number' && this.hoveredSpan.contains(related as Node)) return;
+    this.endHover();
+  }
+
+  private syncHoverAtPointer(config: QuickLensHostConfig): void {
+    if (!this.active || !config.enabled || !config.hoverPreview) return;
+    let span = this.readingSpanFromTarget(this.document.elementFromPoint(this.lastPointerX, this.lastPointerY));
+    if (!span && this.hoveredSpan?.isConnected) span = this.hoveredSpan;
+    if (!span) return;
+    if (span !== this.hoveredSpan) {
+      if (this.hoveredSpan) this.manager.host.onHoverPreviewEnd?.(this.hoveredSpan);
+      this.hoveredSpan = span;
+    }
+    const target = this.manager.getSpanTarget(span);
+    if (target) this.manager.host.onHoverPreview?.(span, target.token.references);
   }
 
   private updateModifiersFromKey(event: KeyboardEvent, down: boolean): void {

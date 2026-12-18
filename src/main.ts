@@ -59,6 +59,7 @@ import { FetcherSettingTab } from './obsidian/settings-tab';
 import { setAccessKeysEnabled, resetAccessKeysEnabled } from './obsidian/access-keys';
 import { createQuickLensExtension, type QuickLensHost } from './obsidian/quick-lens-extension';
 import { createQuickLensReading } from './obsidian/quick-lens-reading';
+import { QuickLensHoverPreview } from './obsidian/quick-lens-hover';
 import type { QuickLensAction } from './core/quick-lens';
 import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
@@ -177,7 +178,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private quickLensToggled=false; private quickLensCollections:readonly CollectionDefinition[]=[]; private quickLensCollectionsFor='';
   private quickLensCollectionsGeneration=0; private quickLensCollectionsLoading:Promise<void>|null=null;
   private readonly quickLensRefreshListeners=new Set<()=>void>(); private readonly quickLensActiveEditors=new Set<object>();
-  private quickLensStatusEl:HTMLElement|null=null;
+  private quickLensStatusEl:HTMLElement|null=null; private quickLensHover:QuickLensHoverPreview|null=null; private readonly quickLensHoverCache=new Map<string,string>();
   private readonly ambientController=new AbortController(); private activeFetchProgress?:FetchProgressReporter;
   private hadithFetchGeneration=0; private tafsirProviderGeneration=0; private smartCatalogRetryAt=0;
   private readonly smartInstallRetryAt=new Map<string,number>();
@@ -230,6 +231,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     });
     this.registerCommands();
     const quickLensHost=this.createQuickLensHost();
+    this.quickLensHover=new QuickLensHoverPreview(this.app,(references,signal)=>this.fetchQuickLensHoverMarkdown(references,signal));
+    this.register(()=>{ this.quickLensHover?.dispose(); this.quickLensHover=null; });
     this.registerEditorExtension(createQuickLensExtension(quickLensHost));
     const quickLensReading=createQuickLensReading(quickLensHost);
     this.registerMarkdownPostProcessor((el,ctx)=>quickLensReading.process(el,ctx));
@@ -253,6 +256,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   clearOfflineMemoryCache(): void { this.offlineStore.clearMemory(); }
   async saveSettings() {
     this.flushScheduledSettingsSave();
+    this.quickLensHoverCache.clear();
     this.pluginSettings=mangleFormatting(this.pluginSettings);
     const snapshot=structuredClone(this.pluginSettings), write=this.settingsSaveQueue.then(()=>this.saveData(snapshot));
     this.settingsSaveQueue=write.then(()=>undefined,()=>undefined);
@@ -490,6 +494,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async saveLastOptions(kind:'quran'|'hadith', options:OutputOptions):Promise<void> { this.storeLastOptions(kind,options); await this.saveSettings(); }
   private saveLastOptionsSoon(kind:'quran'|'hadith', options:OutputOptions):void { this.storeLastOptions(kind,options); this.scheduleSettingsSave(); }
   private storeLastOptions(kind:'quran'|'hadith', options:OutputOptions):void {
+    this.quickLensHoverCache.clear();
     if(kind==='quran') this.pluginSettings.lastQuranOptions=options; else this.pluginSettings.lastHadithOptions=options;
   }
   private async runHealthChecks():Promise<import('./domain/provider').ProviderHealth[]> {
@@ -824,7 +829,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       },async(options,progress)=>{ await this.saveLastOptions('quran',options); await this.fetchAndInsertQuran(editor,ref,id,signal,options,undefined,undefined,progress); },
       ()=>this.chooseQuranAyahs(editor,ref.surah,id,signal,ayahValue)));
   }
-  private async fetchQuranMarkdown(ref:QuranReference, opts:OutputOptions, id:number, signal:AbortSignal, progress?:FetchProgressReporter):Promise<string|null> {
+  private async fetchQuranMarkdown(ref:QuranReference, opts:OutputOptions, id:number, signal:AbortSignal, progress?:FetchProgressReporter, ops:OperationManager=this.operations):Promise<string|null> {
     progress?.('fetching');
     const debugEnabled=this.pluginSettings.debugMode && opts.debugText!==false, quranSources=new Map<number,string>(), tafsirSources=new Map<number,string>();
     const reportSource=debugEnabled ? (event:FetchSourceEvent):void=>{
@@ -841,7 +846,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(!local && ref.endAyah-ref.startAyah+1>this.pluginSettings.quranFetchLimit) throw new AppError(await this.quranFetchLimitMessage(provider,translation),'validation');
     const quranDebugStart=this.debugRequestStart(), result=await provider.fetchQuran(ref,translation,debugContext);
     const quranRequestLines=this.debugRequestLines(quranDebugStart), providerResourceUrl=result.source.sourceUrl;
-    if(!this.operations.isCurrent(id)) return null;
+    if(!ops.isCurrent(id)) return null;
     const {normalizeEnglish,normalizeArabic,normalizeQuranAyah}=createNormalizers(this.pluginSettings);
     const transformed:QuranResult={ ...result, ...(this.pluginSettings.romanEnglish ? {surahName:normalizeEnglish(result.surahName)} : {}), ayahs:result.ayahs.map(ayah=>normalizeQuranAyah(ayah)), source:{...result.source} };
     let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;requestLines:string[]}|undefined;
@@ -961,12 +966,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async fetchSelectedEntries(
     entries:SelectedReferenceEntry[], collections:CollectionDefinition[],
     opts:{quran:OutputOptions;hadith:OutputOptions}, id:number, signal:AbortSignal, progress?:FetchProgressReporter,
+    ops:OperationManager=this.operations, quiet=false,
   ):Promise<void> {
     this.validateSelectedEntries(entries,collections);
     for(const entry of entries){
       if(!entry.error) continue;
       entry.block=this.selectedErrorBlock(entry,collections,entry.error);
-      new Notice(`ERROR: ${this.selectedReferenceTitle(entry,collections)}: ${entry.error}`);
+      if(!quiet) new Notice(`ERROR: ${this.selectedReferenceTitle(entry,collections)}: ${entry.error}`);
     }
     const validHadith=entries.filter(entry=>!entry.error && entry.kind==='hadith');
     let hadithContext:{
@@ -985,21 +991,21 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           normalizers:createNormalizers(this.pluginSettings), debugEnabled:this.pluginSettings.debugMode && opts.hadith.debugText!==false,
         };
       } catch(error){
-        const message=errorToNotice(error); new Notice(message);
+        const message=errorToNotice(error); if(!quiet) new Notice(message);
         for(const entry of validHadith){ entry.error=message; entry.block=this.selectedErrorBlock(entry,collections,message); }
       }
     }
     const jobs=entries.filter(entry=>!entry.error);
     await mapWithConcurrency(jobs,4,async entry=>{
-      if(signal.aborted || !this.operations.isCurrent(id)) return;
+      if(signal.aborted || !ops.isCurrent(id)) return;
       if(entry.kind==='quran'){
         try {
-          const markdown=await this.fetchQuranMarkdown(entry.reference as QuranReference,opts.quran,id,signal,progress);
+          const markdown=await this.fetchQuranMarkdown(entry.reference as QuranReference,opts.quran,id,signal,progress,ops);
           if(markdown===null) return; entry.block=markdown;
         } catch(error){
-          if(signal.aborted || !this.operations.isCurrent(id)) return;
+          if(signal.aborted || !ops.isCurrent(id)) return;
           const message=errorToNotice(error); entry.error=message;
-          entry.block=this.selectedErrorBlock(entry,collections,message); new Notice(message);
+          entry.block=this.selectedErrorBlock(entry,collections,message); if(!quiet) new Notice(message);
         }
         return;
       }
@@ -1010,11 +1016,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       let itemError:unknown=undefined;
       try {
         const outcome=await fetchHadithReferencesWithMisses(context.provider,[reference],context.translation,{signal},Number.POSITIVE_INFINITY);
-        if(!this.operations.isCurrent(id)) return;
+        if(!ops.isCurrent(id)) return;
         if(!outcome.results.length){
           itemError=outcome.missing[0]?.error ?? new AppError('The selected provider returned no Hadith for this reference.','parse');
-          new Notice(errorToNotice(itemError));
-        } else if(outcome.missing.length) new Notice(errorToNotice(outcome.missing[0]!.error));
+          if(!quiet) new Notice(errorToNotice(itemError));
+        } else if(outcome.missing.length && !quiet) new Notice(errorToNotice(outcome.missing[0]!.error));
         let markdown=this.formatHadithOutcome(outcome,collections,opts.hadith,context.provider,resourceUrl,context.normalizers);
         if(!markdown) markdown=this.hadithFailureCallout(collections,[reference],'The selected provider returned no Hadith for this reference.',resourceUrl);
         if(context.debugEnabled){
@@ -1025,8 +1031,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         }
         entry.block=markdown;
       } catch(error){
-        if(signal.aborted || !this.operations.isCurrent(id)) return;
-        itemError=error; const message=errorToNotice(error); new Notice(message);
+        if(signal.aborted || !ops.isCurrent(id)) return;
+        itemError=error; const message=errorToNotice(error); if(!quiet) new Notice(message);
         let markdown=this.hadithFailureCallout(collections,[reference],message,resourceUrl);
         if(context.debugEnabled){
           try {
@@ -1165,10 +1171,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   }
   private createQuickLensHost():QuickLensHost {
     return {
-      getConfig:()=>({ enabled:this.pluginSettings.quickLensEnabled, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
+      getConfig:()=>({ enabled:this.pluginSettings.quickLensEnabled, hoverPreview:this.pluginSettings.quickLensHoverPreview, matcher:this.pluginSettings.referenceMatcher, modifier:this.pluginSettings.quickLensModifier, action:this.pluginSettings.quickLensAction, style:this.pluginSettings.quickLensStyle, toggled:this.quickLensToggled, collections:this.quickLensCollections }),
       onActiveChange:(source,active)=>this.setQuickLensEditorActive(source,active),
       onLookup:(editor,lineIndex,token,action)=>this.runQuickLensLookup(editor,lineIndex,token,action),
       onReadingLookup:(sourcePath,token,action)=>this.runQuickLensReadingLookup(sourcePath,token,action),
+      onHoverPreview:(anchor,references)=>{ if(this.pluginSettings.quickLensEnabled && this.pluginSettings.quickLensHoverPreview) this.quickLensHover?.schedule(anchor,references); },
+      onHoverPreviewEnd:(anchor)=>{ this.quickLensHover?.end(anchor); },
       subscribe:listener=>{ this.quickLensRefreshListeners.add(listener); return ()=>{ this.quickLensRefreshListeners.delete(listener); }; },
     };
   }
@@ -1194,10 +1202,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.quickLensCollectionsLoading=task; await task;
   }
   private notifyQuickLensChanged():void {
+    this.quickLensHoverCache.clear();
     for(const listener of [...this.quickLensRefreshListeners]){ try{ listener(); }catch{ /* keep other editors refreshed */ } }
   }
   refreshQuickLens():void {
     if(!this.pluginSettings.quickLensEnabled) this.quickLensToggled=false;
+    this.quickLensHover?.dismiss();
     this.notifyQuickLensChanged(); this.updateQuickLensStatus();
   }
   private setQuickLensEditorActive(source:object, active:boolean):void {
@@ -1246,6 +1256,40 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(!this.operations.isCurrent(operation.id)) return;
     const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
     if(markdown) this.insertMarkdownBelowCursor(editor,markdown);
+  }
+  private async fetchQuickLensHoverMarkdown(references:readonly SelectedReference[], externalSignal:AbortSignal):Promise<string> {
+    if(externalSignal.aborted) return '';
+    const cacheKey=references.map(selectedReferenceIdentity).join('\u0000');
+    const cached=this.quickLensHoverCache.get(cacheKey);
+    if(cached!==undefined) return cached;
+    const entries=this.selectedEntries(references);
+    if(!entries.length) return '';
+    let collections=[...this.quickLensCollections];
+    if(!collections.length && entries.some(entry=>entry.kind==='hadith')){
+      try { collections=await this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal:externalSignal}); }
+      catch { /* validation turns this into a callout inside the hover popover */ }
+    }
+    if(externalSignal.aborted) return '';
+    const operations=new OperationManager(), abort=()=>operations.cancel();
+    externalSignal.addEventListener('abort',abort,{once:true});
+    const operation=operations.begin();
+    const opts={quran:this.pluginSettings.lastQuranOptions,hadith:this.pluginSettings.lastHadithOptions};
+    try {
+      await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal,undefined,operations,true);
+      if(externalSignal.aborted) return '';
+      const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
+      const cacheable=Boolean(markdown) && entries.every(entry=>!entry.error && entry.block && !entry.block.includes('[!Error]'));
+      if(cacheable){
+        if(this.quickLensHoverCache.size>=64){
+          const oldest=this.quickLensHoverCache.keys().next().value;
+          if(oldest!==undefined) this.quickLensHoverCache.delete(oldest);
+        }
+        this.quickLensHoverCache.set(cacheKey,markdown);
+      }
+      return markdown;
+    } finally {
+      externalSignal.removeEventListener('abort',abort);
+    }
   }
   private async runQuickLensLookup(editor:Editor, lineIndex:number, token:ScannedReferenceToken, action:QuickLensAction):Promise<void> {
     const fullLine=editor.getLine(lineIndex); if(fullLine===undefined) return;

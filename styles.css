@@ -236,6 +236,9 @@
 .qhf-quick-lens-status:hover { color: var(--interactive-accent-hover, var(--interactive-accent)); opacity: 0.85; }
 
 .qhf-alias-modal { width: min(98vw, 1500px); }
+.qhf-alias-modal .modal-header { display: flex; align-items: center; gap: 0.5rem; }
+.qhf-alias-modal .modal-header .modal-title { flex: 1 1 auto; }
+.qhf-alias-header-reset { flex: 0 0 auto; margin-left: auto; }
 .qhf-alias-modal .modal-content { display: flex; flex-direction: column; max-height: calc(100vh - 4rem); }
 .qhf-alias-description { color: var(--text-muted); margin: 0 0 0.75rem; }
 .qhf-alias-table-wrap { flex: 1 1 auto; min-height: 18rem; max-height: 78vh; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
@@ -272,6 +275,32 @@
 .qhf-quick-lens-highlight.qhf-ql-bold { font-weight: 700; }
 .qhf-quick-lens-highlight.qhf-ql-bg-off { background-color: transparent; }
 .qhf-quick-lens-highlight.qhf-ql-color-on { color: var(--qhf-ql-text-color); }
+
+.qhf-quick-lens-hover.popover {
+  position: fixed;
+  display: block;
+  z-index: var(--layer-popover, 30);
+  width: max-content;
+  min-width: 16rem;
+  max-width: min(32rem, calc(100vw - 1rem));
+  max-height: min(60vh, 30rem);
+  padding: 0.75rem 0.9rem;
+  overflow: auto;
+  box-sizing: border-box;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  box-shadow: var(--shadow-s, 0 4px 12px rgba(0, 0, 0, 0.2));
+  opacity: 1;
+  transform: none;
+}
+.qhf-quick-lens-hover-content { cursor: auto; }
+.qhf-quick-lens-hover-content > :first-child { margin-top: 0; }
+.qhf-quick-lens-hover-content > :last-child { margin-bottom: 0; }
+.qhf-quick-lens-hover-content .callout { margin: 0; }
+.qhf-quick-lens-hover-message { color: var(--text-muted); font-size: var(--font-small); }
+.qhf-quick-lens-hover-error { color: var(--text-error); }
 
 body.qhf-quick-lens-loading.qhf-quick-lens-loading, body.qhf-quick-lens-loading.qhf-quick-lens-loading * { cursor: progress; }
 .markdown-preview-view .qhf-quick-lens-reading-span {
