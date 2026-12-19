@@ -517,6 +517,28 @@ test('Tanzil Quran text defaults to Uthmani and migrates unknown values',()=>{
   assert.equal(migrateSettings({schemaVersion:20,tanzilQuranText:'bogus'}).tanzilQuranText,'quran-uthmani');
 });
 
+test('preview scroll/swipe gestures default off with top enabled and bottom disabled',()=>{
+  assert.equal(DEFAULT_SETTINGS.previewScrollNavigation,false);
+  assert.equal(DEFAULT_SETTINGS.previewScrollTop,true);
+  assert.equal(DEFAULT_SETTINGS.previewScrollBottom,false);
+  assert.equal(DEFAULT_SETTINGS.previewScrollMaintainRange,false);
+  const defaults=migrateSettings({});
+  assert.equal(defaults.previewScrollNavigation,false);
+  assert.equal(defaults.previewScrollTop,true);
+  assert.equal(defaults.previewScrollBottom,false);
+  assert.equal(defaults.previewScrollMaintainRange,false);
+  const custom=migrateSettings({schemaVersion:20,previewScrollNavigation:true,previewScrollTop:false,previewScrollBottom:true,previewScrollMaintainRange:true});
+  assert.equal(custom.previewScrollNavigation,true);
+  assert.equal(custom.previewScrollTop,false);
+  assert.equal(custom.previewScrollBottom,true);
+  assert.equal(custom.previewScrollMaintainRange,true);
+  const invalid=migrateSettings({schemaVersion:20,previewScrollNavigation:'yes',previewScrollTop:'no',previewScrollBottom:1,previewScrollMaintainRange:'yes'});
+  assert.equal(invalid.previewScrollNavigation,false);
+  assert.equal(invalid.previewScrollTop,true);
+  assert.equal(invalid.previewScrollBottom,false);
+  assert.equal(invalid.previewScrollMaintainRange,false);
+});
+
 test('copy behavior migrates safely',()=>{
   assert.equal(migrateSettings({schemaVersion:19}).copyBehavior,'default');
   assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'without-callout'}).copyBehavior,'without-callout');

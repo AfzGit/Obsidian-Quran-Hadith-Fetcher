@@ -23,7 +23,7 @@ test('offline search accepts fuzzy subsequences', () => {
   const text = offlineSearchText({
     label: 'Sahih Al-Bukhari',
     providerId: 'sunnahcom',
-    providerName: 'Sunnah.com (December dataset)',
+    providerName: 'Sunnah.com (1st Dec 2026 snapshot)',
     kind: 'hadith',
   });
   assert.equal(offlineSearchMatches(text, 'bkhari'), true);
@@ -120,7 +120,7 @@ test('offline root-word search still rejects tokens with no match', () => {
   const bukhari = offlineSearchText({
     label: 'Sahih Al-Bukhari',
     providerId: 'sunnahcom',
-    providerName: 'Sunnah.com (December dataset)',
+    providerName: 'Sunnah.com (1st Dec 2026 snapshot)',
     kind: 'hadith',
   });
   assert.equal(offlineSearchMatches(bukhari, 'frq'), false);

@@ -157,7 +157,7 @@ downloaded from tanzil.net. Tanzil datasets are published in the companion
 - Hadith Unlocked
 - HadithJSON
 - Hadith Datasets (Hugging Face)
-- Sunnah.com (December dataset)
+- Sunnah.com (1st Dec 2026 snapshot)
 - Hadith API (pages.dev)
 
 Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
@@ -207,7 +207,7 @@ Providers do not format Markdown, mutate settings, or access the editor.
 Several Hadith providers can read a complete book from `OfflineDatabaseStore` before consulting memory, persistent cache, or the network.
 
 - Hadith JSON, Hadith Datasets, Hadith Unlocked, and hadith-api use the generic offline store.
-- Sunnah.com (December dataset) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
+- Sunnah.com (1st Dec 2026 snapshot) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
 - Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
 - Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field. Grading follows the same fallback chain: the selected language's grade, then English, then `arabicgrade1`, so a row with an empty translation grade still shows the Arabic grading.
 - Hadith Unlocked omits the literal “No Grade” placeholder rather than returning it as a `HadithGrade`; narrations without a real grade show no grading line.
@@ -319,6 +319,7 @@ Bounded process-local caches also back the catalog, text, and detection helpers:
 - `preview-ui.ts` — shared preview section controls, rendered-view toggle, and navigation sync.
 - `render-queue.ts` — serializes preview renders and coalesces/throttles them.
 - `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, Quick Lens, and General.
+- `preview-ui.ts` and the preview modal in `modals.ts` — shared preview controls, context menu (callout copy, range/previous/next commands, output-option toggles), and optional wheel/touch edge scroll gestures.
 - `quick-lens-extension.ts` — CodeMirror extension that highlights recognizable references, handles Quick Lens clicks/tooltips, and shows the loading cursor.
 - `quick-lens-hover.ts` — floating hover-preview popover for highlighted references, with delayed open, loading cursor, cached preview fetch, and native-style positioning.
 - `reference-alias-modals.ts` — Surah/Hadith alias tables and the alias editor; Hadith rows follow the Hadith index order and regex rows include test-word validation.
@@ -343,7 +344,7 @@ The All-in-one view reuses the same controller with `suppressOtherKeybinds` and 
 
 `src/settings/model.ts` defines persisted settings, defaults, output defaults, and `migrateSettings()`.
 
-Migration is a pure transform: no network or filesystem access. Every persisted field needs a default, validation, and a migration path when its name or meaning changes. `schemaVersion` records the current schema. `copyBehavior` defaults to `default`; unknown saved values are dropped during migration.
+Migration is a pure transform: no network or filesystem access. Every persisted field needs a default, validation, and a migration path when its name or meaning changes. `schemaVersion` records the current schema. `copyBehavior` defaults to `default`; unknown saved values are dropped during migration. `previewScrollNavigation` defaults to off, with `previewScrollTop` on, `previewScrollBottom` off, and `previewScrollMaintainRange` off when enabled; all four accept only booleans.
 
 Settings are written through a serialized queue in `main.ts` so rapid UI changes cannot race `saveData()`.
 

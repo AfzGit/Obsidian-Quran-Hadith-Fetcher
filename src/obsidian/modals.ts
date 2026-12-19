@@ -15,7 +15,8 @@ import { parseHadithReferences, parseQuranReference } from '../parsing/reference
 import { setButtonIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 import { CoalescingRenderQueue } from './render-queue';
-import { findPreviewLinkAt, previewLinkMenuLabel, previewLinksCopyText, type PreviewLink } from '../core/preview-links';
+import { findPreviewLinkAt, previewLinkMenuLabel, type PreviewLink } from '../core/preview-links';
+import { collectTopLevelCalloutBlocks, topLevelCalloutAt } from '../core/preview-callouts';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
@@ -357,6 +358,8 @@ export class ReplacementRuleModal extends PluginModal {
       Object.assign(this.rule,draft); this.close(); void this.onSave(draft);
     },{cta:true}); updateValidation(); }
 }
+export type PreviewBooleanOptionKey = 'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'debugText';
+export interface PreviewOptionToggle { key:PreviewBooleanOptionKey; label:string; checked:boolean; }
 export interface PreviewNavigation {
   onBack?:()=>void; onPrevious?:()=>void; onNext?:()=>void;
   /** Right-clicking Previous/Next shifts the whole range one step backward/forward. */
@@ -364,18 +367,38 @@ export interface PreviewNavigation {
   /** Right-clicking Decrease/Increase Range changes it by five steps. */
   onDecreaseRangeBy5?:()=>void; onIncreaseRangeBy5?:()=>void; onGoTo?:(reference:string)=>void;
   /** The reference currently shown in the preview, used to keep Go to editable. */
-  currentReference?:string; }
+  currentReference?:string;
+  /** True when the current preview is a range and exposes range-edge commands. */
+  rangeMode?:boolean;
+  onDecrementStart?:()=>void; onIncrementStart?:()=>void; onDecrementEnd?:()=>void; onIncrementEnd?:()=>void;
+  /** Output-option checkboxes shown in the preview context menu. */
+  optionToggles?:readonly PreviewOptionToggle[];
+  onToggleOption?:(key:PreviewBooleanOptionKey,value:boolean)=>void|Promise<void>;
+  /** Whether top and bottom edge scroll/swipe gestures are enabled for this preview. */
+  scrollGestures?:()=>{top:boolean;bottom:boolean;maintainRange?:boolean};
+}
 /** A destination that can display fetched Markdown and update its navigation. */
 export interface PreviewTarget {
   setMarkdown(markdown:string):void;
   /** Optional incremental path for multi-section previews (streamed Hadith). */
   setSections?(sections:readonly string[]):void; setNavigation(navigation:PreviewNavigation):void; open?():void; }
+type PreviewScrollable = HTMLTextAreaElement|HTMLElement;
+type PreviewScrollDirection = 'previous'|'next';
+interface PreviewTouchGesture {
+  identifier:number; startX:number; startY:number; lastY:number;
+  startAtTop:boolean; startAtBottom:boolean;
+  armed:PreviewScrollDirection|null; armY:number; ready:PreviewScrollDirection|null; horizontal:boolean;
+}
+function previewScrollAtBottom(element:PreviewScrollable):boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= 4;
+}
 export class PreviewModal extends PluginModal implements PreviewTarget {
   private preview?:PreviewElements; private renderedView=true; private pendingScroll:'top'|'bottom'|null=null; private viewGeneration=0;
   private renderComponent=new Component(); private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[];
   private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[]; private sectionsMode=false;
   private sectionsReady=false; private lastSectionJoined=''; private renderGeneration=0; private markdown:string;
   private navigation:PreviewNavigation={}; private currentReference='';
+  private touchGesture:PreviewTouchGesture|null=null;
   private readonly renderQueue=new CoalescingRenderQueue(
     ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()), error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),150);
   constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly copyBehavior:CopyBehavior='default', onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
@@ -454,36 +477,176 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   setNavigation(navigation:PreviewNavigation):void{
     this.navigation={...navigation}; this.currentReference=navigation.currentReference ?? '';
     if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation(); }
-  private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
-    const links=this.previewContextLinks(event);
-    if(!links.length) return; event.preventDefault(); event.stopPropagation(); const menu=new Menu();
-    if(links.length===1){
-      const link=links[0]!; menu.addItem(item=>item.setTitle(previewLinkMenuLabel(link)).setIcon('copy').onClick(()=>{void this.copyPreviewLinks([link]);}));
-    }else menu.addItem(item=>item.setTitle(`Copy links (${links.length})`).setIcon('copy').onClick(()=>{void this.copyPreviewLinks(links);})); menu.showAtMouseEvent(event);
-  };
-  private previewContextLinks(event:MouseEvent):PreviewLink[]{
-    const target=event.targetNode;
-    if(this.renderedView && target?.instanceOf(Element)){
-      const anchor=target.closest<HTMLAnchorElement>('a[href]'); const href=anchor?.getAttribute('href')?.trim();
-      if(anchor && href && href!=='#' && !href.toLowerCase().startsWith('javascript:')) return [{label:anchor.textContent?.trim() || href,url:href}];
-      const anchors=this.preview?.renderedEl.querySelectorAll<HTMLAnchorElement>('a[href]');
-      if(anchors?.length){
-        const links:PreviewLink[]=[]; const seen=new Set<string>();
-        for(const item of Array.from(anchors)){
-          const value=item.getAttribute('href')?.trim();
-          if(!value || value==='#' || value.toLowerCase().startsWith('javascript:') || seen.has(value)) continue;
-          seen.add(value); links.push({label:item.textContent?.trim() || value,url:value}); }
-        if(links.length) return links; }
+  private contextTargetElement(event:MouseEvent):Element|null {
+    const target=event.targetNode ?? event.target;
+    if(!target) return null;
+    if(typeof (target as Element).closest==='function') return target as Element;
+    return (target as Node).parentElement ?? null;
+  }
+  private previewLinkAtEvent(event:MouseEvent):PreviewLink|undefined {
+    if(this.renderedView && this.preview){
+      const anchor=this.contextTargetElement(event)?.closest<HTMLAnchorElement>('a[href]');
+      const href=anchor?.getAttribute('href')?.trim();
+      if(anchor && href && href!=='#' && !href.toLowerCase().startsWith('javascript:')) return {label:anchor.textContent?.trim() || href,url:href};
+      return undefined;
     }
     const textarea=this.preview?.textarea;
-    if(textarea){
-      const link=findPreviewLinkAt(textarea.value,textarea.selectionStart); return link ? [link] : []; }
-    return []; }
-  private async copyPreviewLinks(links:readonly PreviewLink[]):Promise<void>{
+    return textarea ? findPreviewLinkAt(textarea.value,textarea.selectionStart) : undefined;
+  }
+  private previewCalloutAtEvent(event:MouseEvent,markdown:string):string|undefined {
+    if(this.renderedView && this.preview){
+      const rendered=this.preview.renderedEl, callout=this.contextTargetElement(event)?.closest<HTMLElement>('.callout');
+      if(!callout || !rendered.contains(callout)) return undefined;
+      let top=callout;
+      for(;;){
+        const parent=top.parentElement?.closest<HTMLElement>('.callout');
+        if(!parent || !rendered.contains(parent)) break;
+        top=parent;
+      }
+      const topLevel=Array.from(rendered.querySelectorAll<HTMLElement>('.callout')).filter(element=>{
+        const parent=element.parentElement?.closest<HTMLElement>('.callout');
+        return !parent || !rendered.contains(parent);
+      });
+      const index=topLevel.indexOf(top);
+      return index>=0 ? collectTopLevelCalloutBlocks(markdown)[index]?.markdown : undefined;
+    }
+    const textarea=this.preview?.textarea;
+    return textarea ? topLevelCalloutAt(markdown,textarea.selectionStart)?.markdown : undefined;
+  }
+  private async copyText(text:string,message:string):Promise<void>{
     try{
-      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.'); await navigator.clipboard.writeText(previewLinksCopyText(links));
-      new Notice(links.length===1?'Link copied to clipboard.':`${links.length} links copied to clipboard.`);
-    }catch{ new Notice(links.length===1?'Could not copy the link to clipboard.':'Could not copy links to clipboard.'); }
+      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+      await navigator.clipboard.writeText(text); new Notice(message);
+    }catch{ new Notice('Could not copy to clipboard.'); }
+  }
+  private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
+    event.preventDefault(); event.stopPropagation();
+    const markdown=this.preview?.textarea.value ?? this.markdown;
+    const link=this.previewLinkAtEvent(event);
+    const callout=link ? undefined : this.previewCalloutAtEvent(event,markdown);
+    const menu=new Menu();
+    if(link) menu.addItem(item=>item.setTitle(previewLinkMenuLabel(link)).setIcon('copy').onClick(()=>{void this.copyText(link.url,'Link copied to clipboard.');}));
+    else if(callout!==undefined) menu.addItem(item=>item.setTitle('Copy callout').setIcon('copy').onClick(()=>{void this.copyText(callout,'Callout copied to clipboard.');}));
+    else menu.addItem(item=>item.setTitle('Copy').setIcon('copy').onClick(()=>{void this.copyText(markdown,'Copied to clipboard.');}));
+    const nav=this.navigation;
+    const commands:Array<{title:string;icon?:IconName;onClick?:()=>void}>=[];
+    if(nav.rangeMode){
+      commands.push(
+        {title:'Decrement Start',icon:'minus',onClick:nav.onDecrementStart ? ()=>{this.pendingScroll='top';nav.onDecrementStart?.();} : undefined},
+        {title:'Increment Start',icon:'plus',onClick:nav.onIncrementStart ? ()=>{this.pendingScroll='top';nav.onIncrementStart?.();} : undefined},
+        {title:'Decrement End',icon:'minus',onClick:nav.onDecrementEnd ? ()=>{this.pendingScroll='bottom';nav.onDecrementEnd?.();} : undefined},
+        {title:'Increment End',icon:'plus',onClick:nav.onIncrementEnd ? ()=>{this.pendingScroll='bottom';nav.onIncrementEnd?.();} : undefined},
+      );
+    }else{
+      if(nav.onPrevious) commands.push({title:'Previous',icon:'chevron-left',onClick:()=>{this.pendingScroll='bottom';nav.onPrevious?.();}});
+      if(nav.onNext) commands.push({title:'Next',icon:'chevron-right',onClick:()=>{this.pendingScroll='top';nav.onNext?.();}});
+    }
+    const activeCommands=commands.filter(command=>command.onClick);
+    const toggles=nav.optionToggles ?? [], hasToggles=Boolean(nav.onToggleOption && toggles.length);
+    if(activeCommands.length || hasToggles) menu.addSeparator();
+    for(const command of commands){
+      if(!command.onClick){ if(nav.rangeMode) menu.addItem(item=>item.setTitle(command.title).setDisabled(true)); continue; }
+      menu.addItem(item=>{ item.setTitle(command.title); if(command.icon) item.setIcon(command.icon); item.onClick(command.onClick!); });
+    }
+    if(hasToggles){
+      if(activeCommands.length || commands.length) menu.addSeparator();
+      for(const toggle of toggles) menu.addItem(item=>item.setTitle(toggle.label).setChecked(toggle.checked).onClick(()=>{void nav.onToggleOption?.(toggle.key,!toggle.checked);}));
+    }
+    menu.showAtMouseEvent(event);
+  };
+  private previewScrollable(target:EventTarget|null):PreviewScrollable|null {
+    if(target===this.preview?.textarea || target===this.preview?.renderedEl) return target as PreviewScrollable;
+    return null;
+  }
+  private scrollGestureAllowed(direction:PreviewScrollDirection):boolean {
+    const enabled=this.navigation.scrollGestures?.();
+    return direction==='previous' ? enabled?.top===true : enabled?.bottom===true;
+  }
+  private previousScrollAction():(()=>void)|undefined {
+    const nav=this.navigation;
+    if(!nav.rangeMode) return nav.onPrevious;
+    return nav.scrollGestures?.().maintainRange && nav.onShiftPrevious ? nav.onShiftPrevious : nav.onDecrementStart;
+  }
+  private nextScrollAction():(()=>void)|undefined {
+    const nav=this.navigation;
+    if(!nav.rangeMode) return nav.onNext;
+    return nav.scrollGestures?.().maintainRange && nav.onShiftNext ? nav.onShiftNext : nav.onIncrementEnd;
+  }
+  private runScrollNavigation(direction:PreviewScrollDirection):void {
+    if(!this.scrollGestureAllowed(direction)) return;
+    if(direction==='previous'){
+      const action=this.previousScrollAction(); if(!action) return;
+      this.pendingScroll='top'; action();
+    }else{
+      const action=this.nextScrollAction(); if(!action) return;
+      this.pendingScroll='bottom'; action();
+    }
+  }
+  private readonly handlePreviewWheel=(event:WheelEvent):void=>{
+    const target=this.previewScrollable(event.currentTarget); if(!target || event.deltaY===0) return;
+    // One wheel event corresponds to one physical scroll action. The OS line-count
+    // setting (for example 10 lines per notch) changes how far that action scrolls,
+    // not how many fetches it should trigger.
+    if(event.deltaY<0 && target.scrollTop<=1 && this.scrollGestureAllowed('previous') && this.previousScrollAction()){
+      event.preventDefault(); this.runScrollNavigation('previous');
+    }else if(event.deltaY>0 && previewScrollAtBottom(target) && this.scrollGestureAllowed('next') && this.nextScrollAction()){
+      event.preventDefault(); this.runScrollNavigation('next');
+    }
+  };
+  private readonly handlePreviewTouchStart=(event:TouchEvent):void=>{
+    const enabled=this.navigation.scrollGestures?.();
+    if((!enabled?.top && !enabled?.bottom) || event.touches.length!==1){ this.touchGesture=null; return; }
+    const touch=event.touches[0]!, target=this.previewScrollable(event.currentTarget); if(!target){ this.touchGesture=null; return; }
+    this.touchGesture={ identifier:touch.identifier, startX:touch.clientX, startY:touch.clientY, lastY:touch.clientY,
+      startAtTop:target.scrollTop<=1, startAtBottom:previewScrollAtBottom(target), armed:null, armY:touch.clientY, ready:null, horizontal:false };
+  };
+  private readonly handlePreviewTouchMove=(event:TouchEvent):void=>{
+    const gesture=this.touchGesture; if(!gesture) return;
+    const touch=Array.from(event.touches).find(item=>item.identifier===gesture.identifier); if(!touch) return;
+    const target=this.previewScrollable(event.currentTarget); if(!target) return;
+    const dx=touch.clientX-gesture.startX, dy=touch.clientY-gesture.startY;
+    if(!gesture.horizontal && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)){ gesture.horizontal=true; gesture.armed=null; gesture.ready=null; return; }
+    if(gesture.horizontal) return;
+    const atTop=target.scrollTop<=1, atBottom=previewScrollAtBottom(target);
+    if(!atTop) gesture.startAtTop=false;
+    if(!atBottom) gesture.startAtBottom=false;
+    const step=touch.clientY-gesture.lastY; gesture.lastY=touch.clientY;
+    const direction:PreviewScrollDirection|null=step>0?'previous':step<0?'next':null;
+    let armed:PreviewScrollDirection|null=null;
+    if(direction==='previous' && atTop && this.scrollGestureAllowed('previous') && this.previousScrollAction()) armed='previous';
+    else if(direction==='next' && atBottom && this.scrollGestureAllowed('next') && this.nextScrollAction()) armed='next';
+    if(!armed){
+      if(gesture.armed && (direction!==gesture.armed || (gesture.armed==='previous' ? !atTop : !atBottom))){ gesture.armed=null; gesture.ready=null; }
+      return;
+    }
+    if(gesture.armed!==armed){
+      gesture.armed=armed;
+      gesture.armY=(armed==='previous' ? gesture.startAtTop : gesture.startAtBottom) ? gesture.startY : touch.clientY;
+      gesture.ready=null;
+    }
+    const distance=armed==='previous' ? touch.clientY-gesture.armY : gesture.armY-touch.clientY;
+    if(distance<=0){ gesture.armY=touch.clientY; gesture.ready=null; return; }
+    if(event.cancelable) event.preventDefault();
+    gesture.ready=distance>=48 ? armed : null;
+  };
+  private readonly handlePreviewTouchEnd=(event:TouchEvent):void=>{
+    const gesture=this.touchGesture; if(!gesture) return;
+    const ended=event.type==='touchend' && Array.from(event.changedTouches).some(touch=>touch.identifier===gesture.identifier);
+    if(event.type==='touchcancel' || ended || !Array.from(event.touches).some(touch=>touch.identifier===gesture.identifier)){
+      this.touchGesture=null;
+      if(ended && gesture.ready) this.runScrollNavigation(gesture.ready);
+    }
+  };
+  private clearPreviewGestures():void{
+    this.touchGesture=null;
+    const preview=this.preview; if(!preview) return;
+    for(const element of [preview.textarea,preview.renderedEl]){
+      element.removeEventListener('wheel',this.handlePreviewWheel);
+      element.removeEventListener('touchstart',this.handlePreviewTouchStart);
+      element.removeEventListener('touchmove',this.handlePreviewTouchMove);
+      element.removeEventListener('touchend',this.handlePreviewTouchEnd);
+      element.removeEventListener('touchcancel',this.handlePreviewTouchEnd);
+    }
   }
   private syncNavigation():void{ if(this.preview) syncPreviewNavigation(this.preview,this.navigation,false); }
   override onOpen():void{
@@ -518,13 +681,20 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
         onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.close(); this.onInsert(value); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
       }, }); this.preview=preview;
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
+    for(const element of [preview.textarea,preview.renderedEl]){
+      element.addEventListener('wheel',this.handlePreviewWheel,{passive:false});
+      element.addEventListener('touchstart',this.handlePreviewTouchStart,{passive:true});
+      element.addEventListener('touchmove',this.handlePreviewTouchMove,{passive:false});
+      element.addEventListener('touchend',this.handlePreviewTouchEnd,{passive:true});
+      element.addEventListener('touchcancel',this.handlePreviewTouchEnd,{passive:true});
+    }
     this.syncNavigation();
     if(this.renderedView) void this.setRenderedView(true);
     // Re-assert focus on the primary action after the modal has settled.
     const focusInsertButton=()=>{ preview.textarea.blur(); preview.insertButton.focus({preventScroll:true}); };
     window.requestAnimationFrame(()=>{ focusInsertButton(); window.requestAnimationFrame(focusInsertButton); }); window.setTimeout(focusInsertButton,50); }
   override onClose():void{
-    this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal'); super.onClose(); }
+    this.clearPreviewGestures(); this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal'); super.onClose(); }
 }
 export interface OfflineCollectionPromptOptions {
   providerName:string; date:string; collectionLabel:string; allCount:number; onDownloadRequested:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>;

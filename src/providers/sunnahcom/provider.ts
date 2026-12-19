@@ -84,7 +84,7 @@ function pickRows(raw: unknown): unknown[] { if (Array.isArray(raw)) return raw;
 const encodeAssetPath = (value: string): string => encodeURIComponent(value).replace(/[!'()*]/gu, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 const assetUrl = (file: string, tag: string): string => `${RELEASE_BASE}/${encodeAssetPath(tag)}/${encodeAssetPath(file)}`;
 export class SunnahComProvider implements HadithProvider {
-  readonly metadata: ProviderMetadata = { id: 'sunnahcom', name: 'Sunnah.com (December dataset)', kind: 'hadith', baseUrl: 'https://sunnah.com', projectUrl: 'https://sunnah.com' };
+  readonly metadata: ProviderMetadata = { id: 'sunnahcom', name: 'Sunnah.com (1st Dec 2026 snapshot)', kind: 'hadith', baseUrl: 'https://sunnah.com', projectUrl: 'https://sunnah.com' };
   readonly capabilities: ProviderCapabilities = { arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: true, rangeRetrieval: true, grading: true, metadata: true, directSourceUrls: true, search: false, wholeBookDownload: true };
   private readonly bookState: BookCache<Map<string, unknown>>;
   private readonly loads = new Map<string, Promise<unknown>>();

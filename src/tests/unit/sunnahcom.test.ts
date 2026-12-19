@@ -171,9 +171,9 @@ test('Sunnah.com reports a missing collection as a download request',async()=>{
   );
 });
 
-test('Sunnah.com exposes the December dataset display name',()=>{
+test('Sunnah.com exposes the 1st Dec 2026 snapshot display name',()=>{
   const provider=new SunnahComProvider(fakeOffline());
-  assert.equal(provider.metadata.name,'Sunnah.com (December dataset)');
+  assert.equal(provider.metadata.name,'Sunnah.com (1st Dec 2026 snapshot)');
   assert.equal(provider.capabilities.wholeBookDownload,true);
   assert.equal(provider.capabilities.multipleTranslations,true);
 });

@@ -25,7 +25,7 @@ import {
 import { TANZIL_QURAN_TEXTS, isTanzilQuranTextId } from '../providers/tanzil/catalog';
 import { QUICK_LENS_ACTION_OPTIONS, QUICK_LENS_MODIFIER_OPTIONS, isQuickLensAction, isQuickLensAvailable, isQuickLensModifier, quickLensEffectiveAction, quickLensHidesAction } from '../core/quick-lens';
 const QURAN_PROVIDERS={'tanzil':'Tanzil','alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
-const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (December dataset)'};
+const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (1st Dec 2026 snapshot)'};
 const CALLOUT_TYPES={none:'None',quote:'Quote',note:'Note',abstract:'Abstract',info:'Info',todo:'Todo',tip:'Tip',success:'Success',question:'Question',warning:'Warning',failure:'Failure',danger:'Danger',bug:'Bug',example:'Example',cite:'Cite',custom:'Custom'};
 const AYAH_NUMBER_BRACKETS:Record<string,[string,string]>={angle:['⟪','⟫'],square:['[',']'],round:['(',')'],curly:['{','}'],heavyAngle:['❰','❱'],ceiling:['⌈','⌉'],floor:['⌊','⌋'],heavyAngleAlt:['❮','❯'],lenticular:['〖','〗']};
 const QURAN_AYAH_BRACKETS:Record<string,[string,string]>={curly:['{','}'],square:['[',']'],round:['(',')'],angle:['⟪','⟫'],heavyAngle:['❰','❱'],ceiling:['⌈','⌉'],floor:['⌊','⌋'],heavyAngleAlt:['❮','❯'],lenticular:['〖','〗']};
@@ -297,6 +297,25 @@ export class FetcherSettingTab extends PluginSettingTab {
     addToggle(containerEl,'Prompt to download missing Hadith books',settings.promptHadithBookDownload !== false,async value=>{
       settings.promptHadithBookDownload=value; await this.plugin.saveSettings();
     },{desc:'When a Hadith fetch cannot reach its provider, offer to download the book for offline use. Re-enable prompts here if they were disabled.'});
+    let syncScrollToggles=()=>{};
+    addToggle(containerEl,'Preview scroll/swipe gestures',settings.previewScrollNavigation,async v=>{
+      settings.previewScrollNavigation=v; syncScrollToggles(); await this.plugin.saveSettings();
+    },{desc:'Enable edge scrolling/swiping in preview windows. Choose separately whether the top and bottom edges fetch new content, and whether ranges keep their length.'});
+    const topScrollSetting=addToggle(containerEl,'Top scroll/swipe fetch',settings.previewScrollTop,async v=>{
+      settings.previewScrollTop=v; await this.plugin.saveSettings();
+    },{desc:'At the top of a preview, scrolling up or swiping down fetches the previous Ayah or Hadith (or decrements a range start). Enabled by default.'});
+    const bottomScrollSetting=addToggle(containerEl,'Bottom scroll/swipe fetch',settings.previewScrollBottom,async v=>{
+      settings.previewScrollBottom=v; await this.plugin.saveSettings();
+    },{desc:'At the bottom of a preview, scrolling down or swiping up fetches the next Ayah or Hadith (or increments a range end). Disabled by default: can cause annoyances if user doesn’t know how this feature works.'});
+    const maintainRangeSetting=addToggle(containerEl,'Maintain range length',settings.previewScrollMaintainRange,async v=>{
+      settings.previewScrollMaintainRange=v; await this.plugin.saveSettings();
+    },{desc:'When scrolling or swiping at the top or bottom of a range preview, shift both the start and end by one step so the range length stays the same.'});
+    syncScrollToggles=()=>{
+      topScrollSetting.settingEl.toggleClass('qhf-hidden',!settings.previewScrollNavigation);
+      bottomScrollSetting.settingEl.toggleClass('qhf-hidden',!settings.previewScrollNavigation);
+      maintainRangeSetting.settingEl.toggleClass('qhf-hidden',!settings.previewScrollNavigation);
+    };
+    syncScrollToggles();
     addToggle(containerEl,'Cache fetched content',settings.cacheEnabled,async v=>{
       settings.cacheEnabled=v; await this.plugin.saveSettings(); if(!v) this.plugin.clearOfflineMemoryCache();
     },{desc:'Reuse previously fetched content before making a network request.'});

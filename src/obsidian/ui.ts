@@ -59,11 +59,13 @@ export function createButton(
   parent:HTMLElement, text:string, icon?:IconName, onClick?:(event:MouseEvent)=>unknown, options:ButtonOptions={}, ):HTMLButtonElement {
   const cls=[options.cls, options.cta ? 'mod-cta' : ''].filter(Boolean).join(' ') || undefined; const button=parent.createEl('button',{text, cls, attr:buttonAttrs(options)});
   if(icon) setButtonIcon(button, icon);
+  if(!options.ariaLabel && text) button.setAttribute('aria-label', text);
   if(onClick) button.onclick=onClick; return button; }
 /** Button with a leading icon and span label, without the shared qhf-icon-button class. */
 export function createIconSpanButton(
   parent:HTMLElement, text:string, icon:IconName, onClick?:(event:MouseEvent)=>unknown, options:ButtonOptions={}, ):HTMLButtonElement {
   const button=parent.createEl('button',{cls:options.cls, attr:buttonAttrs(options)}); setIcon(button, icon); button.createSpan({text});
+  if(!options.ariaLabel && text) button.setAttribute('aria-label', text);
   if(onClick) button.onclick=onClick; return button; }
 export function modalActions(parent:HTMLElement, cls='qhf-modal-actions'):HTMLDivElement { return parent.createDiv({cls}); }
 export function errorText(error:unknown, fallback:string):string { return error instanceof Error ? error.message : fallback; }

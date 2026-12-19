@@ -13,7 +13,7 @@ export interface Settings {
   hadithLanguage:string; hadithTranslation:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranWebsite:QuranWebsite; hadithLinkDestination:HadithLinkDestination; customQuranUrl:string;
   formatting:FormattingConfig; replacementRules:ReplacementRule[];
-  blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean; copyBehavior:CopyBehavior;
+  blessingNormalization:boolean; cacheEnabled:boolean; debugMode:boolean; accessKeysEnabled:boolean; copyBehavior:CopyBehavior; previewScrollNavigation:boolean; previewScrollTop:boolean; previewScrollBottom:boolean; previewScrollMaintainRange:boolean;
   promptHadithBookDownload:boolean; smartDownloadDatabases:boolean; offlineLanguageFilter:string;
   romanEnglish:boolean; raNormalization:boolean; textConversionsEnabled:boolean;
   quickLensEnabled:boolean; quickLensHoverPreview:boolean; quickLensModifier:QuickLensModifier; quickLensAction:QuickLensAction; quickLensStyle:QuickLensStyle;
@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranWebsite:'quran-unlocked', hadithLinkDestination:'provider', customQuranUrl:'https://www.myquranwebsite.com/$surah/$ayah-$ayahlast',
   formatting:{...DEFAULT_FORMATTING,showLink:true,quranAyahOpen:'{',quranAyahClose:'}',quranAyahStyle:'curly',callout:'quote',customCalloutType:''},
   replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
-  blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
+  blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, previewScrollNavigation:false, previewScrollTop:true, previewScrollBottom:false, previewScrollMaintainRange:false, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   quickLensEnabled:true, quickLensHoverPreview:true, quickLensModifier:DEFAULT_QUICK_LENS_MODIFIER, quickLensAction:DEFAULT_QUICK_LENS_ACTION, quickLensStyle:{...DEFAULT_QUICK_LENS_STYLE},
   referenceMatcher:getDefaultReferenceMatcherConfig(),
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
@@ -189,7 +189,7 @@ export function migrateSettings(raw:unknown):Settings {
     tafsirProvider:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirProvider : nonBlank(source.tafsirProvider,DEFAULT_SETTINGS.tafsirProvider),
     tafsirId:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirId : nonBlank(source.tafsirId,DEFAULT_SETTINGS.tafsirId),
     tafsirLanguage:removedTafsirProvider ? DEFAULT_SETTINGS.tafsirLanguage : nonBlank(source.tafsirLanguage,DEFAULT_SETTINGS.tafsirLanguage),
-    accessKeysEnabled:boolOr(source.accessKeysEnabled,DEFAULT_SETTINGS.accessKeysEnabled), copyBehavior:isCopyBehavior(source.copyBehavior) ? source.copyBehavior : DEFAULT_SETTINGS.copyBehavior, debugMode:source.debugMode === true, cacheEnabled:boolOr(source.cacheEnabled,DEFAULT_SETTINGS.cacheEnabled),
+    accessKeysEnabled:boolOr(source.accessKeysEnabled,DEFAULT_SETTINGS.accessKeysEnabled), copyBehavior:isCopyBehavior(source.copyBehavior) ? source.copyBehavior : DEFAULT_SETTINGS.copyBehavior, previewScrollNavigation:boolOr(source.previewScrollNavigation,false), previewScrollTop:boolOr(source.previewScrollTop,true), previewScrollBottom:boolOr(source.previewScrollBottom,false), previewScrollMaintainRange:boolOr(source.previewScrollMaintainRange,false), debugMode:source.debugMode === true, cacheEnabled:boolOr(source.cacheEnabled,DEFAULT_SETTINGS.cacheEnabled),
     blessingNormalization:boolOr(source.blessingNormalization,DEFAULT_SETTINGS.blessingNormalization),
     promptHadithBookDownload:boolOr(source.promptHadithBookDownload,DEFAULT_SETTINGS.promptHadithBookDownload),
     smartDownloadDatabases:boolOr(source.smartDownloadDatabases,DEFAULT_SETTINGS.smartDownloadDatabases),

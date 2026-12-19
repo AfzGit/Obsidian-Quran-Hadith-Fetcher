@@ -46,15 +46,15 @@
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
 .qhf-settings-section-description { color:var(--text-muted); font-size:var(--font-small); line-height:1.45; max-width:70rem; }
-.qhf-settings-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; margin:0.5rem 0 1rem; padding:0.4rem 0 0.75rem; border-bottom:1px solid var(--background-modifier-border); }
-.qhf-settings-tab { border:1px solid var(--background-modifier-border); background:var(--background-secondary); box-shadow:none; padding:0.45rem 0.85rem; border-radius:var(--radius-s); color:var(--text-muted); }
+.qhf-settings-tabs { display:flex; flex-wrap:nowrap; align-items:center; gap:0.4rem; margin:0.5rem 0 1rem; padding:0.4rem 0 0.75rem; border-bottom:1px solid var(--background-modifier-border); overflow-x:auto; scrollbar-width:thin; }
+.qhf-settings-tab { flex:0 0 auto; white-space:nowrap; border:1px solid var(--background-modifier-border); background:var(--background-secondary); box-shadow:none; padding:0.45rem 0.85rem; border-radius:var(--radius-s); color:var(--text-muted); }
 .qhf-settings-tab:hover { background:var(--background-modifier-hover); color:var(--text-normal); }
 .qhf-settings-tab.qhf-settings-tab-active { color:var(--text-on-accent); background:var(--interactive-accent); border-color:var(--interactive-accent); font-weight:600; }
 .qhf-settings-tab-content { min-height:0; }
 .qhf-settings-tab-content > .qhf-settings-section-heading:first-child { margin-top:0; padding-top:0; border-top:0; }
 @media (max-width:600px) {
-  .qhf-settings-tabs { flex-direction:column; align-items:stretch; }
-  .qhf-settings-tab { text-align:left; }
+  .qhf-settings-tabs { flex-direction:row; flex-wrap:nowrap; align-items:center; overflow-x:auto; }
+  .qhf-settings-tab { flex:0 0 auto; text-align:center; white-space:nowrap; }
 }
 .qhf-tabs { display:flex; gap:0.4rem; margin:0 0 1rem; border-bottom:1px solid var(--background-modifier-border); }
 .qhf-tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; box-shadow:none; padding:0.55rem 0.85rem; }
@@ -320,4 +320,20 @@ body.qhf-quick-lens-reading-active .markdown-preview-view .qhf-quick-lens-readin
 body.qhf-quick-lens-reading-active .markdown-preview-view .qhf-quick-lens-reading-span:not(.qhf-ql-no-underline) {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Collapse labelled buttons to icon-only controls on touch screens and narrow windows. */
+@media (max-width: 800px), (pointer: coarse) {
+  .modal button.qhf-icon-button > span,
+  .qhf-preview-controls button > span,
+  .qhf-preview-nav > button > span,
+  .qhf-preview-range-actions > button > span,
+  .qhf-aio-view .qhf-aio-preview button.qhf-icon-button > span { display:none; }
+  .modal button.qhf-icon-button,
+  .qhf-preview-controls button,
+  .qhf-preview-nav > button,
+  .qhf-preview-range-actions > button,
+  .qhf-aio-view .qhf-aio-preview button.qhf-icon-button { gap:0; justify-content:center; padding-inline:0.6rem; min-width:2.25rem; }
+  .qhf-preview-nav,
+  .qhf-preview-range-actions { gap:0.3rem; }
 }

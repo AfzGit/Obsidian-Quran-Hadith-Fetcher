@@ -48,7 +48,7 @@ number. Provider-specific behavior worth knowing:
 - Hadith Datasets uses each row's own Sunnah.com reference link by default;
   choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides
   it.
-- Sunnah.com (December dataset) accepts combined and lettered Sunnah.com
+- Sunnah.com (1st Dec 2026 snapshot) accepts combined and lettered Sunnah.com
   references, including numbers covered by numeric or lettered ranges,
   slash-separated alternatives, introduction-prefixed numbers, and
   two-letter suffixes; offline downloads are served from the published data
@@ -191,7 +191,7 @@ The available downloads are:
   snapshot.
 - **Tafsir API (spa5k):** every available Tafsir edition, with one JSON file
   per Surah.
-- **Sunnah.com (December dataset):** 17 books from the newest published
+- **Sunnah.com (1st Dec 2026 snapshot):** 17 books from the newest published
   Sunnah.com snapshot. Smart Download installs a book automatically when it
   is fetched for the first time; if Smart Download is off, unavailable, or
   fails, the older download prompt offers just that book or all books.
@@ -332,15 +332,47 @@ the formatting without closing the preview, and **Add new Copy (clean) button
 to copy without callout** keeps normal Copy and adds a separate clean-copy
 button. Clean copies keep text content while removing markup, turning
 tables into tab-separated text. Right-clicking the regular Copy button copies
-without closing the preview. In the rendered preview, right-click a link
-to copy that link, or right-click elsewhere to copy all links as a
-newline-separated list. In the raw Markdown view, right-click directly on a
-link to copy it. The **All-in-one fetcher** commands show these controls
+without closing the preview. The preview context menu's first **Copy** item
+copies a link when opened over one, otherwise a level 1 callout, or the full
+preview; see the context-menu details below. The **All-in-one fetcher** commands show these controls
 together with the Quran or Hadith book and reference inputs, either in a
 dialog or in a workspace tab. Both versions also include **Tafsir
 provider**, **Tafsir book**, and **Tafsir language** selectors below the Ayah
 input for choosing the source, work, and language used when the Tafsir
 option is enabled; the selectors are hidden while Tafsir is off.
+
+On narrow windows and touch devices, preview buttons collapse to icon-only
+controls so the Copy, Insert, Back, range, and navigation buttons fit. Each
+icon keeps an accessible label and title.
+
+Right-clicking inside a preview opens a context menu. **Copy** comes first;
+on a callout it copies that whole top-level (level 1) callout, on a link it
+copies the link, and elsewhere it copies the preview. After a separator,
+range fetches show **Decrement Start**, **Increment Start**, **Decrement End**,
+and **Increment End**, each refetching the adjusted range; single-callout
+fetches show **Previous** and **Next** instead. A second separator precedes
+checkboxes for the available output options (such as Arabic text, English
+text, Grading, Insert link, Footnotes, Tafsir, and Debug text); toggling any
+option refetches the current reference with the new choice.
+
+Under **Settings → General**, **Preview scroll/swipe gestures** is off by
+default. When enabled, extra options appear: **Top scroll/swipe fetch** is on
+by default, **Bottom scroll/swipe fetch** is off by default because it can
+cause annoyances if the user doesn’t know how this feature works, and
+**Maintain range length** is off by default.
+
+With the top option on, scrolling up after reaching the top of a preview—or
+releasing a downward swipe there—fetches the previous Ayah or Hadith, or
+decrements the start of a range. Enabling **Maintain range length** instead
+shifts both the range start and end by one step when scrolling or swiping at
+either edge, keeping the range the same length. With the bottom option on, scrolling down
+after reaching the bottom—or releasing an upward swipe there—fetches the next
+Ayah or Hadith, or increments the end of a range. After either gesture fetches,
+the preview jumps to the top for a top-edge fetch or the bottom for a
+bottom-edge fetch. Swipe actions run only when the finger is released, never
+mid-swipe. Wheel scrolling runs immediately for each discrete physical scroll event and
+fetches once per physical scroll, so an OS setting such as 10 lines per scroll
+notch changes how far that scroll moves without turning it into ten fetches.
 
 **Fetch and Preview the Selected References** uses the same preview for every
 reference found in the selection or current line. When a selection mixes
