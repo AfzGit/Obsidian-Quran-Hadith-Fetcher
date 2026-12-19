@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.3
+
+- Improved touch and narrow-screen controls: Settings tabs now spread evenly across the available width, and icon-only preview and dialog buttons have wider tap targets, larger icons, and wrapping action rows.
+
 ## 2.4.2
 
 - Renamed the All-in-one Quran translation selector from **Translation book** to **Quran Translation**, matching Settings.

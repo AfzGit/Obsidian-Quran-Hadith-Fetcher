@@ -355,8 +355,9 @@ when no note is open, like **Fetch Quran** and **Fetch Hadith**, and asks you
 to open a note when run.
 
 On narrow windows and touch devices, preview buttons collapse to icon-only
-controls so the Copy, Insert, Back, range, and navigation buttons fit. Each
-icon keeps an accessible label and title.
+controls with larger tap targets so the Copy, Insert, Back, range, and
+navigation buttons fit. Each icon keeps an accessible label and title.
+Settings tabs fill the available horizontal space on mobile.
 
 Right-clicking inside the preview modal or the All-in-one workspace preview opens a context menu. **Copy** comes first;
 on a callout it copies that whole top-level (level 1) callout, on a link it
