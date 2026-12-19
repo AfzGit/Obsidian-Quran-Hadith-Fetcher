@@ -483,8 +483,8 @@ export class FetcherSettingTab extends PluginSettingTab {
     },{icon:key==='quranFetchLimit'?'book-open':key==='hadithFetchLimit'?'library':'book',desc:description,type:'number',min:'1',max:String(MAX_FETCH_LIMIT),step:'1'}); }
   private async renderQuranTranslationSelectors(containerEl:HTMLElement,providerId:string,token:number):Promise<void>{
     let languageSelect!:HTMLSelectElement; let translationSelect!:HTMLSelectElement;
-    createSetting(containerEl,'Quran translation language',{icon:'languages'}).addDropdown(d=>{languageSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
-    createSetting(containerEl,'Quran translation',{icon:'book',desc:'Choose the specific translation inserted alongside Arabic Quran text. Available translations depend on the selected provider and language. Recommended: Hilali-Khan for English.'})
+    createSetting(containerEl,'Quran translation language',{icon:'languages',cls:'qhf-translation-setting'}).addDropdown(d=>{languageSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
+    createSetting(containerEl,'Quran Translation',{icon:'book',cls:'qhf-translation-setting',desc:'Choose the specific translation inserted alongside Arabic Quran text. Available translations depend on the selected provider and language. Recommended: Hilali-Khan for English.'})
       .addDropdown(d=>{translationSelect=d.selectEl;d.addOption('','Loading…').setValue('');});
     try{
       const translations=await this.getTranslations('quran',providerId);
@@ -563,7 +563,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       if(token!==this.displayToken)return; tafsirSelect.replaceChildren(new Option('Unavailable','')); languageSelect.replaceChildren(new Option('Unavailable','')); }
   }
   private async renderHadithTranslationSelector(containerEl:HTMLElement,providerId:string,token:number):Promise<void>{
-    let select!:HTMLSelectElement; createSetting(containerEl,'Hadith translation',{icon:'languages'}).addDropdown(d=>{select=d.selectEl;d.addOption('','Loading…').setValue('');});
+    let select!:HTMLSelectElement; createSetting(containerEl,'Hadith translation',{icon:'languages',cls:'qhf-translation-setting'}).addDropdown(d=>{select=d.selectEl;d.addOption('','Loading…').setValue('');});
     try{
       const translations=await this.getTranslations('hadith',providerId);
       if(token!==this.displayToken)return; const currentId=this.plugin.pluginSettings.hadithTranslation; const currentLang=this.plugin.pluginSettings.hadithLanguage.toLowerCase();

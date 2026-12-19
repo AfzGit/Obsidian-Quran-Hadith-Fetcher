@@ -17,6 +17,9 @@
 .qhf-icon-button svg { width:1em; height:1em; flex:0 0 auto; }
 .qhf-setting-icon { display:inline-flex; align-items:center; vertical-align:middle; margin-inline-end:0.35rem; }
 .qhf-setting-icon svg { width:1em; height:1em; }
+.qhf-translation-setting .setting-item-info { min-width:0; flex:1 1 auto; }
+.qhf-translation-setting .setting-item-control { flex:0 1 auto; min-width:0; max-width:60%; }
+.qhf-translation-setting .setting-item-control select { width:100%; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .qhf-inline-icon { display:inline-flex; align-items:center; }
 .qhf-inline-icon svg { width:1em; height:1em; }
 .qhf-reference-input-setting { flex-wrap:wrap; }

@@ -10,6 +10,14 @@ import { addAyahFormattingSettings, addToggle, createSetting, fillOptions } from
 export interface ProviderOption { id:string; name:string; }
 export interface HadithCapabilities { arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean; }
 export interface ProviderReferenceState { toggle:boolean; setting?:Setting; component?:ToggleComponent; userChanged:boolean; }
+const TRANSLATION_LABEL_MAX_LENGTH=32;
+function shortTranslationLabel(label:string):string {
+  const trimmed=label.trim();
+  if(trimmed.length<=TRANSLATION_LABEL_MAX_LENGTH) return trimmed;
+  const slice=trimmed.slice(0,TRANSLATION_LABEL_MAX_LENGTH-1), breakIndex=slice.lastIndexOf(' ');
+  const base=breakIndex>=16 ? slice.slice(0,breakIndex) : slice;
+  return `${base.trimEnd()}…`;
+}
 export function resetProviderReferenceState(state:ProviderReferenceState):void {
   state.toggle=false; state.component=undefined; state.setting=undefined; state.userChanged=false; }
 export function syncProviderReferenceVisibility(state:ProviderReferenceState, select:HTMLSelectElement|undefined, defaultEnabled:()=>boolean):void {
@@ -20,9 +28,10 @@ export function syncProviderReferenceVisibility(state:ProviderReferenceState, se
 export function setTafsirSelectorsUnavailable(bookSelect:HTMLSelectElement, languageSelect:HTMLSelectElement):void {
   bookSelect.replaceChildren(new Option('Unavailable','')); languageSelect.replaceChildren(new Option('Unavailable','')); }
 export function setQuranTranslationSelectorsUnavailable(languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement):void {
-  languageSelect.replaceChildren(new Option('Unavailable','')); translationSelect.replaceChildren(new Option('Unavailable','')); }
+  languageSelect.replaceChildren(new Option('Unavailable','')); translationSelect.replaceChildren(new Option('Unavailable',''));
+  languageSelect.removeAttribute('title'); translationSelect.removeAttribute('title'); }
 export function setHadithTranslationSelectorsUnavailable(translationSelect:HTMLSelectElement):void {
-  translationSelect.replaceChildren(new Option('Unavailable','')); }
+  translationSelect.replaceChildren(new Option('Unavailable','')); translationSelect.removeAttribute('title'); }
 /** Fill the Hadith translation dropdown and wire its change event. */
 export function populateHadithTranslationOptions(
   translationSelect:HTMLSelectElement, translations:readonly TranslationDefinition[],
@@ -35,20 +44,23 @@ export function populateHadithTranslationOptions(
     ?? translations.find(translation=>translation.language.toLowerCase()===currentLower)
     ?? translations.find(translation=>translation.id==='eng') ?? translations[0]!;
   const optionValue=(translation:TranslationDefinition):string=>`${translation.language.toLowerCase()}\u0000${translation.id}`;
-  translationSelect.replaceChildren(...translations.map(translation=>{
+  const fullLabel=(translation:TranslationDefinition):string=>{
     const languageLabel=languageName(translation.language);
-    const label=translation.name===languageLabel ? languageLabel : `${languageLabel} — ${translation.name}`;
-    return new Option(label,optionValue(translation));
+    return translation.name===languageLabel ? languageLabel : `${languageLabel} — ${translation.name}`;
+  };
+  translationSelect.replaceChildren(...translations.map(translation=>{
+    const full=fullLabel(translation), option=new Option(shortTranslationLabel(full),optionValue(translation));
+    option.title=full; return option;
   }));
-  translationSelect.value=optionValue(chosen);
+  translationSelect.value=optionValue(chosen); translationSelect.title=fullLabel(chosen);
   translationSelect.onchange=()=>{
     const [language,id]=translationSelect.value.split('\u0000');
     const item=translations.find(translation=>translation.id===id && translation.language.toLowerCase()===language);
-    if(item) onSelect(item);
+    if(item){ translationSelect.title=fullLabel(item); onSelect(item); }
   };
   if(chosen.id!==currentTranslationId || chosen.language.toLowerCase()!==currentLower) onSelect(chosen);
 }
-/** Fill the Quran translation language and book dropdowns and wire their change events. */
+/** Fill the Quran translation dropdowns and wire their change events. */
 export function populateQuranTranslationOptions(
   languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement, translations:readonly TranslationDefinition[],
   currentLanguage:string, currentTranslationId:string, onSelect:(translation:TranslationDefinition)=>void,
@@ -69,7 +81,7 @@ export function populateQuranTranslationOptions(
     }));
   }
   const labelCache=new Map<TranslationDefinition,string>();
-  const optionLabel=(translation:TranslationDefinition):string=>{
+  const fullOptionLabel=(translation:TranslationDefinition):string=>{
     let label=labelCache.get(translation);
     if(label===undefined){
       const languageLabel=languageName(translation.language); const author=translation.author?.trim(), name=translation.name?.trim();
@@ -103,9 +115,12 @@ export function populateQuranTranslationOptions(
   languageSelect.replaceChildren(...codes.map(code=>new Option(languageName(code),code)));
   const renderTranslations=(code:string,preferredId=''):TranslationDefinition|undefined=>{
     const matches=matchesFor(code);
-    translationSelect.replaceChildren(...matches.map(translation=>new Option(optionLabel(translation),translation.id)));
+    translationSelect.replaceChildren(...matches.map(translation=>{
+      const full=fullOptionLabel(translation), option=new Option(shortTranslationLabel(full),translation.id);
+      option.title=full; return option;
+    }));
     const chosen=defaultFor(code,preferredId);
-    if(chosen) translationSelect.value=chosen.id;
+    if(chosen){ translationSelect.value=chosen.id; translationSelect.title=fullOptionLabel(chosen); }
     return chosen;
   };
   languageSelect.value=initialCode;
@@ -116,7 +131,7 @@ export function populateQuranTranslationOptions(
   };
   translationSelect.onchange=()=>{
     const chosen=matchesFor(languageSelect.value).find(translation=>translation.id===translationSelect.value);
-    if(chosen) onSelect(chosen);
+    if(chosen){ translationSelect.title=fullOptionLabel(chosen); onSelect(chosen); }
   };
   if(initial && (initial.id!==currentTranslationId || sanitizeLanguageCode(initial.language)!==sanitizeLanguageCode(currentLanguage))) onSelect(initial);
 }
@@ -163,10 +178,10 @@ export function renderQuranPane(config:QuranPaneConfig):QuranPaneElements {
     ayahInput=input.inputEl; input.setPlaceholder('e.g. 1 or 1-5').setValue(config.initialAyah); ayahInput.inputMode='text';
   });
   let translationLanguageSelect!:HTMLSelectElement; let translationSelect!:HTMLSelectElement;
-  createSetting(pane,'Translation language',{icon:'languages'}).addDropdown(dropdown=>{
+  createSetting(pane,'Translation language',{icon:'languages',cls:'qhf-translation-setting'}).addDropdown(dropdown=>{
     translationLanguageSelect=dropdown.selectEl; translationLanguageSelect.replaceChildren(new Option('Loading…',''));
   });
-  createSetting(pane,'Translation book',{icon:'book'}).addDropdown(dropdown=>{
+  createSetting(pane,'Quran Translation',{icon:'book',cls:'qhf-translation-setting'}).addDropdown(dropdown=>{
     translationSelect=dropdown.selectEl; translationSelect.replaceChildren(new Option('Loading…',''));
   });
   const toggle=(name:string, get:()=>boolean, set:(value:boolean)=>void, icon?:IconName):Setting=>{
@@ -221,7 +236,7 @@ export function renderHadithPane(config:HadithPaneConfig):HadithPaneElements {
     referenceInput=input.inputEl; input.setPlaceholder('e.g. 1, 5, 10-15').setValue(config.initialReference); referenceInput.inputMode='text';
   });
   let translationSelect!:HTMLSelectElement;
-  createSetting(pane,'Hadith translation',{icon:'languages'}).addDropdown(dropdown=>{
+  createSetting(pane,'Hadith translation',{icon:'languages',cls:'qhf-translation-setting'}).addDropdown(dropdown=>{
     translationSelect=dropdown.selectEl; translationSelect.replaceChildren(new Option('Loading…',''));
   });
   if(capabilities.providerReference){

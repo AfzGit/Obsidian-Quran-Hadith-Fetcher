@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.2
+
+- Renamed the All-in-one Quran translation selector from **Translation book** to **Quran Translation**, matching Settings.
+- Trimmed long Quran and Hadith translation names in the All-in-one translation selectors and constrained the translation controls in Settings so long names no longer break the layout.
+
 ## 2.4.1
 
 - Added a **Hadith translation** selector to the Hadith tab of the All-in-one fetcher. Choosing a translation updates the saved Hadith translation language and edition for future fetches, in both the All-in-one dialog and workspace tab.

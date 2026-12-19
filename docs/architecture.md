@@ -245,7 +245,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 
 ### All-in-one fetcher
 
-The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. Both share the Quran/Hadith pane builders, including the Quran translation language/book selectors and the Hadith translation selector backed by the saved translation settings. The preview modal and the workspace view share the edge wheel/touch gesture controller and jump-to-edge behavior. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
+The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. Both share the Quran/Hadith pane builders, including the **Translation language** and **Quran Translation** selectors and the **Hadith translation** selector backed by the saved translation settings. Long translation labels are trimmed with an ellipsis and constrained by the layout. The preview modal and the workspace view share the edge wheel/touch gesture controller and jump-to-edge behavior. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
 
 ## Offline database architecture
 
