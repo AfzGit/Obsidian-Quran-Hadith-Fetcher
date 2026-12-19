@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.4
+
+- Made All-in-one workspace preview navigation match the fetch preview modal: **Next**, **Go**, and right-click **Next** jump to the top, while **Previous** and right-click **Previous** jump to the bottom. Switching between raw and rendered views also preserves relative scroll position.
+
 ## 2.4.3
 
 - Improved touch and narrow-screen controls: Settings tabs now spread evenly across the available width, and icon-only preview and dialog buttons have wider tap targets, larger icons, and wrapping action rows.

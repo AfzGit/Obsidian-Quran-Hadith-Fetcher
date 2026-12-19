@@ -15,6 +15,7 @@ import { createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls
 import { PreviewGestureController } from './preview-gestures';
 import { showPreviewContextMenu } from './preview-menu';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
+import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 export interface AllInOneViewState { tab:'quran'|'hadith'; surah:number; ayah:string; book:string; reference:string; }
 export interface AllInOneHadithCapabilities { arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean; }
@@ -42,7 +43,7 @@ export class AllInOneView extends ItemView {
   private readonly providerReference:ProviderReferenceState={toggle:false,userChanged:false}; private tafsirLanguageToken=0; private quranLanguageToken=0; private hadithLanguageToken=0;
   private preview?:PreviewElements; private renderedView=true; private renderComponent=new Component();
   private readonly renderQueue=new CoalescingRenderQueue(()=>this.renderRendered(),error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error));
-  private renderGeneration=0; private fetchGeneration=0; private closed=false; private markdown='';
+  private renderGeneration=0; private viewGeneration=0; private fetchGeneration=0; private closed=false; private markdown='';
   private previewNavigation:PreviewNavigation={}; private pendingPreviewScroll:'top'|'bottom'|null=null; private destroyAccessKeys?:()=>void;
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.previewNavigation,
@@ -182,12 +183,16 @@ export class AllInOneView extends ItemView {
         this.markdown=textarea.value; this.updatePreviewActions();
         if(this.renderedView) void this.renderQueue.request();
       }, handlers:{
-        onGoTo:value=>{this.previewNavigation.onGoTo?.(value);}, onPrevious:()=>{this.previewNavigation.onPrevious?.();},
-        onNext:()=>{this.previewNavigation.onNext?.();}, onDecreaseRange:()=>{this.previewNavigation.onDecreaseRange?.();},
-        onIncreaseRange:()=>{this.previewNavigation.onIncreaseRange?.();}, getShiftPrevious:()=>this.previewNavigation.onShiftPrevious,
-        getShiftNext:()=>this.previewNavigation.onShiftNext, getDecreaseBy5:()=>this.previewNavigation.onDecreaseRangeBy5,
-        getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5, onBack:()=>{this.previewNavigation.onBack?.();},
-        onCopy:action=>{void this.copyMarkdown(action.clean);}, onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
+        onGoTo:value=>{ if(!this.previewNavigation.onGoTo) return; this.pendingPreviewScroll='top'; this.previewNavigation.onGoTo(value); },
+        onPrevious:()=>{ if(!this.previewNavigation.onPrevious) return; this.pendingPreviewScroll='bottom'; this.previewNavigation.onPrevious(); },
+        onNext:()=>{ if(!this.previewNavigation.onNext) return; this.pendingPreviewScroll='top'; this.previewNavigation.onNext(); },
+        onDecreaseRange:()=>{this.previewNavigation.onDecreaseRange?.();}, onIncreaseRange:()=>{this.previewNavigation.onIncreaseRange?.();},
+        getShiftPrevious:()=>this.previewNavigation.onShiftPrevious ? ()=>{this.pendingPreviewScroll='top';this.previewNavigation.onShiftPrevious?.();} : undefined,
+        getShiftNext:()=>this.previewNavigation.onShiftNext ? ()=>{this.pendingPreviewScroll='bottom';this.previewNavigation.onShiftNext?.();} : undefined,
+        getDecreaseBy5:()=>this.previewNavigation.onDecreaseRangeBy5 ? ()=>{this.previewNavigation.onDecreaseRangeBy5?.();} : undefined,
+        getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5 ? ()=>{this.previewNavigation.onIncreaseRangeBy5?.();} : undefined,
+        onBack:()=>{this.previewNavigation.onBack?.();}, onCopy:action=>{void this.copyMarkdown(action.clean);},
+        onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
         copyTitle, getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
       }, }); this.preview=preview; this.previewGestures.attach(preview.textarea,preview.renderedEl);
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
@@ -210,8 +215,21 @@ export class AllInOneView extends ItemView {
     this.previewNavigation={}; this.syncNavigation(); this.updatePreviewActions();
     if(this.tab==='quran') this.ayahInput?.focus(); else this.referenceInput?.focus(); }
   private async setRenderedView(value:boolean):Promise<void>{
+    const ratio=this.capturePreviewRatio(), generation=++this.viewGeneration;
     this.renderedView=value; this.preview?.textarea.toggleClass('qhf-hidden',value); this.preview?.renderedEl.toggleClass('qhf-hidden',!value);
-    if(value) await this.renderQueue.request(); }
+    if(value) await this.renderQueue.request();
+    this.restorePreviewRatio(ratio,generation); }
+  private currentScrollElement():HTMLTextAreaElement|HTMLElement|undefined{
+    return this.renderedView ? this.preview?.renderedEl : this.preview?.textarea; }
+  private capturePreviewRatio():number|undefined{
+    const target=this.currentScrollElement(); return target ? scrollRatio(target.scrollTop,target.scrollHeight,target.clientHeight) : undefined; }
+  private restorePreviewRatio(ratio:number|undefined,generation:number):void{
+    if(ratio===undefined) return;
+    window.requestAnimationFrame(()=>{
+      if(generation!==this.viewGeneration || this.closed) return;
+      const target=this.currentScrollElement();
+      if(target) target.scrollTop=scrollTopForRatio(ratio,target.scrollHeight,target.clientHeight);
+    }); }
   private async renderRendered():Promise<void>{
     // After close the queue may still drain; never touch detached DOM.
     if(this.closed || !this.preview) return;
