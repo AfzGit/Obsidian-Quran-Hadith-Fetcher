@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.5
+
+- Grouped the General settings tab into **Data**, **Shortcuts**, **Fetch Limits**, and **Other** sections.
+- Fixed mobile icon-only buttons in fetch dialogs and the All-in-one preview still appearing as narrow vertical pills on iPhone; buttons now have wider tap targets, larger icons, and stronger mobile-specific sizing.
+- Updated Debug mode callout inspection: hovering a rendered callout shows its raw, unconverted, unformatted provider text, and the preview right-click menu adds **Copy raw callout** for that raw text.
+- Added unit coverage for raw Quran and Hadith debug output.
+
 ## 2.4.4
 
 - Made All-in-one workspace preview navigation match the fetch preview modal: **Next**, **Go**, and right-click **Next** jump to the top, while **Previous** and right-click **Previous** jump to the bottom. Switching between raw and rendered views also preserves relative scroll position.

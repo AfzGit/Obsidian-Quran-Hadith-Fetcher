@@ -5,7 +5,9 @@ import { mapWithConcurrency } from './core/fetch';
 import { withTimeout } from './core/timeout';
 import { errorToNotice, AppError, isInternetUnavailable } from './core/errors';
 import { formatHealthReport } from './core/health';
-import { DEFAULT_FORMATTING, formatHadith, formatHadithRange, formatQuran } from './core/formatting';
+import { DEFAULT_FORMATTING, formatHadith, formatQuran } from './core/formatting';
+import { rawHadithCallout, rawQuranCallout } from './core/debug-raw';
+import { collectTopLevelCalloutBlocks } from './core/preview-callouts';
 import { debugLog, debugSourceLines, prependDebugCallout as formatDebugCallout, setDebugLoggingEnabled, type DebugSourceStatus } from './core/debug';
 import type { FetchSourceEvent, HadithProvider } from './domain/provider';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, transformFetchedQuranAyah } from './core/normalization';
@@ -62,11 +64,11 @@ import { createQuickLensExtension, type QuickLensHost } from './obsidian/quick-l
 import { createQuickLensReading } from './obsidian/quick-lens-reading';
 import { QuickLensHoverPreview } from './obsidian/quick-lens-hover';
 import { isQuickLensAvailable, type QuickLensAction } from './core/quick-lens';
-import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TranslationDefinition } from './domain/models';
+import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputOptions, ProviderKind, QuranReference, QuranResult, TafsirDefinition, TafsirResult, TranslationDefinition } from './domain/models';
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 interface HadithDebugItem { index:number; label:string; source:string; error?:unknown; }
-interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; }
+interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; rawCallouts?:Map<string,string>; }
 interface ReferencePreviewInsertion { lines:readonly SelectionLineTarget[]; tokensByLine:readonly (readonly ScannedReferenceToken[])[]; }
 const EDITOR_ONLY_COMMANDS = new Set<CommandId>(['normalize-salutations','convert-ra']);
 const REFERENCE_DETECTION_URL='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/blob/main/docs/reference-detection.md';
@@ -875,7 +877,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       },async(options,progress)=>{ await this.saveLastOptions('quran',options); await this.fetchAndInsertQuran(editor,ref,id,signal,options,undefined,undefined,progress); },
       ()=>this.chooseQuranAyahs(editor,ref.surah,id,signal,ayahValue)));
   }
-  private async fetchQuranMarkdown(ref:QuranReference, opts:OutputOptions, id:number, signal:AbortSignal, progress?:FetchProgressReporter, ops:OperationManager=this.operations):Promise<string|null> {
+  private async fetchQuranMarkdown(ref:QuranReference, opts:OutputOptions, id:number, signal:AbortSignal, progress?:FetchProgressReporter, ops:OperationManager=this.operations):Promise<{markdown:string;rawCallouts:ReadonlyMap<string,string>}|null> {
     progress?.('fetching');
     const debugEnabled=this.pluginSettings.debugMode && opts.debugText!==false, quranSources=new Map<number,string>(), tafsirSources=new Map<number,string>();
     const reportSource=debugEnabled ? (event:FetchSourceEvent):void=>{
@@ -895,7 +897,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(!ops.isCurrent(id)) return null;
     const {normalizeEnglish,normalizeArabic,normalizeQuranAyah}=createNormalizers(this.pluginSettings);
     const transformed:QuranResult={ ...result, ...(this.pluginSettings.romanEnglish ? {surahName:normalizeEnglish(result.surahName)} : {}), ayahs:result.ayahs.map(ayah=>normalizeQuranAyah(ayah)), source:{...result.source} };
-    let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;requestLines:string[]}|undefined;
+    let tafsirDebug:{name:string;provider:string;resource:string;offlineLine?:string;requestLines:string[]}|undefined, rawTafsir:TafsirResult|undefined;
     if(opts.tafsir){
       const tafsirRange=ref.endAyah-ref.startAyah+1, tafsirProvider=this.registry.getTafsir(this.pluginSettings.tafsirProvider), tafsirDebugStart=this.debugRequestStart();
       const chosen=this.selectTafsir(await tafsirProvider.listTafsirs({signal}));
@@ -904,12 +906,18 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(!tafsirOffline && tafsirRange>this.pluginSettings.tafsirFetchLimit) throw new AppError(await this.tafsirFetchLimitMessage(tafsirProvider,chosen),'validation');
       progress?.('fetching','Fetching the selected Tafsir.');
       const tafsir=await tafsirProvider.fetchTafsir(ref,chosen,debugContext), normalizeTafsir=chosen.language.toLowerCase()==='ar' ? normalizeArabic : normalizeEnglish;
+      rawTafsir=tafsir;
       transformed.tafsir={...tafsir,ayahs:tafsir.ayahs.map(ayah=>({...ayah,...(ayah.text?{text:normalizeTafsir(ayah.text)}:{})}))};
       tafsirDebug={ name:chosen.name, provider:tafsirProvider.metadata.name, resource:tafsir.source.sourceUrl, offlineLine:await this.debugOfflineLine([`${tafsirProvider.metadata.id}:${chosen.id}`]), requestLines:this.debugRequestLines(tafsirDebugStart) };
     }
     transformed.source.sourceUrl=makeQuranUrl(this.pluginSettings.quranWebsite,this.pluginSettings.customQuranUrl,ref.surah,ref.startAyah,ref.endAyah,'hilali-khan');
     transformed.source.providerId=provider.metadata.id; progress?.('formatting');
     let markdown=formatQuran(transformed,{...this.pluginSettings.formatting,showLink:opts.link},opts);
+    const rawCallouts=new Map<string,string>();
+    if(this.pluginSettings.debugMode){
+      const block=collectTopLevelCalloutBlocks(markdown)[0]?.markdown;
+      if(block) rawCallouts.set(block,rawQuranCallout(result,rawTafsir,opts));
+    }
     if(debugEnabled){
       const debugLines=[`🧩 Provider: ${provider.metadata.name} (${provider.metadata.id})`];
       debugLines.push('📚 Sources:',...this.ayahDebugSourceLines('quran',ref,result.ayahs,quranSources));
@@ -924,7 +932,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       }
       markdown=this.prependDebugCallout(markdown,debugLines);
     }
-    return markdown;
+    return {markdown,rawCallouts};
   }
   private previewScrollDirections():{top:boolean;bottom:boolean;maintainRange:boolean} {
     const s=this.pluginSettings;
@@ -963,8 +971,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   ) {
     try {
       ref=clampQuranReference(ref);
-      const markdown=await this.fetchQuranMarkdown(ref,opts,id,signal,progress);
-      if(markdown===null) return;
+      const fetched=await this.fetchQuranMarkdown(ref,opts,id,signal,progress);
+      if(fetched===null) return;
+      const {markdown,rawCallouts}=fetched;
       const modal=preview ?? new PreviewModal(this.app,markdown,edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
       modal.setMarkdown(markdown);
       const navigationStep=quranNavigationStep(ref), currentOperation=()=>this.operations.isCurrent(id) ? {id,signal} : this.operations.begin();
@@ -991,7 +1000,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         onIncrementEnd:rangeMode && incrementEnd!==ref ? ()=>navigate(incrementEnd) : undefined,
         optionToggles:this.quranPreviewOptionToggles(opts),
         onToggleOption:toggleOption,
-        scrollGestures:()=>this.previewScrollDirections(),
+        scrollGestures:()=>this.previewScrollDirections(), rawCallouts, debugMode:this.pluginSettings.debugMode,
       });
       if(!preview) this.openCommandModal('quran-flow',modal as PreviewModal);
     } catch(error) {
@@ -1092,8 +1101,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(signal.aborted || !ops.isCurrent(id)) return;
       if(entry.kind==='quran'){
         try {
-          const markdown=await this.fetchQuranMarkdown(entry.reference as QuranReference,opts.quran,id,signal,progress,ops);
-          if(markdown===null) return; entry.block=markdown;
+          const fetched=await this.fetchQuranMarkdown(entry.reference as QuranReference,opts.quran,id,signal,progress,ops);
+          if(fetched===null) return; entry.block=fetched.markdown; entry.rawCallouts=new Map(fetched.rawCallouts);
         } catch(error){
           if(signal.aborted || !ops.isCurrent(id)) return;
           const message=errorToNotice(error); entry.error=message;
@@ -1113,7 +1122,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           itemError=outcome.missing[0]?.error ?? new AppError('The selected provider returned no Hadith for this reference.','parse');
           if(!quiet) new Notice(errorToNotice(itemError));
         } else if(outcome.missing.length && !quiet) new Notice(errorToNotice(outcome.missing[0]!.error));
-        let markdown=this.formatHadithOutcome(outcome,collections,opts.hadith,context.provider,resourceUrl,context.normalizers);
+        const formatted=this.formatHadithOutcome(outcome,collections,opts.hadith,context.provider,resourceUrl,context.normalizers);
+        let markdown=formatted.markdown; entry.rawCallouts=new Map(formatted.rawCallouts);
         if(!markdown) markdown=this.hadithFailureCallout(collections,[reference],'The selected provider returned no Hadith for this reference.',resourceUrl);
         if(context.debugEnabled){
           const source=await this.hadithItemSource(context.provider,reference,context.translation.id,cachedBefore);
@@ -1142,6 +1152,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private setSelectedQuranNavigation(
     target:PreviewModal, editor:Editor, refs:QuranReference[], collections:CollectionDefinition[],
     opts:{quran:OutputOptions;hadith:OutputOptions}, id:number, signal:AbortSignal, insertion?:ReferencePreviewInsertion,
+    rawCallouts?:ReadonlyMap<string,string>,
   ):void {
     const currentOperation=()=>this.operations.isCurrent(id)?{id,signal}:this.operations.begin();
     const navigate=(next:readonly QuranReference[])=>{ const operation=currentOperation(); void this.renderSelectedPreview(editor,next.map(ref=>clampQuranReference(ref)),collections,opts,operation.id,operation.signal,target,undefined,insertion); };
@@ -1173,12 +1184,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       onIncrementEnd:rangeMode && first && incrementEnd!==first ? ()=>navigate([incrementEnd!]) : undefined,
       optionToggles:this.quranPreviewOptionToggles(opts.quran),
       onToggleOption:toggleOption,
-      scrollGestures:()=>this.previewScrollDirections(),
+      scrollGestures:()=>this.previewScrollDirections(), rawCallouts, debugMode:this.pluginSettings.debugMode,
     });
   }
   private setSelectedHadithNavigation(
     target:PreviewModal, editor:Editor, refs:HadithReference[], collections:CollectionDefinition[],
     opts:{quran:OutputOptions;hadith:OutputOptions}, id:number, signal:AbortSignal, insertion?:ReferencePreviewInsertion,
+    rawCallouts?:ReadonlyMap<string,string>,
   ):void {
     const step=hadithNavigationStep(refs);
     const currentOperation=()=>this.operations.isCurrent(id)?{id,signal}:this.operations.begin();
@@ -1210,7 +1222,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       onIncrementEnd:rangeMode && first && incrementEnd!==first ? ()=>navigate([incrementEnd!]) : undefined,
       optionToggles:this.hadithPreviewOptionToggles(opts.hadith,refs),
       onToggleOption:toggleOption,
-      scrollGestures:()=>this.previewScrollDirections(),
+      scrollGestures:()=>this.previewScrollDirections(), rawCallouts, debugMode:this.pluginSettings.debugMode,
     });
   }
   private openSelectedOptions(
@@ -1252,12 +1264,17 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     await this.fetchSelectedEntries(entries,collections,opts,id,signal,progress);
     if(!this.operations.isCurrent(id)) return;
     const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
+    const rawCallouts=new Map<string,string>();
+    for(const entry of entries){
+      if(!entry.rawCallouts) continue;
+      for(const [block,raw] of entry.rawCallouts) rawCallouts.set(block,raw);
+    }
     const modal=preview ?? new PreviewModal(this.app,markdown,edited=>{ if(editor) this.insertReferencePreviewMarkdown(editor,edited,insertion); },this.pluginSettings.copyBehavior);
     modal.setMarkdown(markdown);
     const kinds=new Set(entries.map(entry=>entry.kind));
-    if(kinds.size>1 || !entries.length) modal.setNavigation({});
-    else if(kinds.has('quran')) this.setSelectedQuranNavigation(modal,editor,entries.map(entry=>entry.reference as QuranReference),collections,opts,id,signal,insertion);
-    else this.setSelectedHadithNavigation(modal,editor,entries.map(entry=>entry.reference as HadithReference),collections,opts,id,signal,insertion);
+    if(kinds.size>1 || !entries.length) modal.setNavigation({debugMode:this.pluginSettings.debugMode,rawCallouts});
+    else if(kinds.has('quran')) this.setSelectedQuranNavigation(modal,editor,entries.map(entry=>entry.reference as QuranReference),collections,opts,id,signal,insertion,rawCallouts);
+    else this.setSelectedHadithNavigation(modal,editor,entries.map(entry=>entry.reference as HadithReference),collections,opts,id,signal,insertion,rawCallouts);
     if(!preview) this.openCommandModal('selected-references',modal);
   }
   private async previewSelectedReferences(editor:Editor):Promise<void> {
@@ -1627,8 +1644,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private hadithFailureCallout(collections:CollectionDefinition[]|undefined,refs:readonly HadithReference[],details:string,resourceUrl?:string):string {
     return formatHadithFailureCallout({ collectionName:this.hadithCollectionName(collections,refs[0]?.collectionId ?? ''), referenceLabel:hadithReferenceLabel(refs), details, ...(resourceUrl ? {resourceUrl} : {}) });
   }
-  private hadithPreviewNavigation(options:{editor:Editor|null; refs:readonly HadithReference[]; id:number; signal:AbortSignal; opts:OutputOptions; collections?:CollectionDefinition[]; modal:PreviewTarget; back?:()=>void;}):PreviewNavigation {
-    const {editor,refs,id,signal,opts,collections,modal,back}=options, navigationStep=hadithNavigationStep(refs);
+  private hadithPreviewNavigation(options:{editor:Editor|null; refs:readonly HadithReference[]; id:number; signal:AbortSignal; opts:OutputOptions; collections?:CollectionDefinition[]; modal:PreviewTarget; back?:()=>void; rawCallouts?:ReadonlyMap<string,string>;}):PreviewNavigation {
+    const {editor,refs,id,signal,opts,collections,modal,back,rawCallouts}=options, navigationStep=hadithNavigationStep(refs);
     const currentOperation=()=>this.operations.isCurrent(id) ? {id,signal} : this.operations.begin();
     const navigate=(next:readonly HadithReference[])=>{ const operation=currentOperation(); void this.fetchAndInsertHadith(editor,next,operation.id,operation.signal,opts,collections,modal,back); };
     const first=refs[0], rangeMode=refs.length===1 && Boolean(first && isHadithRangeReference(first));
@@ -1659,10 +1676,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       onIncrementEnd:rangeMode && first && incrementEnd!==first ? ()=>navigate([incrementEnd!]) : undefined,
       optionToggles:this.hadithPreviewOptionToggles(opts,refs),
       onToggleOption:toggleOption,
-      scrollGestures:()=>this.previewScrollDirections(),
+      scrollGestures:()=>this.previewScrollDirections(), rawCallouts, debugMode:this.pluginSettings.debugMode,
     };
   }
-  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider,resourceUrl:string|undefined,normalizers:Normalizers):string {
+  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider,resourceUrl:string|undefined,normalizers:Normalizers):{markdown:string;rawCallouts:Map<string,string>} {
     const {normalizeArabic,normalizeEnglish,normalizeGrades}=normalizers;
     const transformed:HadithResult[]=outcome.results.map(raw=>{
       const graded=applyDefaultHadithGrading(raw), item:HadithResult={...graded,source:{...graded.source}};
@@ -1675,9 +1692,19 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(destination){ const link=buildHadithSourceUrl(destination,item.reference.collectionId,item.reference.hadithNumber); if(link) item.source.sourceUrl=link; }
       return item;
     });
-    const hadithMarkdown=transformed.length===0 ? '' : transformed.length===1 ? formatHadith(transformed[0]!,{...this.pluginSettings.formatting,showLink:opts.link},opts) : formatHadithRange(transformed,{...this.pluginSettings.formatting,showLink:opts.link},opts);
+    const cfg={...this.pluginSettings.formatting,showLink:opts.link}, rawCallouts=new Map<string,string>();
+    const formattedParts=transformed.map((item,index)=>{
+      const part=formatHadith(item,cfg,opts);
+      if(this.pluginSettings.debugMode){
+        const raw=outcome.results[index];
+        const block=collectTopLevelCalloutBlocks(part)[0]?.markdown;
+        if(raw && block) rawCallouts.set(block,rawHadithCallout(raw,opts));
+      }
+      return part;
+    });
+    const hadithMarkdown=formattedParts.join('\n\n');
     const missingMarkdown=formatMissingHadithCallouts(outcome.missing.map(miss=>({ collectionName:this.hadithCollectionName(collections,miss.reference.collectionId), reference:miss.reference, details:errorToNotice(miss.error), ...(resourceUrl ? {resourceUrl} : {}) })));
-    return [hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n');
+    return {markdown:[hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n'),rawCallouts};
   }
   private handleHadithFailure(error:unknown,collectionId:string|undefined,retry:()=>void,id:number,alwaysNotice:boolean):void {
     const detail=errorToNotice(error);
@@ -1703,7 +1730,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       items.forEach((reference,index)=>sections.set(index,formatHadithFetchPlaceholder({ collectionName:this.hadithCollectionName(collections,reference.collectionId), referenceLabel:hadithReferenceLabel([reference]), url:resolveResourceUrl(reference) })));
       const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
       const target=preview ?? new PreviewModal(this.app,compose(),edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
-      modal=target; target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back}));
+      const rawCallouts=new Map<string,string>();
+      modal=target; target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back,rawCallouts}));
       if(preview) target.setMarkdown(compose()); else this.openCommandModal('hadith-flow',target as PreviewModal);
       if(!isCurrent()) return;
       const translations=await provider.listTranslations({signal}), translation=this.selectHadithTranslation(translations);
@@ -1732,8 +1760,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
           if(!isCurrent()) return;
           const resourceUrl=noteResource(item.reference);
           if(!outcome.results.length) itemError=outcome.missing[0]?.error ?? new AppError('The selected provider returned no Hadith for this reference.','parse');
-          const block=this.formatHadithOutcome(outcome,collections,opts,provider,resourceUrl,normalizers);
-          sections.set(item.index,block || this.hadithFailureCallout(collections,[item.reference],'The selected provider returned no Hadith for this reference.',resourceUrl));
+          const formatted=this.formatHadithOutcome(outcome,collections,opts,provider,resourceUrl,normalizers);
+          for(const [block,raw] of formatted.rawCallouts) rawCallouts.set(block,raw);
+          sections.set(item.index,formatted.markdown || this.hadithFailureCallout(collections,[item.reference],'The selected provider returned no Hadith for this reference.',resourceUrl));
           settled.add(item.index);
         } catch(error) {
           if(!isCurrent()) return;

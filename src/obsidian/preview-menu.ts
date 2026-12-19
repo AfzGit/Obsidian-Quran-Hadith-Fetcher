@@ -31,6 +31,29 @@ function previewLinkAtEvent(event: MouseEvent, renderedView: boolean, textarea: 
   }
   return findPreviewLinkAt(textarea.value, textarea.selectionStart);
 }
+export function topLevelCalloutElements(renderedEl:HTMLElement):HTMLElement[] {
+  return Array.from(renderedEl.querySelectorAll<HTMLElement>('.callout')).filter(element => {
+    const parent = element.parentElement?.closest<HTMLElement>('.callout');
+    return !parent || !renderedEl.contains(parent);
+  });
+}
+/** Show each top-level callout's raw provider text in its tooltip when debug mode is enabled. */
+export function updatePreviewCalloutTooltips(renderedEl:HTMLElement, markdown:string, navigation:PreviewNavigation):void {
+  const enabled = navigation.debugMode === true;
+  const elements = topLevelCalloutElements(renderedEl);
+  const blocks = enabled ? collectTopLevelCalloutBlocks(markdown) : [];
+  elements.forEach((element,index) => {
+    const block = enabled ? blocks[index]?.markdown : undefined;
+    const raw = block === undefined ? undefined : navigation.rawCallouts?.get(block) ?? block;
+    if(raw !== undefined) {
+      element.setAttribute('title', raw);
+      element.setAttribute('data-qhf-raw-tooltip', 'true');
+    } else if(element.getAttribute('data-qhf-raw-tooltip') === 'true') {
+      element.removeAttribute('title');
+      element.removeAttribute('data-qhf-raw-tooltip');
+    }
+  });
+}
 function previewCalloutAtEvent(
   event: MouseEvent, markdown: string, renderedView: boolean, textarea: HTMLTextAreaElement, renderedEl: HTMLElement,
 ): string | undefined {
@@ -43,11 +66,7 @@ function previewCalloutAtEvent(
       if (!parent || !renderedEl.contains(parent)) break;
       top = parent;
     }
-    const topLevel = Array.from(renderedEl.querySelectorAll<HTMLElement>('.callout')).filter(element => {
-      const parent = element.parentElement?.closest<HTMLElement>('.callout');
-      return !parent || !renderedEl.contains(parent);
-    });
-    const index = topLevel.indexOf(top);
+    const index = topLevelCalloutElements(renderedEl).indexOf(top);
     return index >= 0 ? collectTopLevelCalloutBlocks(markdown)[index]?.markdown : undefined;
   }
   return topLevelCalloutAt(markdown, textarea.selectionStart)?.markdown;
@@ -63,6 +82,10 @@ export function showPreviewContextMenu(options: PreviewContextMenuOptions): void
     menu.addItem(item => item.setTitle(previewLinkMenuLabel(link)).setIcon('copy').onClick(() => { copyText(link.url, 'Link copied to clipboard.'); }));
   } else if (callout !== undefined) {
     menu.addItem(item => item.setTitle('Copy callout').setIcon('copy').onClick(() => { copyText(callout, 'Callout copied to clipboard.'); }));
+    if (navigation.debugMode) {
+      const raw = navigation.rawCallouts?.get(callout) ?? callout;
+      menu.addItem(item => item.setTitle('Copy raw callout').setIcon('code').onClick(() => { copyText(raw, 'Raw callout copied to clipboard.'); }));
+    }
   } else {
     menu.addItem(item => item.setTitle('Copy').setIcon('copy').onClick(() => { copyText(markdown, 'Copied to clipboard.'); }));
   }

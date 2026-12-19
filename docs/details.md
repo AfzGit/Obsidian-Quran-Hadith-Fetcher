@@ -281,7 +281,10 @@ supplied the result. Quran and Tafsir ranges list every ayah under
 **Sources** with its `surah:ayah` label, ✅/❌ status, and 🌐 online, 💾
 offline, or ⚡ cache marker. Hadith ranges build that callout progressively
 as each item resolves; their **Sources** list identifies each entry by
-collection and Hadith reference.
+collection and Hadith reference. While Debug mode is enabled, hovering over a
+rendered callout shows its raw, unconverted, unformatted provider text in a
+tooltip, and the preview right-click menu adds **Copy raw callout** for copying
+that raw text.
 
 Text conversions run on fetched text before formatting. Settings can
 normalize common ﷺ salutations, convert variants of the Sahaba honorific,
@@ -355,9 +358,9 @@ when no note is open, like **Fetch Quran** and **Fetch Hadith**, and asks you
 to open a note when run.
 
 On narrow windows and touch devices, preview buttons collapse to icon-only
-controls with larger tap targets so the Copy, Insert, Back, range, and
-navigation buttons fit. Each icon keeps an accessible label and title.
-Settings tabs fill the available horizontal space on mobile.
+controls with wider tap targets and larger icons so the Copy, Insert, Back,
+range, and navigation buttons remain easy to tap. Each icon keeps an accessible
+label and title. Settings tabs fill the available horizontal space on mobile.
 
 Right-clicking inside the preview modal or the All-in-one workspace preview opens a context menu. **Copy** comes first;
 on a callout it copies that whole top-level (level 1) callout, on a link it

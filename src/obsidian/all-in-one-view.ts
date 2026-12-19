@@ -13,7 +13,7 @@ import {
 } from './all-in-one-shared';
 import { createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls, syncPreviewNavigation, type PreviewElements } from './preview-ui';
 import { PreviewGestureController } from './preview-gestures';
-import { showPreviewContextMenu } from './preview-menu';
+import { showPreviewContextMenu, updatePreviewCalloutTooltips } from './preview-menu';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
@@ -204,7 +204,11 @@ export class AllInOneView extends ItemView {
     if(this.renderedView) void this.renderQueue.request(); else this.applyPendingPreviewScroll(); this.updatePreviewActions(); }
   private applyNavigation(navigation:PreviewNavigation):void{
     if(this.closed) return; this.previewNavigation=navigation;
-    if(this.preview) this.preview.goToInput.value=navigation.currentReference ?? ''; this.syncNavigation(); }
+    if(this.preview){
+      this.preview.goToInput.value=navigation.currentReference ?? '';
+      if(this.renderedView) updatePreviewCalloutTooltips(this.preview.renderedEl,this.preview.textarea.value,navigation);
+    }
+    this.syncNavigation(); }
   private syncNavigation():void{ if(this.preview) syncPreviewNavigation(this.preview,this.previewNavigation,true); }
   private updatePreviewActions():void{
     if(!this.preview) return; const enabled=this.markdown.length>0; this.preview.insertButton.disabled=!enabled; this.preview.copyButton.disabled=!enabled; this.preview.copyCleanButton.disabled=!enabled; }
@@ -240,7 +244,7 @@ export class AllInOneView extends ItemView {
     try{ await MarkdownRenderer.render(this.app,markdown,container,'',component); }
     finally{ previous.unload(); }
     if(generation!==this.renderGeneration){ if(this.renderComponent===component) container.empty(); }
-    else this.applyPendingPreviewScroll();
+    else { this.applyPendingPreviewScroll(); updatePreviewCalloutTooltips(container,markdown,this.previewNavigation); }
   }
   private applyPendingPreviewScroll():void{
     const position=this.pendingPreviewScroll;

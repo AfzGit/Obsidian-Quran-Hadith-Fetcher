@@ -332,20 +332,45 @@ body.qhf-quick-lens-reading-active .markdown-preview-view .qhf-quick-lens-readin
   .qhf-preview-nav > button > span,
   .qhf-preview-range-actions > button > span,
   .qhf-aio-view .qhf-aio-preview button.qhf-icon-button > span { display:none; }
-  .modal button.qhf-icon-button,
-  .qhf-preview-controls button,
-  .qhf-preview-nav > button,
-  .qhf-preview-range-actions > button,
-  .qhf-aio-view .qhf-aio-preview button.qhf-icon-button { gap:0; justify-content:center; padding-inline:0.75rem; min-width:2.75rem; min-height:2.25rem; }
-  .modal button.qhf-icon-button svg,
-  .qhf-preview-controls button svg,
-  .qhf-preview-nav > button svg,
-  .qhf-preview-range-actions > button svg,
-  .qhf-aio-view .qhf-aio-preview button.qhf-icon-button svg { width:1.15em; height:1.15em; }
+  body .modal button.qhf-icon-button,
+  body .modal .qhf-preview-controls button,
+  body .modal .qhf-preview-nav > button,
+  body .modal .qhf-preview-range-actions > button,
+  body .qhf-aio-view button.qhf-icon-button,
+  body .qhf-aio-view .qhf-preview-controls button,
+  body .qhf-aio-view .qhf-preview-nav > button,
+  body .qhf-aio-view .qhf-preview-range-actions > button,
+  body.is-mobile .modal button.qhf-icon-button,
+  body.is-mobile .modal .qhf-preview-controls button,
+  body.is-mobile .modal .qhf-preview-nav > button,
+  body.is-mobile .modal .qhf-preview-range-actions > button,
+  body.is-mobile .qhf-aio-view button.qhf-icon-button,
+  body.is-mobile .qhf-aio-view .qhf-preview-controls button,
+  body.is-mobile .qhf-aio-view .qhf-preview-nav > button,
+  body.is-mobile .qhf-aio-view .qhf-preview-range-actions > button { gap:0; justify-content:center; padding-inline:0.9rem; padding-block:0.45rem; min-width:3.25rem; min-height:2.5rem; }
+  body .modal button.qhf-icon-button svg,
+  body .modal .qhf-preview-controls button svg,
+  body .modal .qhf-preview-nav > button svg,
+  body .modal .qhf-preview-range-actions > button svg,
+  body .qhf-aio-view button.qhf-icon-button svg,
+  body .qhf-aio-view .qhf-preview-controls button svg,
+  body .qhf-aio-view .qhf-preview-nav > button svg,
+  body .qhf-aio-view .qhf-preview-range-actions > button svg,
+  body.is-mobile .modal button.qhf-icon-button svg,
+  body.is-mobile .modal .qhf-preview-controls button svg,
+  body.is-mobile .modal .qhf-preview-nav > button svg,
+  body.is-mobile .modal .qhf-preview-range-actions > button svg,
+  body.is-mobile .qhf-aio-view button.qhf-icon-button svg,
+  body.is-mobile .qhf-aio-view .qhf-preview-controls button svg,
+  body.is-mobile .qhf-aio-view .qhf-preview-nav > button svg,
+  body.is-mobile .qhf-aio-view .qhf-preview-range-actions > button svg { width:1.15em; height:1.15em; }
   .qhf-modal-actions { gap:0.3rem; flex-wrap:wrap; }
   .qhf-preview-nav,
   .qhf-preview-range-actions { gap:0.3rem; }
-  .modal .qhf-settings-tabs { gap:0.35rem; }
-  .modal .qhf-settings-tabs .qhf-settings-tab { flex:1 1 0; min-width:0; padding-inline:0.25rem; min-height:2.75rem; }
-  .modal .qhf-settings-tabs .qhf-settings-tab svg { width:1.2em; height:1.2em; }
+  .modal .qhf-settings-tabs,
+  body.is-mobile .modal .qhf-settings-tabs { gap:0.35rem; }
+  .modal .qhf-settings-tabs .qhf-settings-tab,
+  body.is-mobile .modal .qhf-settings-tabs .qhf-settings-tab { flex:1 1 0; min-width:0; padding-inline:0.25rem; min-height:2.75rem; }
+  .modal .qhf-settings-tabs .qhf-settings-tab svg,
+  body.is-mobile .modal .qhf-settings-tabs .qhf-settings-tab svg { width:1.2em; height:1.2em; }
 }

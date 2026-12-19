@@ -30,7 +30,7 @@ import {
 } from './all-in-one-shared';
 import { createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
 import { PreviewGestureController } from './preview-gestures';
-import { showPreviewContextMenu } from './preview-menu';
+import { showPreviewContextMenu, updatePreviewCalloutTooltips } from './preview-menu';
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 /** Normalize searchable UI labels without changing the underlying stored value. */
 export function normalizeChoiceText(value:string):string { return value.normalize('NFKC').trim().toLocaleLowerCase('en-US'); }
@@ -429,6 +429,10 @@ export interface PreviewNavigation {
   onToggleOption?:(key:PreviewBooleanOptionKey,value:boolean)=>void|Promise<void>;
   /** Whether top and bottom edge scroll/swipe gestures are enabled for this preview. */
   scrollGestures?:()=>{top:boolean;bottom:boolean;maintainRange?:boolean};
+  /** Raw unconverted provider text keyed by the formatted callout block, for Debug mode tooltips/copy. */
+  rawCallouts?:ReadonlyMap<string,string>;
+  /** When true, rendered callouts show their raw provider-text tooltip and raw-copy option. */
+  debugMode?:boolean;
 }
 /** A destination that can display fetched Markdown and update its navigation. */
 export interface PreviewTarget {
@@ -483,7 +487,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
       if(!element) return; element.empty(); const previous=this.sectionComponents[index];
       if(!markdown){ previous?.unload(); this.sectionComponents[index]=new Component(); return; }
       const component=new Component(); component.load(); this.sectionComponents[index]=component; await MarkdownRenderer.render(this.app,markdown,element,'',component);
-      if(this.sectionComponents[index]!==component) component.unload(); else previous?.unload();
+      if(this.sectionComponents[index]!==component) component.unload();
+      else { previous?.unload(); updatePreviewCalloutTooltips(element,markdown,this.navigation); }
     };
     this.sectionChains[index]=(this.sectionChains[index]??Promise.resolve()).then(run)
       .catch(error=>console.warn('[Quran Hadith Fetcher] Preview section render failed.',error)); }
@@ -495,7 +500,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     // Rotate the component so repeated renders do not accumulate Markdown children.
     const previous=this.renderComponent; this.renderComponent=new Component(); this.renderComponent.load();
     await MarkdownRenderer.render(this.app,markdown,this.preview.renderedEl,'',this.renderComponent); previous.unload();
-    if(generation!==this.renderGeneration) return; }
+    if(generation!==this.renderGeneration) return;
+    updatePreviewCalloutTooltips(this.preview.renderedEl,markdown,this.navigation); }
   private async setRenderedView(value:boolean):Promise<void>{
     const ratio=this.capturePreviewRatio(); const generation=++this.viewGeneration; this.renderedView=value; this.preview?.textarea.toggleClass('qhf-hidden',value);
     this.preview?.renderedEl.toggleClass('qhf-hidden',!value);
@@ -522,7 +528,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     }); }
   setNavigation(navigation:PreviewNavigation):void{
     this.navigation={...navigation}; this.currentReference=navigation.currentReference ?? '';
-    if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation(); }
+    if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation();
+    if(this.preview && this.renderedView) updatePreviewCalloutTooltips(this.preview.renderedEl,this.preview.textarea.value,this.navigation); }
   private async copyText(text:string,message:string):Promise<void>{
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');

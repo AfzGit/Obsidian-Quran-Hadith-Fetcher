@@ -122,7 +122,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       case 'quick-lens':
         this.renderSectionHeading(containerEl,'Quick Lens Lookup','Hold a modifier key and click the reference in text to preview that reference.','search');
         this.renderQuickLensSettings(containerEl); break;
-      case 'general': this.renderSectionHeading(containerEl,'General Settings','Cache, fetch limits, offline databases, provider health, and command visibility.','settings');
+      case 'general': this.renderSectionHeading(containerEl,'General Settings','Data, shortcuts, fetch limits, and debug controls.','settings');
         this.renderGeneralSettings(containerEl); break; }
   }
   private switchSettingsTab(tab:SettingsTabId):void {
@@ -274,21 +274,11 @@ export class FetcherSettingTab extends PluginSettingTab {
         button.setButtonText(text); setButtonIcon(button.buttonEl,icon); button.onClick(()=>onClick(button));
       });
     };
+    this.renderSectionHeading(containerEl,'Data','Offline databases, downloads, caching, and provider health.','database');
     buttonRow('Offline databases','Download databases for offline-only use. The manager opens instantly with installed databases and the saved catalog; use Refresh Catalog there to fetch the newest list.','Manage','database',async button=>{
       button.setDisabled(true);
       try{ await this.plugin.openOfflineDatabaseManager(); }
       catch(error){ new Notice(errorText(error,'Could not load offline databases.')); }
-      finally{ button.setDisabled(false); }
-    });
-    buttonRow('Command palette commands','Choose which plugin commands appear in Obsidian’s command palette.','Configure','command',()=>{
-      const items=COMMAND_DEFINITIONS.map(command=>({id:command.id,name:command.name,enabled:settings.commandVisibility[command.id] !== false}));
-      new CommandVisibilityModal(this.app,items,async enabled=>{
-        settings.commandVisibility={...settings.commandVisibility,...enabled}; await this.plugin.saveSettings();
-      }).open();
-    });
-    buttonRow('Check provider health','Check all configured providers concurrently and list any failures with their HTTP or error code.','Check now','activity',async button=>{
-      button.setDisabled(true); new Notice('Checking provider health…');
-      try{ new Notice(formatHealthReport(await this.healthChecks()), 15000); }
       finally{ button.setDisabled(false); }
     });
     addToggle(containerEl,'Smart Download Databases',settings.smartDownloadDatabases !== false,async value=>{
@@ -297,6 +287,28 @@ export class FetcherSettingTab extends PluginSettingTab {
     addToggle(containerEl,'Prompt to download missing Hadith books',settings.promptHadithBookDownload !== false,async value=>{
       settings.promptHadithBookDownload=value; await this.plugin.saveSettings();
     },{icon:'bell',desc:'When a Hadith fetch cannot reach its provider, offer to download the book for offline use. Re-enable prompts here if they were disabled.'});
+    addToggle(containerEl,'Cache fetched content',settings.cacheEnabled,async v=>{
+      settings.cacheEnabled=v; await this.plugin.saveSettings(); if(!v) this.plugin.clearOfflineMemoryCache();
+    },{icon:'database',desc:'Reuse previously fetched content before making a network request.'});
+    addText(containerEl,'Unload unused books after (minutes)',String(settings.idleUnloadMinutes),async(value,input)=>{
+      const number=Number(value); const valid=Number.isFinite(number)&&number>=0&&number<=MAX_IDLE_UNLOAD_MINUTES; input.toggleClass('qhf-invalid',!valid);
+      if(valid){ settings.idleUnloadMinutes=number; await this.plugin.saveSettings(); }
+    },{icon:'timer',desc:'Automatically unload downloaded books that have not been used for this long, to free memory. Decimals allowed (0.5 = 30 seconds). 0 disables auto-unload.',type:'number',min:'0',step:'0.1',max:String(MAX_IDLE_UNLOAD_MINUTES)});
+    buttonRow('Check provider health','Check all configured providers concurrently and list any failures with their HTTP or error code.','Check now','activity',async button=>{
+      button.setDisabled(true); new Notice('Checking provider health…');
+      try{ new Notice(formatHealthReport(await this.healthChecks()), 15000); }
+      finally{ button.setDisabled(false); }
+    });
+    this.renderSectionHeading(containerEl,'Shortcuts','Command visibility, keyboard access keys, and preview scroll/swipe gestures.','keyboard');
+    buttonRow('Command palette commands','Choose which plugin commands appear in Obsidian’s command palette.','Configure','command',()=>{
+      const items=COMMAND_DEFINITIONS.map(command=>({id:command.id,name:command.name,enabled:settings.commandVisibility[command.id] !== false}));
+      new CommandVisibilityModal(this.app,items,async enabled=>{
+        settings.commandVisibility={...settings.commandVisibility,...enabled}; await this.plugin.saveSettings();
+      }).open();
+    });
+    addToggle(containerEl,'Keyboard access keys',settings.accessKeysEnabled,async v=>{
+      settings.accessKeysEnabled=v; await this.plugin.saveSettings();
+    },{icon:'keyboard',desc:'Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.'});
     let syncScrollToggles=()=>{};
     addToggle(containerEl,'Preview scroll/swipe gestures',settings.previewScrollNavigation,async v=>{
       settings.previewScrollNavigation=v; syncScrollToggles(); await this.plugin.saveSettings();
@@ -316,19 +328,11 @@ export class FetcherSettingTab extends PluginSettingTab {
       maintainRangeSetting.settingEl.toggleClass('qhf-hidden',!settings.previewScrollNavigation);
     };
     syncScrollToggles();
-    addToggle(containerEl,'Cache fetched content',settings.cacheEnabled,async v=>{
-      settings.cacheEnabled=v; await this.plugin.saveSettings(); if(!v) this.plugin.clearOfflineMemoryCache();
-    },{icon:'database',desc:'Reuse previously fetched content before making a network request.'});
-    addText(containerEl,'Unload unused books after (minutes)',String(settings.idleUnloadMinutes),async(value,input)=>{
-      const number=Number(value); const valid=Number.isFinite(number)&&number>=0&&number<=MAX_IDLE_UNLOAD_MINUTES; input.toggleClass('qhf-invalid',!valid);
-      if(valid){ settings.idleUnloadMinutes=number; await this.plugin.saveSettings(); }
-    },{icon:'timer',desc:'Automatically unload downloaded books that have not been used for this long, to free memory. Decimals allowed (0.5 = 30 seconds). 0 disables auto-unload.',type:'number',min:'0',step:'0.1',max:String(MAX_IDLE_UNLOAD_MINUTES)});
-    addToggle(containerEl,'Keyboard access keys',settings.accessKeysEnabled,async v=>{
-      settings.accessKeysEnabled=v; await this.plugin.saveSettings();
-    },{icon:'keyboard',desc:'Hold Alt (Option on macOS) to underline shortcut letters on buttons and fields, then press the letter to activate the control. This also controls access keys in the All-in-one view.'});
+    this.renderSectionHeading(containerEl,'Fetch Limits','Maximum content requested per online fetch.','sliders-horizontal');
     this.renderFetchLimitSetting(containerEl,'Maximum Quran ayahs per fetch','Maximum ayahs requested by one online Fetch Quran operation. Cached and installed offline results are not limited.','quranFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Hadith per fetch','Maximum Hadith requested by one online Fetch Hadith operation. Installed and cached results can go past this setting, up to the 500 per-fetch maximum.','hadithFetchLimit');
     this.renderFetchLimitSetting(containerEl,'Maximum Tafsir ayahs per fetch','Maximum ayahs requested for one online Tafsir fetch. Cached and installed Tafsir results are not limited.','tafsirFetchLimit');
+    this.renderSectionHeading(containerEl,'Other','Debug mode and diagnostic output.','bug');
     addToggle(containerEl,'Debug mode',settings.debugMode,async v=>{
       settings.debugMode=v; setDebugLoggingEnabled(v); await this.plugin.saveSettings();
     },{icon:'bug',desc:'Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.'}); }
