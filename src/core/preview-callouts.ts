@@ -28,8 +28,10 @@ function markdownLines(markdown: string): MarkdownLine[] {
   return lines;
 }
 
-/** Top-level Markdown callout blocks in source order, ignoring nested callouts. */
-export function collectTopLevelCalloutBlocks(markdown: string): TopLevelCalloutBlock[] {
+const CALLOUT_BLOCK_CACHE_LIMIT = 16;
+const calloutBlockCache = new Map<string, readonly TopLevelCalloutBlock[]>();
+
+function parseTopLevelCalloutBlocks(markdown: string): TopLevelCalloutBlock[] {
   const lines = markdownLines(markdown);
   const blocks: TopLevelCalloutBlock[] = [];
   for (let index = 0; index < lines.length; index++) {
@@ -44,7 +46,28 @@ export function collectTopLevelCalloutBlocks(markdown: string): TopLevelCalloutB
   return blocks;
 }
 
+/** Top-level Markdown callout blocks in source order, ignoring nested callouts. */
+export function collectTopLevelCalloutBlocks(markdown: string): readonly TopLevelCalloutBlock[] {
+  const cached = calloutBlockCache.get(markdown);
+  if (cached) return cached;
+  const blocks = parseTopLevelCalloutBlocks(markdown);
+  if (calloutBlockCache.size >= CALLOUT_BLOCK_CACHE_LIMIT) {
+    const oldest = calloutBlockCache.keys().next().value;
+    if (oldest !== undefined) calloutBlockCache.delete(oldest);
+  }
+  calloutBlockCache.set(markdown, blocks);
+  return blocks;
+}
+
 /** Return the top-level callout block containing a source offset, if any. */
 export function topLevelCalloutAt(markdown: string, offset: number): TopLevelCalloutBlock | undefined {
-  return collectTopLevelCalloutBlocks(markdown).find(block => offset >= block.start && offset <= block.end);
+  const blocks = collectTopLevelCalloutBlocks(markdown);
+  let low = 0, high = blocks.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >>> 1, block = blocks[middle]!;
+    if (offset < block.start) high = middle - 1;
+    else if (offset > block.end) low = middle + 1;
+    else return block;
+  }
+  return undefined;
 }

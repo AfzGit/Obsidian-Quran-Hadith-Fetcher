@@ -40,8 +40,6 @@
 .qhf-setting-ltr { direction:ltr; }
 .qhf-setting-ltr .setting-item-name { direction:ltr; text-align:left; unicode-bidi:plaintext; }
 .qhf-url-template { width:100%; min-width:0; min-height:6rem; box-sizing:border-box; resize:vertical; }
-.qhf-replacement-rule { margin:0.75rem 0; padding:1rem; background:var(--background-secondary); border-radius:0.7rem; }
-.qhf-replacement-title { font-weight:600; margin-bottom:0.7rem; overflow-wrap:anywhere; line-height:1.35; }
 .qhf-settings-section-heading { margin-top:2rem; margin-bottom:0.75rem; padding-top:1.25rem; border-top:1px solid var(--background-modifier-border); }
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
@@ -79,11 +77,14 @@
     overflow-x:hidden;
     overflow-y:auto;
     overscroll-behavior:contain;
-    padding-bottom:calc(1rem + 7rem + env(safe-area-inset-bottom, 0px));
-    scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom:calc(1rem + 8rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom:calc(7rem + env(safe-area-inset-bottom, 0px));
   }
   .qhf-aio-controls { flex:0 0 auto; max-width:none; overflow:visible; }
   .qhf-aio-preview { flex:0 0 auto; min-height:0; }
+  .qhf-aio-preview .qhf-preview,
+  .qhf-aio-preview .qhf-preview-rendered { flex:0 0 auto; height:48vh; min-height:48vh; max-height:none; }
+  .qhf-aio-preview .qhf-aio-preview-actions { margin-bottom:calc(7rem + env(safe-area-inset-bottom, 0px)); }
 }
 @media (min-width:721px) {
   .qhf-aio-view {
@@ -242,7 +243,6 @@
 .qhf-alias-table { width: 100%; border-collapse: collapse; font-size: 0.86em; }
 .qhf-alias-table th, .qhf-alias-table td { padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--background-modifier-border); }
 .qhf-alias-table th { position: sticky; top: 0; z-index: 1; background: var(--background-secondary); font-weight: 600; }
-.qhf-alias-section-row td { background: var(--background-secondary-alt); font-weight: 600; color: var(--text-muted); }
 .qhf-alias-name { min-width: 14rem; overflow-wrap: anywhere; }
 .qhf-alias-assigned { overflow-wrap: anywhere; line-height: 1.55; }
 .qhf-alias-row-actions { width: 1%; white-space: nowrap; }

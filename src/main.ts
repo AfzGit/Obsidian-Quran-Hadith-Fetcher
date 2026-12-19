@@ -68,7 +68,7 @@ import { OfflineDatabaseRequiredError } from './domain/offline';
 interface HadithDebugItem { index:number; label:string; source:string; error?:unknown; }
 interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; }
 interface ReferencePreviewInsertion { lines:readonly SelectionLineTarget[]; tokensByLine:readonly (readonly ScannedReferenceToken[])[]; }
-const EDITOR_ONLY_COMMANDS = new Set<CommandId>(['all-in-one','normalize-salutations','convert-ra']);
+const EDITOR_ONLY_COMMANDS = new Set<CommandId>(['normalize-salutations','convert-ra']);
 const REFERENCE_DETECTION_URL='https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/blob/main/docs/reference-detection.md';
 function referenceDetectionNotice(reference:string):DocumentFragment {
   const fragment=createFragment();
@@ -332,6 +332,10 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(this.registry.getQuran(id).capabilities.quranFootnotes!==true) s.lastQuranOptions.quranFootnotes=false;
     await this.saveSettings();
   }
+  async setQuranTranslation(language:string,translationId:string):Promise<void> {
+    this.pluginSettings.quranLanguage=language; this.pluginSettings.quranTranslation=translationId;
+    await this.saveSettings();
+  }
   async setHadithProvider(id:string):Promise<void> {
     const s=this.pluginSettings;
     s.hadithProvider=id; s.hadithLanguage='en'; s.hadithTranslation=id==='hadith-api' ? 'eng' : 'en';
@@ -592,7 +596,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         new Notice(this.quickLensToggled ? 'Quick Lens Lookup: Persistent highlighting on' : 'Quick Lens Lookup: Persistent highlighting off');
         return;
       }
-      case 'all-in-one': { const editor=this.getActiveEditor(); if(editor) await this.openAllInOne(editor); return; }
+      case 'all-in-one': { const editor=this.getInsertionEditor(); if(editor) await this.openAllInOne(editor); else new Notice('Open a note to use the All-in-one fetcher.'); return; }
       case 'all-in-one-tab': return this.openAllInOneTab();
       case 'set-quran-provider': return this.pickProvider('quran');
       case 'set-quran-language': return this.pickQuranLanguage();
@@ -753,9 +757,9 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       saveState:async state=>{ this.storeAllInOneState(state); }, quranOptions:()=>s().lastQuranOptions, hadithOptions:()=>s().lastHadithOptions,
       saveQuranOptions:async options=>{ this.saveLastOptionsSoon('quran',options); }, saveHadithOptions:async options=>{ this.saveLastOptionsSoon('hadith',options); },
       listCollections:signal=>this.listHadithCollections(signal), quranProviders:()=>this.providerOptions('quran'), hadithProviders:()=>this.providerOptions('hadith'), tafsirProviders:()=>this.providerOptions('tafsir'),
-      quranProviderId:()=>s().quranProvider, hadithProviderId:()=>s().hadithProvider, quranLanguage:()=>s().quranLanguage, hadithLanguage:()=>s().hadithLanguage,
+      quranProviderId:()=>s().quranProvider, hadithProviderId:()=>s().hadithProvider, quranLanguage:()=>s().quranLanguage, quranTranslationId:()=>s().quranTranslation, hadithLanguage:()=>s().hadithLanguage,
       tafsirProviderId:()=>s().tafsirProvider, tafsirId:()=>s().tafsirId, tafsirLanguage:()=>s().tafsirLanguage, quranFootnotesSupported:()=>this.quranFootnotesSupported(), debugMode:()=>s().debugMode, accessKeysEnabled:()=>s().accessKeysEnabled, copyBehavior:()=>s().copyBehavior,
-      setQuranProvider:id=>this.setQuranProvider(id), setHadithProvider:id=>this.setHadithProvider(id), setTafsirProvider:id=>this.setTafsirProvider(id),
+      setQuranProvider:id=>this.setQuranProvider(id), setQuranTranslation:(language,translationId)=>this.setQuranTranslation(language,translationId), listQuranTranslations:(providerId,signal)=>this.listQuranTranslations(providerId,signal), setHadithProvider:id=>this.setHadithProvider(id), setTafsirProvider:id=>this.setTafsirProvider(id),
       setTafsirLanguage:(id,language)=>this.setTafsirLanguage(id,language), listTafsirs:(providerId,signal)=>this.listTafsirs(providerId,signal), hadithCapabilities:collections=>this.hadithUiCapabilities(collections),
       fetchQuran:async(reference,options,target,back)=>{ const operation=this.operations.begin(); await this.fetchAndInsertQuran(null,reference,operation.id,operation.signal,options,target,back); },
       fetchHadith:async(_collection,references,collections,options,target,back)=>{ const operation=this.operations.begin(); await this.fetchAndInsertHadith(null,references,operation.id,operation.signal,options,collections,target,back); },
@@ -791,13 +795,16 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       hadithArabicAvailable:hadithCaps.arabic, hadithGradingAvailable:hadithCaps.grading,
       providerReferenceAvailable:hadithCaps.providerReference, providerReferenceDefault:hadithCaps.providerReferenceDefault,
       quranProviders:this.providerOptions('quran'), hadithProviders:this.providerOptions('hadith'), tafsirProviders:this.providerOptions('tafsir'),
-      quranProvider:s.quranProvider, hadithProvider:s.hadithProvider, quranLanguage:s.quranLanguage, hadithLanguage:s.hadithLanguage,
+      quranProvider:s.quranProvider, hadithProvider:s.hadithProvider, quranLanguage:s.quranLanguage, quranTranslation:s.quranTranslation, hadithLanguage:s.hadithLanguage,
       tafsirProvider:s.tafsirProvider, tafsirId:s.tafsirId, tafsirLanguage:s.tafsirLanguage,
       quranFootnotesAvailable:this.quranFootnotesSupported(), debugMode:s.debugMode,
       initialTab:state?.tab ?? s.lastAllInOneTab, initialSurah:state?.surah ?? s.lastAllInOneSurah, initialAyah:state?.ayah ?? s.lastAllInOneAyah,
       initialBook:state?.book ?? s.lastAllInOneBook, initialReference:state?.reference ?? s.lastAllInOneReference,
       onProviderChange:async(kind,id)=>{
-        if(kind==='quran'){ await this.setQuranProvider(id); return {quranFootnotesAvailable:this.quranFootnotesSupported()}; }
+        if(kind==='quran'){
+          await this.setQuranProvider(id);
+          return { quranFootnotesAvailable:this.quranFootnotesSupported(), quranLanguage:this.pluginSettings.quranLanguage, quranTranslation:this.pluginSettings.quranTranslation };
+        }
         await this.setHadithProvider(id);
         let nextCollections:CollectionDefinition[]=[];
         try { nextCollections=await this.listHadithCollections(operation.signal); } catch(error){ new Notice(errorToNotice(error)); }
@@ -805,6 +812,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         return { collections:nextCollections, hadithArabicAvailable:caps.arabic, hadithGradingAvailable:caps.grading, providerReferenceAvailable:caps.providerReference, providerReferenceDefault:caps.providerReferenceDefault };
       },
       onSaveState:async next=>{ this.storeAllInOneState(next); },
+      onQuranTranslationChange:(language,translationId)=>this.setQuranTranslation(language,translationId),
+      listQuranTranslations:(providerId,signal)=>this.listQuranTranslations(providerId,signal),
       onTafsirProviderChange:async id=>{ await this.setTafsirProvider(id); return {tafsirId:this.pluginSettings.tafsirId,tafsirLanguage:this.pluginSettings.tafsirLanguage}; },
       listTafsirs:(providerId,signal)=>this.listTafsirs(providerId,signal), onTafsirChange:async(id,language)=>{ await this.setTafsirLanguage(id,language); },
       onFetchQuran:async(reference,options)=>{

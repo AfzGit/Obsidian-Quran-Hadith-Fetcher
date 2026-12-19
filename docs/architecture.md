@@ -245,7 +245,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 
 ### All-in-one fetcher
 
-The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
+The All-in-one modal and workspace view reuse the same orchestration methods as the standalone commands. The view holds local copies of the output options, persists its last tab/reference state through the host, and delegates actual fetching to `main.ts`. Both share the Quran/Hadith pane builders, including the Quran translation language/book selectors backed by the saved translation settings. The preview modal and the workspace view share the edge wheel/touch gesture controller and jump-to-edge behavior. This keeps provider, formatting, validation, and navigation behavior identical between the modal and workspace tab.
 
 ## Offline database architecture
 
@@ -315,11 +315,13 @@ Bounded process-local caches also back the catalog, text, and detection helpers:
 
 - `modals.ts` — input, provider selection, options, preview, offline download prompt, and health-related dialogs.
 - `all-in-one-view.ts` — workspace-tab fetcher with controls and live preview side by side.
-- `all-in-one-shared.ts` — shared Quran/Hadith pane builders, provider-reference state, and Tafsir selector population for the modal and view.
+- `all-in-one-shared.ts` — shared Quran/Hadith pane builders, provider-reference state, and translation/Tafsir selector population for the modal and view.
 - `preview-ui.ts` — shared preview section controls, rendered-view toggle, and navigation sync.
+- `preview-gestures.ts` — shared edge wheel/touch gesture controller for the preview modal and All-in-one view, with jump-to-top/bottom routing.
+- `preview-menu.ts` — shared right-click preview context menu for the preview modal and All-in-one view.
 - `render-queue.ts` — serializes preview renders and coalesces/throttles them.
-- `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, Quick Lens, and General.
-- `preview-ui.ts` and the preview modal in `modals.ts` — shared preview controls, context menu (callout copy, range/previous/next commands, output-option toggles), and optional wheel/touch edge scroll gestures.
+- `settings-tab.ts` — tabbed settings for Providers, Formatting, Text Conversions, Quick Lens, and General, with leading SVG icons on settings rows.
+- `preview-ui.ts`, `preview-gestures.ts`, `preview-menu.ts`, and the preview modal in `modals.ts` — shared preview controls, context menu (callout copy, range/previous/next commands, output-option toggles), and optional wheel/touch edge scroll gestures.
 - `quick-lens-extension.ts` — CodeMirror extension that highlights recognizable references, handles Quick Lens clicks/tooltips, and shows the loading cursor.
 - `quick-lens-hover.ts` — floating hover-preview popover for highlighted references, with delayed open, loading cursor, cached preview fetch, and native-style positioning.
 - `reference-alias-modals.ts` — Surah/Hadith alias tables and the alias editor; Hadith rows follow the Hadith index order and regex rows include test-word validation.
@@ -328,7 +330,7 @@ Bounded process-local caches also back the catalog, text, and detection helpers:
 - `offline-catalog-store.ts` — vault-backed `offline-catalog.json` persistence.
 - `persistent-json-store.ts` — vault-backed persistent JSON cache.
 - `access-keys.ts` — Alt/Option access-key controller for modals and the All-in-one view.
-- `icons.ts` — shared Obsidian icon helpers.
+- `icons.ts` — shared Obsidian icon helpers and output-option icon map.
 
 The preview is editable Markdown with a rendered mode. Both views show their own scrollbar, and toggling between raw and rendered views preserves the relative scroll position. In the rendered view, right-clicking a link copies that link and right-clicking elsewhere copies all links from the preview; the raw view intercepts only a right-click that lands on a link, leaving its normal text context menu elsewhere. Raw Markdown discovery handles inline links, autolinks, and bare URLs with `core/preview-links.ts`. Provider, translation, Surah, and Hadith collection suggestion lists accept the arrow keys plus Ctrl/Alt+J/K.
 
@@ -338,7 +340,7 @@ Previous/Next navigate by the visible range step; right-click shifts the range b
 
 Plugin modals and the All-in-one view install Alt/Option access keys. Pressing Alt (Option on macOS, after a short hold to preserve native character input) underlines the first unused letter of each visible button, input, select, and toggle; pressing the letter focuses or activates that control. Activating a select opens its native drop-down. The controller in `src/obsidian/access-keys.ts` removes its decorations on key release, reserves Alt+J/K, and exposes shortcuts through `aria-keyshortcuts`.
 
-The All-in-one view reuses the same controller with `suppressOtherKeybinds` and window-capture key handling. The single **Keyboard access keys** setting controls access keys everywhere, including the All-in-one view, and is checked on every key event. Hadith text options follow provider capabilities, so the Arabic toggle is omitted for English-only providers such as Hadith API (pages.dev). Both All-in-one implementations place the Tafsir provider, book, and language selectors below the Ayah input and hide them while the Tafsir toggle is off.
+The All-in-one view reuses the same controller with `suppressOtherKeybinds` and window-capture key handling. The single **Keyboard access keys** setting controls access keys everywhere, including the All-in-one view, and is checked on every key event. Hadith text options follow provider capabilities, so the Arabic toggle is omitted for English-only providers such as Hadith API (pages.dev). Both All-in-one implementations place the Tafsir provider, book, and language selectors below the Ayah input and hide them while the Tafsir toggle is off. On mobile, the workspace view stacks vertically with a larger fixed-height preview area and extra scroll space below the Insert/Copy actions so Obsidian's bottom bar does not cover them.
 
 ## Settings and migration
 

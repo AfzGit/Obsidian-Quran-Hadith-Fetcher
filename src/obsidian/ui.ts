@@ -81,18 +81,18 @@ export abstract class PluginModal extends Modal {
   override onClose():void { destroyModalAccessKeys(this); this.contentEl.empty(); }
 }
 /** Ayah formatting base dropdown and the sub-settings visible for the selected base. */
-export function addAyahFormattingSettings(parent:HTMLElement, opts:OutputOptions, onChange?:()=>void, withTextIcon=false):void {
+export function addAyahFormattingSettings(parent:HTMLElement, opts:OutputOptions, onChange?:()=>void):void {
   let sync=():void=>{};
-  createSetting(parent,'Ayah formatting', withTextIcon ? {icon:'text'} : {}).addDropdown(dropdown=>fillOptions(dropdown,{
+  createSetting(parent,'Ayah formatting',{icon:'text'}).addDropdown(dropdown=>fillOptions(dropdown,{
     'line-by-line':'Line by line','merge-ayahs':'Merge Ayahs','side-by-side-table':'Side-by-side using tables', }).setValue(opts.quranRangeBase).onChange(value=>{
     opts.quranRangeBase=value as OutputOptions['quranRangeBase']; sync(); onChange?.();
   }));
-  const bool=(name:string, key:'quranLineByLineAlternate'|'quranLineByLineNumbering'|'quranMergeMushafLike'):Setting =>
-    addToggle(parent,name,opts[key],value=>{ opts[key]=value; onChange?.(); });
-  const lineAlternate=bool('Alternate','quranLineByLineAlternate'); const lineNumbering=bool('Numbering','quranLineByLineNumbering');
-  const mergeMushaf=bool('Mushaf-like','quranMergeMushafLike');
+  const bool=(name:string, key:'quranLineByLineAlternate'|'quranLineByLineNumbering'|'quranMergeMushafLike', icon:IconName):Setting =>
+    addToggle(parent,name,opts[key],value=>{ opts[key]=value; onChange?.(); },{icon});
+  const lineAlternate=bool('Alternate','quranLineByLineAlternate','repeat'); const lineNumbering=bool('Numbering','quranLineByLineNumbering','list-ordered');
+  const mergeMushaf=bool('Mushaf-like','quranMergeMushafLike','book-open');
   const numbering=(key:'quranMergeNumbering'|'quranTableNumbering', options:Record<string,string>):Setting =>
-    addDropdown(parent,'Numbering',options,opts[key],value=>{ (opts as unknown as Record<string,string>)[key]=value; onChange?.(); });
+    addDropdown(parent,'Numbering',options,opts[key],value=>{ (opts as unknown as Record<string,string>)[key]=value; onChange?.(); },{icon:'list-ordered'});
   const mergeNumbering=numbering('quranMergeNumbering',{off:'Off (no numbers)',arabic:'Arabic numbers',english:'English numbers',both:'Both Arabic and English numbers'});
   const tableNumbering=numbering('quranTableNumbering',{off:'Off (no numbers)',arabic:'Arabic numbers',english:'English numbers'});
   sync=()=>{

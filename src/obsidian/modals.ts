@@ -1,8 +1,8 @@
 import { formatScholarName } from '../core/names';
 import { decodeHtmlEntities } from '../core/html-entities';
 import { SURAH_NAMES, surahSearchText } from '../core/quran';
-import { Menu, Component, FuzzySuggestModal, MarkdownRenderer, Notice, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult } from 'obsidian';
-import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition } from '../domain/models';
+import { Component, FuzzySuggestModal, MarkdownRenderer, Notice, setIcon, type App, type FuzzyMatch, type IconName, type SearchResult } from 'obsidian';
+import type { CollectionDefinition, HadithReference, OutputOptions, ProviderKind, QuranReference, TafsirDefinition, TranslationDefinition } from '../domain/models';
 import type { InstalledOfflineDatabase, OfflineCatalogInfo, OfflineDatabaseDefinition, OfflineInstallProgress } from '../domain/offline';
 import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
@@ -12,11 +12,9 @@ import { languageTextLabel, languageName, sanitizeLanguageCode } from '../core/l
 import { formatCatalogAge, mergeOfflineCatalog } from '../core/offline-catalog-cache';
 import { filterOfflineDefinitions, OFFLINE_PAGE_SIZE, offlineInstallAction, offlineLanguageCodes, paginateOfflineDefinitions, sortOfflineDefinitionsByType, type OfflineTypeFilters } from '../core/offline-filter';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
-import { setButtonIcon } from './icons';
+import { OUTPUT_OPTION_ICONS, setButtonIcon } from './icons';
 import { destroyModalAccessKeys, installModalAccessKeys } from './access-keys';
 import { CoalescingRenderQueue } from './render-queue';
-import { findPreviewLinkAt, previewLinkMenuLabel, type PreviewLink } from '../core/preview-links';
-import { collectTopLevelCalloutBlocks, topLevelCalloutAt } from '../core/preview-callouts';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
@@ -26,9 +24,12 @@ import {
   PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, modalActions, normalizeRangeInput, progressPercent, progressText,
 } from './ui';
 import {
-  populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane, setTafsirSelectorsUnavailable, type ProviderReferenceState,
+  populateQuranTranslationOptions, populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane,
+  setQuranTranslationSelectorsUnavailable, setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
 import { createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { PreviewGestureController } from './preview-gestures';
+import { showPreviewContextMenu } from './preview-menu';
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 /** Normalize searchable UI labels without changing the underlying stored value. */
 export function normalizeChoiceText(value:string):string { return value.normalize('NFKC').trim().toLocaleLowerCase('en-US'); }
@@ -62,9 +63,9 @@ export class InputModal extends PluginModal {
     if(this.options?.warning) this.contentEl.createDiv({text:this.options.warning,cls:'qhf-input-warning mod-warning',attr:{role:'alert'}});
     if(this.options?.allowProviderReference){
       this.useProviderReference=this.options.providerReferenceDefault===true;
-      createSetting(this.contentEl,'Use in-book reference',{desc:this.options.providerReferenceDescription ?? 'Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.'})
+      createSetting(this.contentEl,'Use in-book reference',{icon:'hash',desc:this.options.providerReferenceDescription ?? 'Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.'})
         .addToggle(t=>t.setValue(this.useProviderReference).onChange(v=>{this.useProviderReference=v;})); }
-    const referenceSetting=createSetting(this.contentEl,'Reference'); referenceSetting.settingEl.addClass('qhf-reference-input-setting');
+    const referenceSetting=createSetting(this.contentEl,'Reference',{icon:'hash'}); referenceSetting.settingEl.addClass('qhf-reference-input-setting');
     referenceSetting.addText(t=>{
       this.input=t.inputEl; t.setPlaceholder(this.placeholder).setValue(this.initial);
       this.input.type=this.inputType; this.input.inputMode=this.inputMode; this.input.autocomplete='off'; this.input.spellcheck=false;
@@ -166,7 +167,7 @@ export class OptionsModal extends PluginModal {
   override onOpen(){
     this.prepare('Output options'); const opts:OutputOptions={...this.initial};
     const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'debugText',label:string,enabled:boolean,description?:string)=>{
-      const setting=createSetting(this.contentEl,label,description?{desc:description}:{});
+      const setting=createSetting(this.contentEl,label,{icon:OUTPUT_OPTION_ICONS[name],...(description ? {desc:description} : {})});
       if(!enabled){ setting.setDisabled(true); opts[name]=false; }
       setting.addToggle(t=>t.setValue(enabled && opts[name]).onChange(v=>{opts[name]=v;})); return setting;
     };
@@ -207,16 +208,19 @@ export class OptionsModal extends PluginModal {
 export interface AllInOneProviderOption { id:string; name:string; }
 export interface AllInOneProviderState {
   collections?:CollectionDefinition[]; hadithArabicAvailable?:boolean; hadithGradingAvailable?:boolean;
-  providerReferenceAvailable?:boolean; providerReferenceDefault?:boolean; quranFootnotesAvailable?:boolean; }
+  providerReferenceAvailable?:boolean; providerReferenceDefault?:boolean; quranFootnotesAvailable?:boolean;
+  quranLanguage?:string; quranTranslation?:string; }
 export interface AllInOneOptions {
   quranOptions:OutputOptions; hadithOptions:OutputOptions; collections:CollectionDefinition[];
   hadithArabicAvailable:boolean; hadithGradingAvailable:boolean; providerReferenceAvailable:boolean;
   providerReferenceDefault:boolean; quranProviders:AllInOneProviderOption[]; hadithProviders:AllInOneProviderOption[];
   tafsirProviders:AllInOneProviderOption[]; quranProvider:string; hadithProvider:string;
-  quranLanguage?:string; hadithLanguage?:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
+  quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranFootnotesAvailable:boolean; debugMode:boolean; initialTab:'quran'|'hadith'; initialSurah?:number; initialAyah?:string; initialBook?:string; initialReference?:string;
   onSaveState?:(state:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string})=>void|Promise<void>;
   onProviderChange?:(kind:'quran'|'hadith',id:string)=>Promise<AllInOneProviderState>;
+  onQuranTranslationChange?:(language:string,translationId:string)=>void|Promise<void>;
+  listQuranTranslations?:(providerId:string,signal:AbortSignal)=>Promise<TranslationDefinition[]>;
   onTafsirProviderChange?:(id:string)=>void|Promise<{tafsirId:string;tafsirLanguage:string}|void>; onTafsirChange?:(id:string,language:string)=>void|Promise<void>;
   listTafsirs?:(providerId:string,signal:AbortSignal)=>Promise<TafsirDefinition[]>; onFetchQuran:(reference:QuranReference,options:OutputOptions)=>void|Promise<void>;
   onFetchHadith:(collection:CollectionDefinition,references:HadithReference[],options:OutputOptions,useProviderReference:boolean)=>void|Promise<void>; onCancel:()=>void; }
@@ -225,8 +229,8 @@ export class AllInOneModal extends PluginModal {
   private tab:'quran'|'hadith'; private readonly quranOptions:OutputOptions; private readonly hadithOptions:OutputOptions;
   private collections:CollectionDefinition[]; private hadithArabicAvailable:boolean; private hadithGradingAvailable:boolean;
   private providerReferenceAvailable:boolean; private providerReferenceDefault:boolean;
-  private quranProvider:string; private hadithProvider:string; private tafsirProvider:string; private tafsirId:string; private tafsirLanguage:string;
-  private tafsirLanguageToken=0; private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
+  private quranProvider:string; private quranLanguage:string; private quranTranslation:string; private hadithProvider:string; private tafsirProvider:string; private tafsirId:string; private tafsirLanguage:string;
+  private tafsirLanguageToken=0; private quranLanguageToken=0; private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
   private quranFootnotesAvailable:boolean; private debugMode:boolean;
   private quranPane!:HTMLElement; private hadithPane!:HTMLElement; private surahSelect!:HTMLSelectElement; private ayahInput!:HTMLInputElement;
   private collectionSelect!:HTMLSelectElement; private referenceInput!:HTMLInputElement;
@@ -235,7 +239,7 @@ export class AllInOneModal extends PluginModal {
     super(app); this.tab=config.initialTab; this.quranOptions={...config.quranOptions}; this.hadithOptions={...config.hadithOptions}; this.collections=config.collections;
     this.hadithArabicAvailable=config.hadithArabicAvailable; this.hadithGradingAvailable=config.hadithGradingAvailable;
     this.providerReferenceAvailable=config.providerReferenceAvailable; this.providerReferenceDefault=config.providerReferenceDefault;
-    this.quranProvider=config.quranProvider; this.hadithProvider=config.hadithProvider;
+    this.quranProvider=config.quranProvider; this.quranLanguage=config.quranLanguage ?? 'en'; this.quranTranslation=config.quranTranslation ?? ''; this.hadithProvider=config.hadithProvider;
     this.tafsirProvider=config.tafsirProvider; this.tafsirId=config.tafsirId; this.tafsirLanguage=config.tafsirLanguage;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable; this.debugMode=config.debugMode; }
   override onOpen():void{
@@ -256,11 +260,31 @@ export class AllInOneModal extends PluginModal {
   private renderQuranPane():void{
     const elements=buildQuranPane({
       pane:this.quranPane, options:this.quranOptions, providers:this.config.quranProviders, providerId:this.quranProvider,
-      tafsirProviders:this.config.tafsirProviders, tafsirProviderId:this.tafsirProvider, language:this.config.quranLanguage ?? 'en',
+      tafsirProviders:this.config.tafsirProviders, tafsirProviderId:this.tafsirProvider, language:this.quranLanguage,
       footnotesSupported:this.quranFootnotesAvailable, debugMode:this.debugMode, initialSurah:this.surahSelect?.value ?? String(this.config.initialSurah ?? 1),
       initialAyah:this.ayahInput?.value ?? this.config.initialAyah ?? '1', persist:()=>{}, onProviderChange:value=>{void this.changeProvider('quran',value);},
       onTafsirProviderChange:value=>{void this.changeTafsirProvider(value);}, loadTafsirOptions:(book,language)=>{void this.loadTafsirOptions(book,language);},
+      loadQuranTranslations:(languageSelect,translationSelect,onSelect)=>{void this.loadQuranTranslations(languageSelect,translationSelect,onSelect);},
+      onTranslationChange:translation=>{void this.changeQuranTranslation(translation);},
     }); this.surahSelect=elements.surahSelect; this.ayahInput=elements.ayahInput; }
+  private async loadQuranTranslations(
+    languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement, onSelect:(translation:TranslationDefinition)=>void,
+  ):Promise<void>{
+    const providerId=this.quranProvider; const token=++this.quranLanguageToken;
+    try{
+      const translations=await this.config.listQuranTranslations?.(providerId,new AbortController().signal) ?? [];
+      if(token!==this.quranLanguageToken || !languageSelect.isConnected || !translationSelect.isConnected || providerId!==this.quranProvider) return;
+      populateQuranTranslationOptions(languageSelect,translationSelect,translations,this.quranLanguage,this.quranTranslation,onSelect);
+    }catch{
+      if(token===this.quranLanguageToken && languageSelect.isConnected && translationSelect.isConnected){
+        setQuranTranslationSelectorsUnavailable(languageSelect,translationSelect); }
+    }
+  }
+  private async changeQuranTranslation(translation:TranslationDefinition):Promise<void>{
+    this.errorEl?.empty(); this.quranLanguage=translation.language; this.quranTranslation=translation.id;
+    try{ await this.config.onQuranTranslationChange?.(translation.language,translation.id); }
+    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
+  }
   private renderHadithPane():void{
     const elements=buildHadithPane({
       pane:this.hadithPane, options:this.hadithOptions, providers:this.config.hadithProviders, providerId:this.hadithProvider, language:this.config.hadithLanguage ?? 'en',
@@ -307,6 +331,8 @@ export class AllInOneModal extends PluginModal {
       if(typeof state?.quranFootnotesAvailable==='boolean') this.quranFootnotesAvailable=state.quranFootnotesAvailable;
       if(kind==='quran'){
         this.quranProvider=id;
+        if(typeof state?.quranLanguage==='string') this.quranLanguage=state.quranLanguage;
+        if(typeof state?.quranTranslation==='string') this.quranTranslation=state.quranTranslation;
         if(!this.quranFootnotesAvailable) this.quranOptions.quranFootnotes=false; this.renderQuranPane();
       }else{ this.hadithProvider=id; this.renderHadithPane(); }
     }catch(error){
@@ -345,10 +371,10 @@ export class ReplacementRuleModal extends PluginModal {
       const warning=this.contentEl.createDiv({cls:'qhf-text-conversion-warning mod-warning',attr:{role:'alert'}});
       warning.createEl('strong',{text:'Text conversions are currently disabled.'});
       warning.createDiv({text:'Changes made here will still be saved, but they will not be applied to fetched text until Text Conversions is enabled in settings.'}); }
-    const draft:ReplacementRule={...this.rule}; addText(this.contentEl,'Title',draft.title,v=>{draft.title=v;},{desc:'Name shown in Text Conversion settings.'});
-    addTextArea(this.contentEl,'Description',draft.description,v=>{draft.description=v;},{desc:'Optional description.',rows:2});
-    addText(this.contentEl,'Preconversion',draft.from,v=>{draft.from=v;updateValidation();},{desc:'Whole words only; matching is case-insensitive.'});
-    addText(this.contentEl,'Postconversion',draft.to,v=>{draft.to=v;updateValidation();}); addToggle(this.contentEl,'Enabled',draft.enabled,v=>{draft.enabled=v;});
+    const draft:ReplacementRule={...this.rule}; addText(this.contentEl,'Title',draft.title,v=>{draft.title=v;},{icon:'type',desc:'Name shown in Text Conversion settings.'});
+    addTextArea(this.contentEl,'Description',draft.description,v=>{draft.description=v;},{icon:'file-text',desc:'Optional description.',rows:2});
+    addText(this.contentEl,'Preconversion',draft.from,v=>{draft.from=v;updateValidation();},{icon:'arrow-right',desc:'Whole words only; matching is case-insensitive.'});
+    addText(this.contentEl,'Postconversion',draft.to,v=>{draft.to=v;updateValidation();},{icon:'arrow-left'}); addToggle(this.contentEl,'Enabled',draft.enabled,v=>{draft.enabled=v;},{icon:'check'});
     const validation=this.contentEl.createDiv({cls:'qhf-validation-message'}); const isValid=()=>draft.from.trim().length>0 && draft.to.trim().length>0;
     const updateValidation=()=>{validation.setText(isValid() ? '' : 'Preconversion and postconversion are required.');saveButton.disabled=!isValid();};
     const actions=modalActions(this.contentEl); createButton(actions,'Cancel','x',()=>{this.close();this.onCancel();});
@@ -382,23 +408,16 @@ export interface PreviewTarget {
   setMarkdown(markdown:string):void;
   /** Optional incremental path for multi-section previews (streamed Hadith). */
   setSections?(sections:readonly string[]):void; setNavigation(navigation:PreviewNavigation):void; open?():void; }
-type PreviewScrollable = HTMLTextAreaElement|HTMLElement;
-type PreviewScrollDirection = 'previous'|'next';
-interface PreviewTouchGesture {
-  identifier:number; startX:number; startY:number; lastY:number;
-  startAtTop:boolean; startAtBottom:boolean;
-  armed:PreviewScrollDirection|null; armY:number; ready:PreviewScrollDirection|null; horizontal:boolean;
-}
-function previewScrollAtBottom(element:PreviewScrollable):boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= 4;
-}
 export class PreviewModal extends PluginModal implements PreviewTarget {
   private preview?:PreviewElements; private renderedView=true; private pendingScroll:'top'|'bottom'|null=null; private viewGeneration=0;
   private renderComponent=new Component(); private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[];
   private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[]; private sectionsMode=false;
   private sectionsReady=false; private lastSectionJoined=''; private renderGeneration=0; private markdown:string;
   private navigation:PreviewNavigation={}; private currentReference='';
-  private touchGesture:PreviewTouchGesture|null=null;
+  private readonly previewGestures=new PreviewGestureController({
+    navigation:()=>this.navigation,
+    onNavigate:direction=>{ this.pendingScroll=direction==='previous'?'top':'bottom'; },
+  });
   private readonly renderQueue=new CoalescingRenderQueue(
     ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()), error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),150);
   constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly copyBehavior:CopyBehavior='default', onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
@@ -477,42 +496,6 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   setNavigation(navigation:PreviewNavigation):void{
     this.navigation={...navigation}; this.currentReference=navigation.currentReference ?? '';
     if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation(); }
-  private contextTargetElement(event:MouseEvent):Element|null {
-    const target=event.targetNode ?? event.target;
-    if(!target) return null;
-    if(typeof (target as Element).closest==='function') return target as Element;
-    return (target as Node).parentElement ?? null;
-  }
-  private previewLinkAtEvent(event:MouseEvent):PreviewLink|undefined {
-    if(this.renderedView && this.preview){
-      const anchor=this.contextTargetElement(event)?.closest<HTMLAnchorElement>('a[href]');
-      const href=anchor?.getAttribute('href')?.trim();
-      if(anchor && href && href!=='#' && !href.toLowerCase().startsWith('javascript:')) return {label:anchor.textContent?.trim() || href,url:href};
-      return undefined;
-    }
-    const textarea=this.preview?.textarea;
-    return textarea ? findPreviewLinkAt(textarea.value,textarea.selectionStart) : undefined;
-  }
-  private previewCalloutAtEvent(event:MouseEvent,markdown:string):string|undefined {
-    if(this.renderedView && this.preview){
-      const rendered=this.preview.renderedEl, callout=this.contextTargetElement(event)?.closest<HTMLElement>('.callout');
-      if(!callout || !rendered.contains(callout)) return undefined;
-      let top=callout;
-      for(;;){
-        const parent=top.parentElement?.closest<HTMLElement>('.callout');
-        if(!parent || !rendered.contains(parent)) break;
-        top=parent;
-      }
-      const topLevel=Array.from(rendered.querySelectorAll<HTMLElement>('.callout')).filter(element=>{
-        const parent=element.parentElement?.closest<HTMLElement>('.callout');
-        return !parent || !rendered.contains(parent);
-      });
-      const index=topLevel.indexOf(top);
-      return index>=0 ? collectTopLevelCalloutBlocks(markdown)[index]?.markdown : undefined;
-    }
-    const textarea=this.preview?.textarea;
-    return textarea ? topLevelCalloutAt(markdown,textarea.selectionStart)?.markdown : undefined;
-  }
   private async copyText(text:string,message:string):Promise<void>{
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
@@ -520,134 +503,14 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     }catch{ new Notice('Could not copy to clipboard.'); }
   }
   private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
-    event.preventDefault(); event.stopPropagation();
-    const markdown=this.preview?.textarea.value ?? this.markdown;
-    const link=this.previewLinkAtEvent(event);
-    const callout=link ? undefined : this.previewCalloutAtEvent(event,markdown);
-    const menu=new Menu();
-    if(link) menu.addItem(item=>item.setTitle(previewLinkMenuLabel(link)).setIcon('copy').onClick(()=>{void this.copyText(link.url,'Link copied to clipboard.');}));
-    else if(callout!==undefined) menu.addItem(item=>item.setTitle('Copy callout').setIcon('copy').onClick(()=>{void this.copyText(callout,'Callout copied to clipboard.');}));
-    else menu.addItem(item=>item.setTitle('Copy').setIcon('copy').onClick(()=>{void this.copyText(markdown,'Copied to clipboard.');}));
-    const nav=this.navigation;
-    const commands:Array<{title:string;icon?:IconName;onClick?:()=>void}>=[];
-    if(nav.rangeMode){
-      commands.push(
-        {title:'Decrement Start',icon:'minus',onClick:nav.onDecrementStart ? ()=>{this.pendingScroll='top';nav.onDecrementStart?.();} : undefined},
-        {title:'Increment Start',icon:'plus',onClick:nav.onIncrementStart ? ()=>{this.pendingScroll='top';nav.onIncrementStart?.();} : undefined},
-        {title:'Decrement End',icon:'minus',onClick:nav.onDecrementEnd ? ()=>{this.pendingScroll='bottom';nav.onDecrementEnd?.();} : undefined},
-        {title:'Increment End',icon:'plus',onClick:nav.onIncrementEnd ? ()=>{this.pendingScroll='bottom';nav.onIncrementEnd?.();} : undefined},
-      );
-    }else{
-      if(nav.onPrevious) commands.push({title:'Previous',icon:'chevron-left',onClick:()=>{this.pendingScroll='bottom';nav.onPrevious?.();}});
-      if(nav.onNext) commands.push({title:'Next',icon:'chevron-right',onClick:()=>{this.pendingScroll='top';nav.onNext?.();}});
-    }
-    const activeCommands=commands.filter(command=>command.onClick);
-    const toggles=nav.optionToggles ?? [], hasToggles=Boolean(nav.onToggleOption && toggles.length);
-    if(activeCommands.length || hasToggles) menu.addSeparator();
-    for(const command of commands){
-      if(!command.onClick){ if(nav.rangeMode) menu.addItem(item=>item.setTitle(command.title).setDisabled(true)); continue; }
-      menu.addItem(item=>{ item.setTitle(command.title); if(command.icon) item.setIcon(command.icon); item.onClick(command.onClick!); });
-    }
-    if(hasToggles){
-      if(activeCommands.length || commands.length) menu.addSeparator();
-      for(const toggle of toggles) menu.addItem(item=>item.setTitle(toggle.label).setChecked(toggle.checked).onClick(()=>{void nav.onToggleOption?.(toggle.key,!toggle.checked);}));
-    }
-    menu.showAtMouseEvent(event);
-  };
-  private previewScrollable(target:EventTarget|null):PreviewScrollable|null {
-    if(target===this.preview?.textarea || target===this.preview?.renderedEl) return target as PreviewScrollable;
-    return null;
-  }
-  private scrollGestureAllowed(direction:PreviewScrollDirection):boolean {
-    const enabled=this.navigation.scrollGestures?.();
-    return direction==='previous' ? enabled?.top===true : enabled?.bottom===true;
-  }
-  private previousScrollAction():(()=>void)|undefined {
-    const nav=this.navigation;
-    if(!nav.rangeMode) return nav.onPrevious;
-    return nav.scrollGestures?.().maintainRange && nav.onShiftPrevious ? nav.onShiftPrevious : nav.onDecrementStart;
-  }
-  private nextScrollAction():(()=>void)|undefined {
-    const nav=this.navigation;
-    if(!nav.rangeMode) return nav.onNext;
-    return nav.scrollGestures?.().maintainRange && nav.onShiftNext ? nav.onShiftNext : nav.onIncrementEnd;
-  }
-  private runScrollNavigation(direction:PreviewScrollDirection):void {
-    if(!this.scrollGestureAllowed(direction)) return;
-    if(direction==='previous'){
-      const action=this.previousScrollAction(); if(!action) return;
-      this.pendingScroll='top'; action();
-    }else{
-      const action=this.nextScrollAction(); if(!action) return;
-      this.pendingScroll='bottom'; action();
-    }
-  }
-  private readonly handlePreviewWheel=(event:WheelEvent):void=>{
-    const target=this.previewScrollable(event.currentTarget); if(!target || event.deltaY===0) return;
-    // One wheel event corresponds to one physical scroll action. The OS line-count
-    // setting (for example 10 lines per notch) changes how far that action scrolls,
-    // not how many fetches it should trigger.
-    if(event.deltaY<0 && target.scrollTop<=1 && this.scrollGestureAllowed('previous') && this.previousScrollAction()){
-      event.preventDefault(); this.runScrollNavigation('previous');
-    }else if(event.deltaY>0 && previewScrollAtBottom(target) && this.scrollGestureAllowed('next') && this.nextScrollAction()){
-      event.preventDefault(); this.runScrollNavigation('next');
-    }
-  };
-  private readonly handlePreviewTouchStart=(event:TouchEvent):void=>{
-    const enabled=this.navigation.scrollGestures?.();
-    if((!enabled?.top && !enabled?.bottom) || event.touches.length!==1){ this.touchGesture=null; return; }
-    const touch=event.touches[0]!, target=this.previewScrollable(event.currentTarget); if(!target){ this.touchGesture=null; return; }
-    this.touchGesture={ identifier:touch.identifier, startX:touch.clientX, startY:touch.clientY, lastY:touch.clientY,
-      startAtTop:target.scrollTop<=1, startAtBottom:previewScrollAtBottom(target), armed:null, armY:touch.clientY, ready:null, horizontal:false };
-  };
-  private readonly handlePreviewTouchMove=(event:TouchEvent):void=>{
-    const gesture=this.touchGesture; if(!gesture) return;
-    const touch=Array.from(event.touches).find(item=>item.identifier===gesture.identifier); if(!touch) return;
-    const target=this.previewScrollable(event.currentTarget); if(!target) return;
-    const dx=touch.clientX-gesture.startX, dy=touch.clientY-gesture.startY;
-    if(!gesture.horizontal && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)){ gesture.horizontal=true; gesture.armed=null; gesture.ready=null; return; }
-    if(gesture.horizontal) return;
-    const atTop=target.scrollTop<=1, atBottom=previewScrollAtBottom(target);
-    if(!atTop) gesture.startAtTop=false;
-    if(!atBottom) gesture.startAtBottom=false;
-    const step=touch.clientY-gesture.lastY; gesture.lastY=touch.clientY;
-    const direction:PreviewScrollDirection|null=step>0?'previous':step<0?'next':null;
-    let armed:PreviewScrollDirection|null=null;
-    if(direction==='previous' && atTop && this.scrollGestureAllowed('previous') && this.previousScrollAction()) armed='previous';
-    else if(direction==='next' && atBottom && this.scrollGestureAllowed('next') && this.nextScrollAction()) armed='next';
-    if(!armed){
-      if(gesture.armed && (direction!==gesture.armed || (gesture.armed==='previous' ? !atTop : !atBottom))){ gesture.armed=null; gesture.ready=null; }
-      return;
-    }
-    if(gesture.armed!==armed){
-      gesture.armed=armed;
-      gesture.armY=(armed==='previous' ? gesture.startAtTop : gesture.startAtBottom) ? gesture.startY : touch.clientY;
-      gesture.ready=null;
-    }
-    const distance=armed==='previous' ? touch.clientY-gesture.armY : gesture.armY-touch.clientY;
-    if(distance<=0){ gesture.armY=touch.clientY; gesture.ready=null; return; }
-    if(event.cancelable) event.preventDefault();
-    gesture.ready=distance>=48 ? armed : null;
-  };
-  private readonly handlePreviewTouchEnd=(event:TouchEvent):void=>{
-    const gesture=this.touchGesture; if(!gesture) return;
-    const ended=event.type==='touchend' && Array.from(event.changedTouches).some(touch=>touch.identifier===gesture.identifier);
-    if(event.type==='touchcancel' || ended || !Array.from(event.touches).some(touch=>touch.identifier===gesture.identifier)){
-      this.touchGesture=null;
-      if(ended && gesture.ready) this.runScrollNavigation(gesture.ready);
-    }
-  };
-  private clearPreviewGestures():void{
-    this.touchGesture=null;
     const preview=this.preview; if(!preview) return;
-    for(const element of [preview.textarea,preview.renderedEl]){
-      element.removeEventListener('wheel',this.handlePreviewWheel);
-      element.removeEventListener('touchstart',this.handlePreviewTouchStart);
-      element.removeEventListener('touchmove',this.handlePreviewTouchMove);
-      element.removeEventListener('touchend',this.handlePreviewTouchEnd);
-      element.removeEventListener('touchcancel',this.handlePreviewTouchEnd);
-    }
-  }
+    showPreviewContextMenu({
+      event, markdown:preview.textarea.value, renderedView:this.renderedView,
+      textarea:preview.textarea, renderedEl:preview.renderedEl, navigation:this.navigation,
+      copyText:(text,message)=>{void this.copyText(text,message);},
+      onJump:position=>{this.pendingScroll=position;},
+    });
+  };
   private syncNavigation():void{ if(this.preview) syncPreviewNavigation(this.preview,this.navigation,false); }
   override onOpen():void{
     this.prepare('Preview'); this.renderComponent.load(); this.modalEl.addClass('qhf-preview-modal'); const toggleRow=this.contentEl.createDiv({cls:'qhf-preview-toggle-row'});
@@ -681,20 +544,14 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
         onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.close(); this.onInsert(value); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
       }, }); this.preview=preview;
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
-    for(const element of [preview.textarea,preview.renderedEl]){
-      element.addEventListener('wheel',this.handlePreviewWheel,{passive:false});
-      element.addEventListener('touchstart',this.handlePreviewTouchStart,{passive:true});
-      element.addEventListener('touchmove',this.handlePreviewTouchMove,{passive:false});
-      element.addEventListener('touchend',this.handlePreviewTouchEnd,{passive:true});
-      element.addEventListener('touchcancel',this.handlePreviewTouchEnd,{passive:true});
-    }
+    this.previewGestures.attach(preview.textarea,preview.renderedEl);
     this.syncNavigation();
     if(this.renderedView) void this.setRenderedView(true);
     // Re-assert focus on the primary action after the modal has settled.
     const focusInsertButton=()=>{ preview.textarea.blur(); preview.insertButton.focus({preventScroll:true}); };
     window.requestAnimationFrame(()=>{ focusInsertButton(); window.requestAnimationFrame(focusInsertButton); }); window.setTimeout(focusInsertButton,50); }
   override onClose():void{
-    this.clearPreviewGestures(); this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal'); super.onClose(); }
+    this.previewGestures.detach(); this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal'); super.onClose(); }
 }
 export interface OfflineCollectionPromptOptions {
   providerName:string; date:string; collectionLabel:string; allCount:number; onDownloadRequested:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>;
@@ -846,7 +703,7 @@ export class OfflineDatabaseModal extends PluginModal {
       this.providersWithDefinitions.add(definition.providerId); this.providerLines.set(definition.id,`${providerName ?? definition.providerId} · (${offlineKindLabel(definition.kind)})`); }
   }
   override onOpen():void {
-    this.opened=true; this.prepare('Offline databases'); this.catalogSetting=createSetting(this.contentEl,'Online catalog',{desc:this.catalogDescription()});
+    this.opened=true; this.prepare('Offline databases'); this.catalogSetting=createSetting(this.contentEl,'Online catalog',{icon:'database',desc:this.catalogDescription()});
     this.catalogSetting.addButton(button=>{
       this.refreshButton=button.buttonEl; button.setButtonText('Refresh Catalog'); setButtonIcon(button.buttonEl,'refresh-cw'); button.onClick(()=>void this.refreshCatalog(false));
     }); this.catalogProgressEl=this.contentEl.createDiv({cls:'qhf-catalog-progress qhf-hidden'});
@@ -857,8 +714,8 @@ export class OfflineDatabaseModal extends PluginModal {
     }; filter('Quran','book-open',()=>this.showQuran,v=>{this.showQuran=v;});
     filter('Quran Translation','languages',()=>this.showQuranTranslation,v=>{this.showQuranTranslation=v;}); filter('Hadith','library',()=>this.showHadith,v=>{this.showHadith=v;});
     filter('Tafsir','book',()=>this.showTafsir,v=>{this.showTafsir=v;});
-    addToggle(this.contentEl,'Show only downloaded',this.showDownloadedOnly,value=>{ this.showDownloadedOnly=value; this.render(); });
-    this.languageSetting=createSetting(this.contentEl,'Language');
+    addToggle(this.contentEl,'Show only downloaded',this.showDownloadedOnly,value=>{ this.showDownloadedOnly=value; this.render(); },{icon:'download'});
+    this.languageSetting=createSetting(this.contentEl,'Language',{icon:'languages'});
     this.languageSetting.addDropdown(dropdown=>{
       this.languageSelect=dropdown.selectEl; this.syncLanguageOptions();
       dropdown.setValue(this.selectedLanguage).onChange(value=>{
@@ -866,7 +723,7 @@ export class OfflineDatabaseModal extends PluginModal {
       });
     });
     const searchSetting=addText(this.contentEl,'Search','',()=>{},{
-      placeholder:'Search provider, book, language, or author…', inputClass:'qhf-offline-search', onInput:input=>{ this.searchInput=input; input.oninput=()=>this.scheduleRender(); },
+      icon:'search', placeholder:'Search provider, book, language, or author…', inputClass:'qhf-offline-search', onInput:input=>{ this.searchInput=input; input.oninput=()=>this.scheduleRender(); },
     }); searchSetting.settingEl.addClass('qhf-offline-search-item'); this.syncLanguageOptions();
     if(this.initialLanguageWasInvalid){
       new Notice(`The saved offline language filter "${this.initialLanguageFilter}" is not available; showing All.`); this.onLanguageFilterChange('all'); }

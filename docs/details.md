@@ -10,7 +10,9 @@ choice, preview shortcuts, and how offline datasets are published. The
 Quran and Hadith providers are selected independently in
 **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher
 also lets you change the Quran, Hadith, and Tafsir providers directly from its
-Quran or Hadith tab. Available translations and collections depend on the
+Quran or Hadith tab, and the Quran tab includes **Translation language** and
+**Translation book** selectors that update the saved Quran translation choice
+for the selected provider. Available translations and collections depend on the
 selected provider. **Set Quran content provider** marks providers with a **⬇️**
 when every published Quran dataset for that provider is installed, or **~⬇️**
 when only some of them are.
@@ -57,7 +59,10 @@ number. Provider-specific behavior worth knowing:
   for a row without the selected language. When a row has no grade in the
   selected language, its Arabic grade is used.
 - Hadith Unlocked omits the “No Grade” placeholder instead of showing it as a
-  grading.
+  grading. As of this writing, its offline database may not contain all grades
+  because the online provider has grades that the offline database does not, so
+  fetching from an installed offline book can return fewer grades or omit
+  grading where the online fetch shows it.
 - A Hadith range is previewed and fetched one number at a time, so each
   number resolves on its own line while Previous/Next and range controls
   still move the original range.
@@ -336,16 +341,21 @@ without closing the preview. The preview context menu's first **Copy** item
 copies a link when opened over one, otherwise a level 1 callout, or the full
 preview; see the context-menu details below. The **All-in-one fetcher** commands show these controls
 together with the Quran or Hadith book and reference inputs, either in a
-dialog or in a workspace tab. Both versions also include **Tafsir
-provider**, **Tafsir book**, and **Tafsir language** selectors below the Ayah
-input for choosing the source, work, and language used when the Tafsir
-option is enabled; the selectors are hidden while Tafsir is off.
+dialog or in a workspace tab. Both versions include **Translation language**
+and **Translation book** selectors in the Quran tab, plus **Tafsir provider**,
+**Tafsir book**, and **Tafsir language** selectors below the Ayah input for
+choosing the source, work, and language used when the Tafsir option is enabled;
+the Tafsir selectors are hidden while Tafsir is off. Each output option and its
+dropdown settings show a leading SVG icon, as do the settings rows across all
+settings tabs. The **All-in-one fetcher** command stays in the command palette
+when no note is open, like **Fetch Quran** and **Fetch Hadith**, and asks you
+to open a note when run.
 
 On narrow windows and touch devices, preview buttons collapse to icon-only
 controls so the Copy, Insert, Back, range, and navigation buttons fit. Each
 icon keeps an accessible label and title.
 
-Right-clicking inside a preview opens a context menu. **Copy** comes first;
+Right-clicking inside the preview modal or the All-in-one workspace preview opens a context menu. **Copy** comes first;
 on a callout it copies that whole top-level (level 1) callout, on a link it
 copies the link, and elsewhere it copies the preview. After a separator,
 range fetches show **Decrement Start**, **Increment Start**, **Decrement End**,
@@ -359,7 +369,8 @@ Under **Settings → General**, **Preview scroll/swipe gestures** is off by
 default. When enabled, extra options appear: **Top scroll/swipe fetch** is on
 by default, **Bottom scroll/swipe fetch** is off by default because it can
 cause annoyances if the user doesn’t know how this feature works, and
-**Maintain range length** is off by default.
+**Maintain range length** is off by default. The same gestures work in the
+preview modal and in the preview panel of the All-in-one workspace tab.
 
 With the top option on, scrolling up after reaching the top of a preview—or
 releasing a downward swipe there—fetches the previous Ayah or Hadith, or
@@ -373,6 +384,10 @@ bottom-edge fetch. Swipe actions run only when the finger is released, never
 mid-swipe. Wheel scrolling runs immediately for each discrete physical scroll event and
 fetches once per physical scroll, so an OS setting such as 10 lines per scroll
 notch changes how far that scroll moves without turning it into ten fetches.
+A continuous scroll that merely reaches the edge does not fetch there: let the
+scroll pause briefly, then scroll again at the edge. Swipes likewise start at
+the edge before pulling past it; a swipe that only reaches the edge does not
+trigger on release.
 
 **Fetch and Preview the Selected References** uses the same preview for every
 reference found in the selection or current line. When a selection mixes

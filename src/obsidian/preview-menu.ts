@@ -1,0 +1,103 @@
+import { Menu } from 'obsidian';
+import { findPreviewLinkAt, previewLinkMenuLabel, type PreviewLink } from '../core/preview-links';
+import { collectTopLevelCalloutBlocks, topLevelCalloutAt } from '../core/preview-callouts';
+import type { PreviewNavigation } from './modals';
+import { OUTPUT_OPTION_ICONS } from './icons';
+export interface PreviewContextMenuOptions {
+  event: MouseEvent;
+  markdown: string;
+  renderedView: boolean;
+  textarea: HTMLTextAreaElement;
+  renderedEl: HTMLElement;
+  navigation: PreviewNavigation;
+  copyText: (text: string, message: string) => void;
+  onJump?: (position: 'top' | 'bottom') => void;
+}
+type ContextTarget = Element | null;
+function contextTargetElement(event: MouseEvent): ContextTarget {
+  const target = event.targetNode ?? event.target;
+  if (!target) return null;
+  if (typeof (target as Element).closest === 'function') return target as Element;
+  return (target as Node).parentElement ?? null;
+}
+function previewLinkAtEvent(event: MouseEvent, renderedView: boolean, textarea: HTMLTextAreaElement): PreviewLink | undefined {
+  if (renderedView) {
+    const anchor = contextTargetElement(event)?.closest<HTMLAnchorElement>('a[href]');
+    const href = anchor?.getAttribute('href')?.trim();
+    if (anchor && href && href !== '#' && !href.toLowerCase().startsWith('javascript:')) {
+      return { label: anchor.textContent?.trim() || href, url: href };
+    }
+    return undefined;
+  }
+  return findPreviewLinkAt(textarea.value, textarea.selectionStart);
+}
+function previewCalloutAtEvent(
+  event: MouseEvent, markdown: string, renderedView: boolean, textarea: HTMLTextAreaElement, renderedEl: HTMLElement,
+): string | undefined {
+  if (renderedView) {
+    const callout = contextTargetElement(event)?.closest<HTMLElement>('.callout');
+    if (!callout || !renderedEl.contains(callout)) return undefined;
+    let top = callout;
+    for (;;) {
+      const parent = top.parentElement?.closest<HTMLElement>('.callout');
+      if (!parent || !renderedEl.contains(parent)) break;
+      top = parent;
+    }
+    const topLevel = Array.from(renderedEl.querySelectorAll<HTMLElement>('.callout')).filter(element => {
+      const parent = element.parentElement?.closest<HTMLElement>('.callout');
+      return !parent || !renderedEl.contains(parent);
+    });
+    const index = topLevel.indexOf(top);
+    return index >= 0 ? collectTopLevelCalloutBlocks(markdown)[index]?.markdown : undefined;
+  }
+  return topLevelCalloutAt(markdown, textarea.selectionStart)?.markdown;
+}
+/** Shared right-click menu for the preview modal and All-in-one workspace preview. */
+export function showPreviewContextMenu(options: PreviewContextMenuOptions): void {
+  const { event, markdown, renderedView, textarea, renderedEl, navigation, copyText, onJump } = options;
+  event.preventDefault(); event.stopPropagation();
+  const link = previewLinkAtEvent(event, renderedView, textarea);
+  const callout = link ? undefined : previewCalloutAtEvent(event, markdown, renderedView, textarea, renderedEl);
+  const menu = new Menu();
+  if (link) {
+    menu.addItem(item => item.setTitle(previewLinkMenuLabel(link)).setIcon('copy').onClick(() => { copyText(link.url, 'Link copied to clipboard.'); }));
+  } else if (callout !== undefined) {
+    menu.addItem(item => item.setTitle('Copy callout').setIcon('copy').onClick(() => { copyText(callout, 'Callout copied to clipboard.'); }));
+  } else {
+    menu.addItem(item => item.setTitle('Copy').setIcon('copy').onClick(() => { copyText(markdown, 'Copied to clipboard.'); }));
+  }
+  const commands: Array<{ title: string; icon: string; jump: 'top' | 'bottom'; onClick?: () => void }> = [];
+  if (navigation.rangeMode) {
+    commands.push(
+      { title: 'Decrement Start', icon: 'minus', jump: 'top', onClick: navigation.onDecrementStart },
+      { title: 'Increment Start', icon: 'plus', jump: 'top', onClick: navigation.onIncrementStart },
+      { title: 'Decrement End', icon: 'minus', jump: 'bottom', onClick: navigation.onDecrementEnd },
+      { title: 'Increment End', icon: 'plus', jump: 'bottom', onClick: navigation.onIncrementEnd },
+    );
+  } else {
+    if (navigation.onPrevious) commands.push({ title: 'Previous', icon: 'chevron-left', jump: 'bottom', onClick: navigation.onPrevious });
+    if (navigation.onNext) commands.push({ title: 'Next', icon: 'chevron-right', jump: 'top', onClick: navigation.onNext });
+  }
+  const activeCommands = commands.filter(command => command.onClick), toggles = navigation.optionToggles ?? [];
+  const hasToggles = Boolean(navigation.onToggleOption && toggles.length);
+  if (activeCommands.length || hasToggles) menu.addSeparator();
+  for (const command of commands) {
+    if (!command.onClick) {
+      if (navigation.rangeMode) menu.addItem(item => item.setTitle(command.title).setDisabled(true));
+      continue;
+    }
+    menu.addItem(item => {
+      item.setTitle(command.title).setIcon(command.icon);
+      item.onClick(() => { onJump?.(command.jump); command.onClick?.(); });
+    });
+  }
+  if (hasToggles) {
+    if (activeCommands.length || commands.length) menu.addSeparator();
+    for (const toggle of toggles) {
+      menu.addItem(item => {
+        item.setTitle(toggle.label).setIcon(OUTPUT_OPTION_ICONS[toggle.key]).setChecked(toggle.checked).onClick(() => { void navigation.onToggleOption?.(toggle.key, !toggle.checked); });
+      });
+    }
+  }
+  menu.showAtMouseEvent(event);
+}

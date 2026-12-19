@@ -1,15 +1,18 @@
 import { Component, ItemView, MarkdownRenderer, Notice, type WorkspaceLeaf } from 'obsidian';
 import { parseHadithReferences, parseQuranReference } from '../parsing/references';
-import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference, TafsirDefinition } from '../domain/models';
+import type { CollectionDefinition, HadithReference, OutputOptions, QuranReference, TafsirDefinition, TranslationDefinition } from '../domain/models';
 import type { PreviewNavigation, PreviewTarget } from './modals';
 import { setButtonIcon } from './icons';
 import { installViewAccessKeys } from './access-keys';
 import { CoalescingRenderQueue } from './render-queue';
 import { createButton, errorText, normalizeRangeInput } from './ui';
 import {
-  populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane, setTafsirSelectorsUnavailable, type ProviderReferenceState,
+  populateQuranTranslationOptions, populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane,
+  setQuranTranslationSelectorsUnavailable, setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
 import { createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { PreviewGestureController } from './preview-gestures';
+import { showPreviewContextMenu } from './preview-menu';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 export interface AllInOneViewState { tab:'quran'|'hadith'; surah:number; ayah:string; book:string; reference:string; }
@@ -19,8 +22,9 @@ export interface AllInOneViewHost {
   saveQuranOptions(options:OutputOptions):Promise<void>; saveHadithOptions(options:OutputOptions):Promise<void>;
   quranProviders():ReadonlyArray<{id:string;name:string}>; hadithProviders():ReadonlyArray<{id:string;name:string}>;
   tafsirProviders():ReadonlyArray<{id:string;name:string}>; quranProviderId():string; hadithProviderId():string; quranLanguage():string;
-  hadithLanguage():string; tafsirProviderId():string; tafsirId():string; tafsirLanguage():string;
+  quranTranslationId():string; hadithLanguage():string; tafsirProviderId():string; tafsirId():string; tafsirLanguage():string;
   quranFootnotesSupported():boolean; debugMode():boolean; accessKeysEnabled():boolean; copyBehavior():CopyBehavior; setQuranProvider(id:string):Promise<void>;
+  setQuranTranslation(language:string,translationId:string):Promise<void>; listQuranTranslations(providerId:string,signal:AbortSignal):Promise<TranslationDefinition[]>;
   setHadithProvider(id:string):Promise<void>; setTafsirProvider(id:string):Promise<void>;
   setTafsirLanguage(id:string,language:string):Promise<void>; listTafsirs(providerId:string,signal:AbortSignal):Promise<TafsirDefinition[]>;
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>; hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
@@ -34,11 +38,15 @@ export class AllInOneView extends ItemView {
   private collections:CollectionDefinition[]=[]; private collectionsLoaded=false; private collectionsAbort?:AbortController;
   private quranPane?:HTMLElement; private hadithPane?:HTMLElement; private surahSelect?:HTMLSelectElement; private ayahInput?:HTMLInputElement;
   private collectionSelect?:HTMLSelectElement; private referenceInput?:HTMLInputElement; private errorEl?:HTMLElement; private fetchButton?:HTMLButtonElement;
-  private readonly providerReference:ProviderReferenceState={toggle:false,userChanged:false}; private tafsirLanguageToken=0;
+  private readonly providerReference:ProviderReferenceState={toggle:false,userChanged:false}; private tafsirLanguageToken=0; private quranLanguageToken=0;
   private preview?:PreviewElements; private renderedView=true; private renderComponent=new Component();
   private readonly renderQueue=new CoalescingRenderQueue(()=>this.renderRendered(),error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error));
   private renderGeneration=0; private fetchGeneration=0; private closed=false; private markdown='';
-  private previewNavigation:PreviewNavigation={}; private destroyAccessKeys?:()=>void;
+  private previewNavigation:PreviewNavigation={}; private pendingPreviewScroll:'top'|'bottom'|null=null; private destroyAccessKeys?:()=>void;
+  private readonly previewGestures=new PreviewGestureController({
+    navigation:()=>this.previewNavigation,
+    onNavigate:direction=>{ this.pendingPreviewScroll=direction==='previous'?'top':'bottom'; },
+  });
   constructor(leaf:WorkspaceLeaf, private readonly host:AllInOneViewHost){
     super(leaf); this.initialState=host.getState(); this.tab=this.initialState.tab; this.quranOptions={...host.quranOptions()}; this.hadithOptions={...host.hadithOptions()}; }
   override getViewType():string { return ALL_IN_ONE_VIEW_TYPE; }
@@ -50,7 +58,7 @@ export class AllInOneView extends ItemView {
     await this.loadCollections(); }
   protected override async onClose():Promise<void>{
     // Invalidate in-flight fetches and renders before tearing down.
-    this.closed=true; this.fetchGeneration++; this.renderGeneration++; this.destroyAccessKeys?.(); this.destroyAccessKeys=undefined;
+    this.closed=true; this.fetchGeneration++; this.renderGeneration++; this.previewGestures.detach(); this.destroyAccessKeys?.(); this.destroyAccessKeys=undefined;
     this.collectionsAbort?.abort(); this.renderComponent.unload(); this.contentEl.empty(); }
   private renderShell():void{
     const controls=this.contentEl.createDiv({cls:'qhf-aio-controls'}); const tabs=controls.createDiv({cls:'qhf-tabs'});
@@ -73,7 +81,9 @@ export class AllInOneView extends ItemView {
       footnotesSupported:this.host.quranFootnotesSupported(), debugMode:this.host.debugMode(), initialSurah:this.surahSelect?.value ?? String(this.initialState.surah),
       initialAyah:this.ayahInput?.value ?? this.initialState.ayah, persist:()=>this.saveQuranOptions(),
       onProviderChange:value=>{void this.changeProvider('quran',value);}, onTafsirProviderChange:value=>{void this.changeTafsirProvider(value);},
-      loadTafsirOptions:(book,language)=>{void this.loadTafsirOptions(book,language);}, }); this.surahSelect=elements.surahSelect; this.ayahInput=elements.ayahInput;
+      loadTafsirOptions:(book,language)=>{void this.loadTafsirOptions(book,language);},
+      loadQuranTranslations:(languageSelect,translationSelect,onSelect)=>{void this.loadQuranTranslations(languageSelect,translationSelect,onSelect);},
+      onTranslationChange:translation=>{void this.changeQuranTranslation(translation);}, }); this.surahSelect=elements.surahSelect; this.ayahInput=elements.ayahInput;
   }
   private renderHadithPane():void{
     if(!this.hadithPane)return;
@@ -92,6 +102,24 @@ export class AllInOneView extends ItemView {
     this.errorEl?.empty();
     try{ await this.host.setTafsirProvider(id); this.clearPreview(); this.renderQuranPane(); }
     catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Tafsir provider.')); }
+  }
+  private async loadQuranTranslations(
+    languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement, onSelect:(translation:TranslationDefinition)=>void,
+  ):Promise<void>{
+    const providerId=this.host.quranProviderId(); const token=++this.quranLanguageToken;
+    try{
+      const translations=await this.host.listQuranTranslations(providerId,new AbortController().signal);
+      if(token!==this.quranLanguageToken || !languageSelect.isConnected || !translationSelect.isConnected || providerId!==this.host.quranProviderId()) return;
+      populateQuranTranslationOptions(languageSelect,translationSelect,translations,this.host.quranLanguage(),this.host.quranTranslationId(),onSelect);
+    }catch{
+      if(token===this.quranLanguageToken && languageSelect.isConnected && translationSelect.isConnected){
+        setQuranTranslationSelectorsUnavailable(languageSelect,translationSelect); }
+    }
+  }
+  private async changeQuranTranslation(translation:TranslationDefinition):Promise<void>{
+    this.errorEl?.empty();
+    try{ await this.host.setQuranTranslation(translation.language,translation.id); }
+    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
   }
   private async loadTafsirOptions(bookSelect:HTMLSelectElement,languageSelect:HTMLSelectElement):Promise<void>{
     const providerId=this.host.tafsirProviderId(); const token=++this.tafsirLanguageToken;
@@ -141,12 +169,14 @@ export class AllInOneView extends ItemView {
         getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5, onBack:()=>{this.previewNavigation.onBack?.();},
         onCopy:action=>{void this.copyMarkdown(action.clean);}, onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
         copyTitle, getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
-      }, }); this.preview=preview; this.syncNavigation(); syncPreviewCopyControls(preview,behavior); this.updatePreviewActions();
+      }, }); this.preview=preview; this.previewGestures.attach(preview.textarea,preview.renderedEl);
+    preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
+    this.syncNavigation(); syncPreviewCopyControls(preview,behavior); this.updatePreviewActions();
     if(this.renderedView) void this.setRenderedView(true); }
   private applyMarkdown(markdown:string):void{
     if(this.closed || markdown===this.markdown) return; this.markdown=markdown;
     if(this.preview){ this.preview.textarea.value=markdown; this.preview.textarea.scrollTop=0; }
-    if(this.renderedView) void this.renderQueue.request(); this.updatePreviewActions(); }
+    if(this.renderedView) void this.renderQueue.request(); else this.applyPendingPreviewScroll(); this.updatePreviewActions(); }
   private applyNavigation(navigation:PreviewNavigation):void{
     if(this.closed) return; this.previewNavigation=navigation;
     if(this.preview) this.preview.goToInput.value=navigation.currentReference ?? ''; this.syncNavigation(); }
@@ -155,8 +185,8 @@ export class AllInOneView extends ItemView {
     if(!this.preview) return; const enabled=this.markdown.length>0; this.preview.insertButton.disabled=!enabled; this.preview.copyButton.disabled=!enabled; this.preview.copyCleanButton.disabled=!enabled; }
   private clearPreview():void{
     // Any render already in flight belongs to the cleared content.
-    this.renderGeneration++; this.markdown='';
-    if(this.preview){ this.preview.textarea.value=''; this.preview.goToInput.value=''; this.preview.renderedEl.empty(); }
+    this.renderGeneration++; this.markdown=''; this.pendingPreviewScroll=null;
+    if(this.preview){ this.preview.textarea.value=''; this.preview.textarea.scrollTop=0; this.preview.goToInput.value=''; this.preview.renderedEl.empty(); this.preview.renderedEl.scrollTop=0; }
     this.previewNavigation={}; this.syncNavigation(); this.updatePreviewActions();
     if(this.tab==='quran') this.ayahInput?.focus(); else this.referenceInput?.focus(); }
   private async setRenderedView(value:boolean):Promise<void>{
@@ -172,7 +202,31 @@ export class AllInOneView extends ItemView {
     try{ await MarkdownRenderer.render(this.app,markdown,container,'',component); }
     finally{ previous.unload(); }
     if(generation!==this.renderGeneration){ if(this.renderComponent===component) container.empty(); }
+    else this.applyPendingPreviewScroll();
   }
+  private applyPendingPreviewScroll():void{
+    const position=this.pendingPreviewScroll;
+    if(!position) return; this.pendingPreviewScroll=null;
+    window.requestAnimationFrame(()=>{
+      if(this.closed || !this.preview) return;
+      const target=this.renderedView ? this.preview.renderedEl : this.preview.textarea;
+      target.scrollTop=position==='top' ? 0 : target.scrollHeight;
+    }); }
+  private async copyText(text:string,message:string):Promise<void>{
+    try{
+      if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
+      await navigator.clipboard.writeText(text); new Notice(message);
+    }catch{ new Notice('Could not copy to clipboard.'); }
+  }
+  private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
+    const preview=this.preview; if(!preview) return;
+    showPreviewContextMenu({
+      event, markdown:preview.textarea.value, renderedView:this.renderedView,
+      textarea:preview.textarea, renderedEl:preview.renderedEl, navigation:this.previewNavigation,
+      copyText:(text,message)=>{void this.copyText(text,message);},
+      onJump:position=>{this.pendingPreviewScroll=position;},
+    });
+  };
   private async copyMarkdown(clean:boolean):Promise<void>{
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');

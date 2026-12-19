@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0
+
+- Added a preview right-click context menu in the preview modal and All-in-one workspace preview. The first **Copy** item copies a link, the top-level callout under the cursor, or the whole preview; range fetches show **Decrement Start**, **Increment Start**, **Decrement End**, and **Increment End**, single-callout fetches show **Previous** and **Next**, and output-option checkboxes refetch the current reference with the toggled choice.
+- Added optional **Preview scroll/swipe gestures** under **Settings → General**, off by default. When enabled, extra options appear: **Top scroll/swipe fetch** (on by default), **Bottom scroll/swipe fetch** (off by default because it can cause annoyances if the user doesn’t know how this feature works), and **Maintain range length** (off by default, shifting both range ends together). Wheel bursts fetch only when they start at an edge, swipes trigger only on finger release, and the gestures work in both the preview modal and the All-in-one workspace tab preview.
+- Added **Translation language** and **Translation book** selectors to the Quran tab of the All-in-one fetcher; choices save as the Quran translation settings used by future fetches.
+- Added SVG icons to output options, their dropdown settings, preview context-menu output toggles, and every settings row across the settings tabs.
+- Improved narrow and touch layouts with responsive icon-only preview buttons, horizontally scrollable settings tabs, and a taller mobile All-in-one preview with extra bottom space above Obsidian’s bottom bar.
+- Kept the **All-in-one fetcher** dialog command visible in the command palette when no note is open, like **Fetch Quran** and **Fetch Hadith**; it asks you to open a note when run.
+- Fixed open settings controls losing their live settings objects after saving.
+- Renamed the **Sunnah.com** provider display label to **Sunnah.com (1st Dec 2026 snapshot)**.
+- Sped up preview callout lookup on large previews with cached callout parsing and binary-search offset lookup.
+
 ## 2.3.4
 
 - Fixed Quick Lens highlighting in Reading view. Obsidian passes rendered Markdown elements detached from the page, so the plugin now waits until those elements are attached before registering them. Recognized references are highlighted again in Reading view, including ranges such as `Bqr:100-120` and text split across rendered inline segments.
