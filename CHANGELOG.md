@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1
+
+- Added a **Hadith translation** selector to the Hadith tab of the All-in-one fetcher. Choosing a translation updates the saved Hadith translation language and edition for future fetches, in both the All-in-one dialog and workspace tab.
+
 ## 2.4.0
 
 - Added a preview right-click context menu in the preview modal and All-in-one workspace preview. The first **Copy** item copies a link, the top-level callout under the cursor, or the whole preview; range fetches show **Decrement Start**, **Increment Start**, **Decrement End**, and **Increment End**, single-callout fetches show **Previous** and **Next**, and output-option checkboxes refetch the current reference with the toggled choice.

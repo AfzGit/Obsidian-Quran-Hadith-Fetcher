@@ -21,6 +21,33 @@ export function setTafsirSelectorsUnavailable(bookSelect:HTMLSelectElement, lang
   bookSelect.replaceChildren(new Option('Unavailable','')); languageSelect.replaceChildren(new Option('Unavailable','')); }
 export function setQuranTranslationSelectorsUnavailable(languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement):void {
   languageSelect.replaceChildren(new Option('Unavailable','')); translationSelect.replaceChildren(new Option('Unavailable','')); }
+export function setHadithTranslationSelectorsUnavailable(translationSelect:HTMLSelectElement):void {
+  translationSelect.replaceChildren(new Option('Unavailable','')); }
+/** Fill the Hadith translation dropdown and wire its change event. */
+export function populateHadithTranslationOptions(
+  translationSelect:HTMLSelectElement, translations:readonly TranslationDefinition[],
+  currentLanguage:string, currentTranslationId:string, onSelect:(translation:TranslationDefinition)=>void,
+):void {
+  if(!translations.length){ setHadithTranslationSelectorsUnavailable(translationSelect); return; }
+  const currentLower=currentLanguage.toLowerCase();
+  const chosen=translations.find(translation=>translation.id===currentTranslationId && translation.language.toLowerCase()===currentLower)
+    ?? translations.find(translation=>translation.id===currentTranslationId)
+    ?? translations.find(translation=>translation.language.toLowerCase()===currentLower)
+    ?? translations.find(translation=>translation.id==='eng') ?? translations[0]!;
+  const optionValue=(translation:TranslationDefinition):string=>`${translation.language.toLowerCase()}\u0000${translation.id}`;
+  translationSelect.replaceChildren(...translations.map(translation=>{
+    const languageLabel=languageName(translation.language);
+    const label=translation.name===languageLabel ? languageLabel : `${languageLabel} — ${translation.name}`;
+    return new Option(label,optionValue(translation));
+  }));
+  translationSelect.value=optionValue(chosen);
+  translationSelect.onchange=()=>{
+    const [language,id]=translationSelect.value.split('\u0000');
+    const item=translations.find(translation=>translation.id===id && translation.language.toLowerCase()===language);
+    if(item) onSelect(item);
+  };
+  if(chosen.id!==currentTranslationId || chosen.language.toLowerCase()!==currentLower) onSelect(chosen);
+}
 /** Fill the Quran translation language and book dropdowns and wire their change events. */
 export function populateQuranTranslationOptions(
   languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement, translations:readonly TranslationDefinition[],
@@ -171,7 +198,9 @@ export interface HadithPaneConfig {
   pane:HTMLElement; options:OutputOptions; providers:readonly ProviderOption[]; providerId:string; language:string;
   initialBook:string|undefined; initialReference:string; collections:CollectionDefinition[]; emptyMessage?:string;
   capabilities:HadithCapabilities; providerReference:ProviderReferenceState; resetProviderReferenceUserChanged?:boolean;
-  providerReferenceDefault:()=>boolean; debugMode:boolean; persist:()=>void; onProviderChange:(id:string)=>void; }
+  providerReferenceDefault:()=>boolean; debugMode:boolean; persist:()=>void; onProviderChange:(id:string)=>void;
+  loadHadithTranslations:(translationSelect:HTMLSelectElement,onSelect:(translation:TranslationDefinition)=>void)=>void|Promise<void>;
+  onTranslationChange:(translation:TranslationDefinition)=>void; }
 export interface HadithPaneElements { collectionSelect?:HTMLSelectElement; referenceInput?:HTMLInputElement; }
 export function renderHadithPane(config:HadithPaneConfig):HadithPaneElements {
   const {pane,options,collections,capabilities,providerReference}=config; pane.empty();
@@ -191,6 +220,10 @@ export function renderHadithPane(config:HadithPaneConfig):HadithPaneElements {
   createSetting(pane,'Reference',{icon:'hash'}).addText(input=>{
     referenceInput=input.inputEl; input.setPlaceholder('e.g. 1, 5, 10-15').setValue(config.initialReference); referenceInput.inputMode='text';
   });
+  let translationSelect!:HTMLSelectElement;
+  createSetting(pane,'Hadith translation',{icon:'languages'}).addDropdown(dropdown=>{
+    translationSelect=dropdown.selectEl; translationSelect.replaceChildren(new Option('Loading…',''));
+  });
   if(capabilities.providerReference){
     if(config.resetProviderReferenceUserChanged!==false) providerReference.userChanged=false; providerReference.toggle=capabilities.providerReferenceDefault;
     providerReference.setting=createSetting(pane,'Use in-book reference',{icon:'hash',desc:"Use the provider's internal Sahih Muslim numbering."});
@@ -202,10 +235,14 @@ export function renderHadithPane(config:HadithPaneConfig):HadithPaneElements {
     }); collectionSelect.onchange=()=>syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault);
     syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault);
   } else resetProviderReferenceState(providerReference);
-  const toggle=(name:string, get:()=>boolean, set:(value:boolean)=>void, icon?:IconName):void=>{
-    addToggle(pane,name,get(),value=>{ set(value); config.persist(); },icon ? {icon} : {});
+  const toggle=(name:string, get:()=>boolean, set:(value:boolean)=>void, icon?:IconName):Setting=>{
+    return addToggle(pane,name,get(),value=>{ set(value); config.persist(); },icon ? {icon} : {});
   };
   if(capabilities.arabic) toggle('Arabic text',()=>options.arabic,value=>{options.arabic=value;},OUTPUT_OPTION_ICONS.arabic);
-  else options.arabic=false; toggle(languageTextLabel(config.language),()=>options.english,value=>{options.english=value;},OUTPUT_OPTION_ICONS.english);
+  else options.arabic=false; const translationToggle=toggle(languageTextLabel(config.language),()=>options.english,value=>{options.english=value;},OUTPUT_OPTION_ICONS.english);
   if(capabilities.grading) toggle('Grading',()=>options.grading,value=>{options.grading=value;},OUTPUT_OPTION_ICONS.grading); toggle('Insert link',()=>options.link,value=>{options.link=value;},OUTPUT_OPTION_ICONS.link);
-  if(config.debugMode) toggle('Debug text',()=>options.debugText,value=>{options.debugText=value;},OUTPUT_OPTION_ICONS.debugText); return {collectionSelect,referenceInput}; }
+  if(config.debugMode) toggle('Debug text',()=>options.debugText,value=>{options.debugText=value;},OUTPUT_OPTION_ICONS.debugText);
+  void config.loadHadithTranslations(translationSelect,translation=>{
+    updateSettingName(translationToggle,languageTextLabel(translation.language)); config.onTranslationChange(translation);
+  });
+  return {collectionSelect,referenceInput}; }

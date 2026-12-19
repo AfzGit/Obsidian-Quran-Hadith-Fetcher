@@ -10,10 +10,11 @@ choice, preview shortcuts, and how offline datasets are published. The
 Quran and Hadith providers are selected independently in
 **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher
 also lets you change the Quran, Hadith, and Tafsir providers directly from its
-Quran or Hadith tab, and the Quran tab includes **Translation language** and
-**Translation book** selectors that update the saved Quran translation choice
-for the selected provider. Available translations and collections depend on the
-selected provider. **Set Quran content provider** marks providers with a **⬇️**
+Quran or Hadith tab, the Quran tab includes **Translation language** and
+**Translation book** selectors, and the Hadith tab includes a **Hadith
+translation** selector. These update the saved translation choices for the
+selected provider and apply to future fetches. Available translations and
+collections depend on the selected provider. **Set Quran content provider** marks providers with a **⬇️**
 when every published Quran dataset for that provider is installed, or **~⬇️**
 when only some of them are.
 
@@ -342,7 +343,8 @@ copies a link when opened over one, otherwise a level 1 callout, or the full
 preview; see the context-menu details below. The **All-in-one fetcher** commands show these controls
 together with the Quran or Hadith book and reference inputs, either in a
 dialog or in a workspace tab. Both versions include **Translation language**
-and **Translation book** selectors in the Quran tab, plus **Tafsir provider**,
+and **Translation book** selectors in the Quran tab and a **Hadith
+translation** selector in the Hadith tab, plus **Tafsir provider**,
 **Tafsir book**, and **Tafsir language** selectors below the Ayah input for
 choosing the source, work, and language used when the Tafsir option is enabled;
 the Tafsir selectors are hidden while Tafsir is off. Each output option and its

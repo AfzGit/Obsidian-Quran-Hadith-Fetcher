@@ -24,8 +24,9 @@ import {
   PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, modalActions, normalizeRangeInput, progressPercent, progressText,
 } from './ui';
 import {
-  populateQuranTranslationOptions, populateTafsirOptions, renderHadithPane as buildHadithPane, renderQuranPane as buildQuranPane,
-  setQuranTranslationSelectorsUnavailable, setTafsirSelectorsUnavailable, type ProviderReferenceState,
+  populateHadithTranslationOptions, populateQuranTranslationOptions, populateTafsirOptions, renderHadithPane as buildHadithPane,
+  renderQuranPane as buildQuranPane, setHadithTranslationSelectorsUnavailable, setQuranTranslationSelectorsUnavailable,
+  setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
 import { createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
 import { PreviewGestureController } from './preview-gestures';
@@ -209,18 +210,20 @@ export interface AllInOneProviderOption { id:string; name:string; }
 export interface AllInOneProviderState {
   collections?:CollectionDefinition[]; hadithArabicAvailable?:boolean; hadithGradingAvailable?:boolean;
   providerReferenceAvailable?:boolean; providerReferenceDefault?:boolean; quranFootnotesAvailable?:boolean;
-  quranLanguage?:string; quranTranslation?:string; }
+  quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; hadithTranslation?:string; }
 export interface AllInOneOptions {
   quranOptions:OutputOptions; hadithOptions:OutputOptions; collections:CollectionDefinition[];
   hadithArabicAvailable:boolean; hadithGradingAvailable:boolean; providerReferenceAvailable:boolean;
   providerReferenceDefault:boolean; quranProviders:AllInOneProviderOption[]; hadithProviders:AllInOneProviderOption[];
   tafsirProviders:AllInOneProviderOption[]; quranProvider:string; hadithProvider:string;
-  quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
+  quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; hadithTranslation?:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranFootnotesAvailable:boolean; debugMode:boolean; initialTab:'quran'|'hadith'; initialSurah?:number; initialAyah?:string; initialBook?:string; initialReference?:string;
   onSaveState?:(state:{tab:'quran'|'hadith';surah:number;ayah:string;book:string;reference:string})=>void|Promise<void>;
   onProviderChange?:(kind:'quran'|'hadith',id:string)=>Promise<AllInOneProviderState>;
   onQuranTranslationChange?:(language:string,translationId:string)=>void|Promise<void>;
   listQuranTranslations?:(providerId:string,signal:AbortSignal)=>Promise<TranslationDefinition[]>;
+  onHadithTranslationChange?:(language:string,translationId:string)=>void|Promise<void>;
+  listHadithTranslations?:(providerId:string,signal:AbortSignal)=>Promise<TranslationDefinition[]>;
   onTafsirProviderChange?:(id:string)=>void|Promise<{tafsirId:string;tafsirLanguage:string}|void>; onTafsirChange?:(id:string,language:string)=>void|Promise<void>;
   listTafsirs?:(providerId:string,signal:AbortSignal)=>Promise<TafsirDefinition[]>; onFetchQuran:(reference:QuranReference,options:OutputOptions)=>void|Promise<void>;
   onFetchHadith:(collection:CollectionDefinition,references:HadithReference[],options:OutputOptions,useProviderReference:boolean)=>void|Promise<void>; onCancel:()=>void; }
@@ -229,8 +232,8 @@ export class AllInOneModal extends PluginModal {
   private tab:'quran'|'hadith'; private readonly quranOptions:OutputOptions; private readonly hadithOptions:OutputOptions;
   private collections:CollectionDefinition[]; private hadithArabicAvailable:boolean; private hadithGradingAvailable:boolean;
   private providerReferenceAvailable:boolean; private providerReferenceDefault:boolean;
-  private quranProvider:string; private quranLanguage:string; private quranTranslation:string; private hadithProvider:string; private tafsirProvider:string; private tafsirId:string; private tafsirLanguage:string;
-  private tafsirLanguageToken=0; private quranLanguageToken=0; private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
+  private quranProvider:string; private quranLanguage:string; private quranTranslation:string; private hadithProvider:string; private hadithLanguage:string; private hadithTranslation:string; private tafsirProvider:string; private tafsirId:string; private tafsirLanguage:string;
+  private tafsirLanguageToken=0; private quranLanguageToken=0; private hadithLanguageToken=0; private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
   private quranFootnotesAvailable:boolean; private debugMode:boolean;
   private quranPane!:HTMLElement; private hadithPane!:HTMLElement; private surahSelect!:HTMLSelectElement; private ayahInput!:HTMLInputElement;
   private collectionSelect!:HTMLSelectElement; private referenceInput!:HTMLInputElement;
@@ -240,6 +243,7 @@ export class AllInOneModal extends PluginModal {
     this.hadithArabicAvailable=config.hadithArabicAvailable; this.hadithGradingAvailable=config.hadithGradingAvailable;
     this.providerReferenceAvailable=config.providerReferenceAvailable; this.providerReferenceDefault=config.providerReferenceDefault;
     this.quranProvider=config.quranProvider; this.quranLanguage=config.quranLanguage ?? 'en'; this.quranTranslation=config.quranTranslation ?? ''; this.hadithProvider=config.hadithProvider;
+    this.hadithLanguage=config.hadithLanguage ?? 'en'; this.hadithTranslation=config.hadithTranslation ?? '';
     this.tafsirProvider=config.tafsirProvider; this.tafsirId=config.tafsirId; this.tafsirLanguage=config.tafsirLanguage;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable; this.debugMode=config.debugMode; }
   override onOpen():void{
@@ -287,13 +291,32 @@ export class AllInOneModal extends PluginModal {
   }
   private renderHadithPane():void{
     const elements=buildHadithPane({
-      pane:this.hadithPane, options:this.hadithOptions, providers:this.config.hadithProviders, providerId:this.hadithProvider, language:this.config.hadithLanguage ?? 'en',
+      pane:this.hadithPane, options:this.hadithOptions, providers:this.config.hadithProviders, providerId:this.hadithProvider, language:this.hadithLanguage,
       initialBook:this.collectionSelect?.value ?? this.config.initialBook, initialReference:this.referenceInput?.value ?? this.config.initialReference ?? '1',
       collections:this.collections,
       capabilities:{arabic:this.hadithArabicAvailable,grading:this.hadithGradingAvailable,providerReference:this.providerReferenceAvailable,providerReferenceDefault:this.providerReferenceDefault},
       providerReference:this.providerReference, resetProviderReferenceUserChanged:false, providerReferenceDefault:()=>this.providerReferenceDefault,
       debugMode:this.debugMode, persist:()=>{}, onProviderChange:value=>{void this.changeProvider('hadith',value);},
+      loadHadithTranslations:(translationSelect,onSelect)=>{void this.loadHadithTranslations(translationSelect,onSelect);},
+      onTranslationChange:translation=>{void this.changeHadithTranslation(translation);},
     }); this.collectionSelect=elements.collectionSelect!; this.referenceInput=elements.referenceInput!; }
+  private async loadHadithTranslations(
+    translationSelect:HTMLSelectElement, onSelect:(translation:TranslationDefinition)=>void,
+  ):Promise<void>{
+    const providerId=this.hadithProvider; const token=++this.hadithLanguageToken;
+    try{
+      const translations=await this.config.listHadithTranslations?.(providerId,new AbortController().signal) ?? [];
+      if(token!==this.hadithLanguageToken || !translationSelect.isConnected || providerId!==this.hadithProvider) return;
+      populateHadithTranslationOptions(translationSelect,translations,this.hadithLanguage,this.hadithTranslation,onSelect);
+    }catch{
+      if(token===this.hadithLanguageToken && translationSelect.isConnected) setHadithTranslationSelectorsUnavailable(translationSelect);
+    }
+  }
+  private async changeHadithTranslation(translation:TranslationDefinition):Promise<void>{
+    this.errorEl?.empty(); this.hadithLanguage=translation.language; this.hadithTranslation=translation.id;
+    try{ await this.config.onHadithTranslationChange?.(translation.language,translation.id); }
+    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Hadith translation.')); }
+  }
   private async changeTafsirProvider(id:string):Promise<void>{
     const token=++this.tafsirProviderToken; this.errorEl?.empty();
     try{
@@ -334,7 +357,11 @@ export class AllInOneModal extends PluginModal {
         if(typeof state?.quranLanguage==='string') this.quranLanguage=state.quranLanguage;
         if(typeof state?.quranTranslation==='string') this.quranTranslation=state.quranTranslation;
         if(!this.quranFootnotesAvailable) this.quranOptions.quranFootnotes=false; this.renderQuranPane();
-      }else{ this.hadithProvider=id; this.renderHadithPane(); }
+      }else{
+        this.hadithProvider=id;
+        if(typeof state?.hadithLanguage==='string') this.hadithLanguage=state.hadithLanguage;
+        if(typeof state?.hadithTranslation==='string') this.hadithTranslation=state.hadithTranslation;
+        this.renderHadithPane(); }
     }catch(error){
       if(token!==current()) return; this.errorEl?.setText(errorText(error,'Could not change the provider.')); }
   }
