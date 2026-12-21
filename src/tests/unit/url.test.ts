@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl } from '../../core/url';
+import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, providerDisplayLabel } from '../../core/url';
 
 
 test('Quran Unlocked source URL can use a selected translation',()=>{
@@ -18,6 +18,11 @@ test('Quran Unlocked range URL includes the ending ayah',()=>{
 
 test('Quran Unlocked range URL matches the public site route exactly',()=>{
   assert.equal(makeQuranUrl('quran-unlocked','',2,75,80,'hilali-khan'),'https://quran.islamunlocked.com/quran/en-hilali-khan/quran:2:75-80');
+});
+
+test('provider picker labels show the project address without the URL scheme',()=>{
+  assert.equal(providerDisplayLabel('hadith-api','https://github.com/fawazahmed0/hadith-api'),'hadith-api (github.com/fawazahmed0/hadith-api)');
+  assert.equal(providerDisplayLabel('Al Quran Cloud','https://alquran.cloud'),'Al Quran Cloud (alquran.cloud)');
 });
 
 test('Hadith destination URLs use canonical references',()=>{

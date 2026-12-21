@@ -45,7 +45,7 @@ test('Quick Lens settings defaults, validation, and option combinations', () => 
   for (const action of ['preview', 'insert']) assert.equal(isQuickLensAction(action), true);
   assert.equal(isQuickLensModifier('other'), false);
   assert.equal(isQuickLensAction('other'), false);
-  assert.ok(COMMAND_DEFINITIONS.some(command => command.id === 'toggle-quick-lens' && command.name === 'Toggle Quick Lens Lookup' && command.defaultEnabled));
+  assert.ok(COMMAND_DEFINITIONS.some(command => command.id === 'toggle-quick-lens' && command.name === 'Quick Lens: Toggle Quick Lens Lookup' && command.defaultEnabled));
 });
 
 test('Quick Lens hides Action for Only by command and Alt + Ctrl and uses Preview', () => {

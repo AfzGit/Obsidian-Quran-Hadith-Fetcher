@@ -241,7 +241,7 @@ Several Hadith providers can read a complete book from `OfflineDatabaseStore` be
 
 ### Selected references
 
-`Fetch and Preview the Selected References` and `Directly Fetch and Insert Selected References` read the editor selection (or the current line when nothing is selected), scan each line with `parsing/selection-references.ts`, deduplicate references, validate them, and fetch Qur'an and Hadith entries with the saved last output options. Results keep the original reference order. The preview command combines every callout and disables navigation controls when both kinds are present; the direct command plans replace-line or insert-below edits for reference-only and text-containing lines respectively. Invalid or failed references produce error callouts and notifications without stopping other references. See `docs/selected-references.md` for user-facing syntax and insertion rules.
+`Quick Lens: Fetch and Preview the Selected References` and `Quick Lens: Directly Fetch and Insert Selected References` read the editor selection (or the current line when nothing is selected), scan each line with `parsing/selection-references.ts`, deduplicate references, validate them, and fetch Qur'an and Hadith entries with the saved last output options. Results keep the original reference order. The preview command combines every callout and disables navigation controls when both kinds are present; the direct command plans replace-line or insert-below edits for reference-only and text-containing lines respectively. Invalid or failed references produce error callouts and notifications without stopping other references. See `docs/selected-references.md` for user-facing syntax and insertion rules.
 
 ### All-in-one fetcher
 

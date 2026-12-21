@@ -11,7 +11,7 @@ import { collectTopLevelCalloutBlocks } from './core/preview-callouts';
 import { debugLog, debugSourceLines, prependDebugCallout as formatDebugCallout, setDebugLoggingEnabled, type DebugSourceStatus } from './core/debug';
 import type { FetchSourceEvent, HadithProvider } from './domain/provider';
 import { normalizeBlessing, normalizeStandaloneRa, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, transformFetchedQuranAyah } from './core/normalization';
-import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, QURAN_WEBSITES, validateTemplate } from './core/url';
+import { buildHadithSourceUrl, hadithLinkDestinationForReference, makeQuranUrl, providerDisplayLabel, QURAN_WEBSITES, validateTemplate } from './core/url';
 import { fetchHadithReferencesWithMisses, expandHadithReferences, assertHadithFetchLimit, countHadithReferences, type HadithFetchOutcome } from './core/hadith-references';
 import { formatHadithFailureCallout, formatHadithFetchPlaceholder, formatMissingHadithCallouts } from './core/hadith-errors';
 import { parseHadithReferences, parseQuranReference } from './parsing/references';
@@ -623,6 +623,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         new Notice(this.pluginSettings.textConversionsEnabled ? 'Text conversions enabled.' : 'Text conversions disabled.');
         return;
       }
+      case 'toggle-debug-mode': {
+        this.pluginSettings.debugMode=!this.pluginSettings.debugMode; setDebugLoggingEnabled(this.pluginSettings.debugMode); await this.saveSettings();
+        new Notice(this.pluginSettings.debugMode ? 'Debug mode enabled.' : 'Debug mode disabled.');
+        return;
+      }
     }
   }
   private async pickProvider(kind:'quran'|'hadith'|'tafsir'):Promise<void> {
@@ -631,7 +636,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const downloadState=kind==='quran' ? await this.quranProviderDownloadState() : new Map<string,'full'|'partial'>();
     const badge=(id:string):string=>downloadState.get(id)==='full'?' ⬇️':downloadState.get(id)==='partial'?' ~⬇️':'';
     const title=kind==='quran' ? 'Select Quran content provider' : kind==='hadith' ? 'Select Hadith content provider' : 'Select Tafsir provider';
-    this.showChoice(`${kind}-provider`,providers,p=>`${p.id===current?'🚩 ':''}${p.name}${kind==='quran'?badge(p.id):''} — URL: ${p.url}`,async p=>{
+    this.showChoice(`${kind}-provider`,providers,p=>`${p.id===current?'🚩 ':''}${providerDisplayLabel(`${p.name}${kind==='quran'?badge(p.id):''}`, p.url)}`,async p=>{
       if(kind==='quran') await this.setQuranProvider(p.id); else if(kind==='hadith') await this.setHadithProvider(p.id); else await this.setTafsirProvider(p.id);
     },title);
   }
@@ -1362,7 +1367,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     status.setAttr('aria-label',active ? 'Quick Lens persistent highlighting is on. Click to turn off.' : 'Quick Lens persistent highlighting');
   }
   private promptDisableQuickLens():void {
-    this.openCommandModal('quick-lens-disable',new ConfirmModal(this.app,'Turn off persistent Quick Lens highlighting?','Persistent highlighting from the Toggle Quick Lens Lookup command is on. Turn it off? Quick Lens Lookup settings stay unchanged.','Turn off',()=>{ this.disableQuickLens(); }));
+    this.openCommandModal('quick-lens-disable',new ConfirmModal(this.app,'Turn off persistent Quick Lens highlighting?','Persistent highlighting from the Quick Lens: Toggle Quick Lens Lookup command is on. Turn it off? Quick Lens Lookup settings stay unchanged.','Turn off',()=>{ this.disableQuickLens(); }));
   }
   private disableQuickLens():void {
     this.quickLensToggled=false;

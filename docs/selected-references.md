@@ -4,12 +4,12 @@ Two commands read the current selection (or the current line when nothing is
 selected), find every Qur'an and Hadith reference in it, and fetch them using
 your saved output options:
 
-- **Fetch and Preview the Selected References** — opens one preview containing
+- **Quick Lens: Fetch and Preview the Selected References** — opens one preview containing
   every fetched reference in its original order. Previous/Next, range
   controls, Go to, and Back are available when every recognised reference is
   of one kind. If both Qur'an and Hadith are involved, those navigation
   controls are disabled while Copy and Insert remain available.
-- **Directly Fetch and Insert Selected References** — performs the same fetch
+- **Quick Lens: Directly Fetch and Insert Selected References** — performs the same fetch
   and inserts the callouts into the note immediately, following the insertion
   rules below. No preview is shown.
 

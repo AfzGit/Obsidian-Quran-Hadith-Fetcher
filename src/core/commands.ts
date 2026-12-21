@@ -1,9 +1,9 @@
 export const COMMAND_DEFINITIONS = [
   { id:'fetch-quran', name:'Fetch Quran', defaultEnabled:true },
   { id:'fetch-hadith', name:'Fetch Hadith', defaultEnabled:true },
-  { id:'fetch-selected-preview', name:'Fetch and Preview the Selected References', defaultEnabled:true },
-  { id:'fetch-selected-insert', name:'Directly Fetch and Insert Selected References', defaultEnabled:true },
-  { id:'toggle-quick-lens', name:'Toggle Quick Lens Lookup', defaultEnabled:true },
+  { id:'fetch-selected-preview', name:'Quick Lens: Fetch and Preview the Selected References', defaultEnabled:true },
+  { id:'fetch-selected-insert', name:'Quick Lens: Directly Fetch and Insert Selected References', defaultEnabled:true },
+  { id:'toggle-quick-lens', name:'Quick Lens: Toggle Quick Lens Lookup', defaultEnabled:true },
   { id:'all-in-one', name:'All-in-one fetcher', defaultEnabled:true },
   { id:'all-in-one-tab', name:'Open All-in-one fetcher in a new tab', defaultEnabled:true },
   { id:'set-quran-provider', name:'Set Quran content provider', defaultEnabled:true },
@@ -21,6 +21,7 @@ export const COMMAND_DEFINITIONS = [
   { id:'normalize-salutations', name:'Normalize all salutations to ﷺ', defaultEnabled:true },
   { id:'convert-ra', name:'Convert Variants of RA used for the Sahaba to رَضِيَ اللهُ عَنْهُ', defaultEnabled:true },
   { id:'toggle-text-conversions', name:'Toggle Text Conversions', defaultEnabled:true },
+  { id:'toggle-debug-mode', name:'Toggle Debug Mode', defaultEnabled:false },
 ] as const; export const COMMANDS_ENABLED_IN_V19:readonly CommandId[] = [
   'set-quran-provider','set-quran-language','set-quran-translation','set-quran-website',
   'set-hadith-provider','set-hadith-translation','set-hadith-website',

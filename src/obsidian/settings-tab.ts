@@ -62,6 +62,12 @@ function linkifySettingDescriptions(root:HTMLElement):void {
 }
 function setDescriptionWithLink(setting:ReturnType<typeof createSetting>,text:string,linkText:string,url:string,suffix=''):void {
   const fragment=createFragment(); fragment.append(text,createSettingLink(url,linkText),suffix); setting.setDesc(fragment); }
+function inlineCodeDescription(text:string):DocumentFragment {
+  const fragment=createFragment(); const pattern=/`([^`]+)`/gu; let cursor=0;
+  for(const match of text.matchAll(pattern)){
+    const index=match.index ?? 0; fragment.append(text.slice(cursor,index)); fragment.append(createEl('code',{text:match[1] ?? ''}));
+    cursor=index+match[0].length; }
+  fragment.append(text.slice(cursor)); return fragment; }
 function customRuleId():string { return `custom-${Date.now()}-${Math.random().toString(36).slice(2,8)}`; }
 // Declarative settings require the Obsidian 1.13 API; minAppVersion is 1.9.0, so
 // the imperative display() path remains the single source of truth for now.
@@ -114,7 +120,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       case 'providers': this.renderSectionHeading(containerEl,'Provider Settings for Quran & Hadith','Choose Quran, Hadith, and Tafsir sources, translations, and link destinations.','cloud');
         this.renderProviderSettings(containerEl,token); break;
       case 'formatting':
-        this.renderSectionHeading(containerEl,'Auto-Formatting Settings','Control exactly how fetched Quran and Hadith content is displayed and inserted, including links, numbering, callouts, and punctuation handling.','sliders-horizontal');
+        this.renderSectionHeading(containerEl,'Auto-formatting settings','','sliders-horizontal');
         this.renderFormattingSection(containerEl); break;
       case 'text':
         this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.','languages');
@@ -133,6 +139,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     if(description) heading.createDiv({text:description,cls:'qhf-settings-section-description'}); }
   private renderProviderSettings(containerEl:HTMLElement,token:number):void {
     const settings=this.plugin.pluginSettings; const quranUrl=this.plugin.getQuranProviderSummaries().find(p=>p.id===settings.quranProvider)?.url ?? 'Unknown';
+    this.renderSectionHeading(containerEl,"Qur'an",'','book-open');
     addDropdown(containerEl,'Quran content provider',QURAN_PROVIDERS,settings.quranProvider,async v=>{
       await this.plugin.setQuranProvider(v); this.refreshAfterSettingsChange();
     },{icon:'cloud',desc:"Choose the online project used to retrieve Quran Arabic text and translations. The provider project URL is shown for reference. URL: " + quranUrl});
@@ -160,7 +167,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         rows:4, inputClass:'qhf-url-template', onTextArea:input=>{ markInvalid(input,settings.customQuranUrl); }, });
     }
     void this.renderProviderOfflineDownload(containerEl,'quran',token);
-    containerEl.createEl('hr'); const tafsirProviders=this.plugin.getTafsirProviderSummaries();
+    this.renderSectionHeading(containerEl,'Tafsir','','book'); const tafsirProviders=this.plugin.getTafsirProviderSummaries();
     addDropdown(containerEl,'Tafsir provider',tafsirProviders.map(provider=>[provider.id,provider.name] as const),settings.tafsirProvider,async value=>{
       settings.tafsirProvider=value;
       try{
@@ -169,7 +176,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
     },{icon:'book-open',desc:'Choose the source used for Tafsir explanations.'}); void this.renderTafsirSelectors(containerEl,settings.tafsirProvider,token);
     void this.renderProviderOfflineDownload(containerEl,'tafsir',token);
-    containerEl.createEl('hr'); const hadithUrl=this.plugin.getHadithProviderSummaries().find(p=>p.id===settings.hadithProvider)?.url ?? 'Unknown';
+    this.renderSectionHeading(containerEl,'Hadith','','library'); const hadithUrl=this.plugin.getHadithProviderSummaries().find(p=>p.id===settings.hadithProvider)?.url ?? 'Unknown';
     addDropdown(containerEl,'Hadith content provider',HADITH_PROVIDERS,settings.hadithProvider,async v=>{
       await this.plugin.setHadithProvider(v); this.refreshAfterSettingsChange();
     },{icon:'library',desc:'Choose the source used to retrieve Hadith text, translations, and grading where supported. The provider project URL is shown for reference. URL: ' + hadithUrl});
@@ -220,7 +227,11 @@ export class FetcherSettingTab extends PluginSettingTab {
     }
     setting.addButton(button=>{
       button.setButtonText('View Downloaded/Missing files'); setButtonIcon(button.buttonEl,'list');
-      button.onClick(()=>new ProviderOfflineFilesModal(this.app,target).open());
+      button.onClick(()=>new ProviderOfflineFilesModal(this.app,target,{
+        install:(definition,button)=>this.installProviderOfflineDefinitions([definition],button),
+        remove:(item,button)=>this.removeProviderOfflineItems([item],button),
+        refresh:()=>this.plugin.getProviderOfflineTarget(target.kind),
+      }).open());
     });
   }
   private async installProviderOfflineDefinitions(definitions:readonly OfflineDatabaseDefinition[], button?:HTMLButtonElement):Promise<void> {
@@ -338,13 +349,13 @@ export class FetcherSettingTab extends PluginSettingTab {
     },{icon:'bug',desc:'Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.'}); }
   private renderQuickLensSettings(containerEl:HTMLElement):void {
     const settings=this.plugin.pluginSettings;
-    createSetting(containerEl,'Quick Lens Lookup',{icon:'search',desc:'Enable modifier-key Quick Lens Lookup. The Toggle Quick Lens Lookup command independently toggles persistent highlighting.'}).addToggle(toggle=>{
+    createSetting(containerEl,'Quick Lens Lookup',{icon:'search',desc:inlineCodeDescription('Recognizes and highlights reference text like `1:1` and `Bukhari:1` for replacing, adding, or viewing the full reference with click or command. Hold modifier key to highlight them and make them clickable, or run the command `Quick Lens: Toggle Quick Lens Lookup` to always highlight them')}).addToggle(toggle=>{
       toggle.setValue(settings.quickLensEnabled).onChange(async value=>{
         settings.quickLensEnabled=value; await this.plugin.saveSettings(); this.plugin.refreshQuickLens();
       });
     });
     let syncAction:()=>void=()=>{};
-    createSetting(containerEl,'Modifier key',{icon:'keyboard',desc:'Choose the key to hold, or use the Toggle Quick Lens Lookup command instead.'}).addDropdown(dropdown=>{
+    createSetting(containerEl,'Modifier key',{icon:'keyboard',desc:'Choose the key to hold, or use the Quick Lens: Toggle Quick Lens Lookup command instead.'}).addDropdown(dropdown=>{
       for(const [value,label] of Object.entries(QUICK_LENS_MODIFIER_OPTIONS)) dropdown.addOption(value,label);
       dropdown.setValue(settings.quickLensModifier).onChange(async value=>{
         if(isQuickLensModifier(value)) settings.quickLensModifier=value;
@@ -598,17 +609,19 @@ export class FetcherSettingTab extends PluginSettingTab {
     addToggle(containerEl,'Use Arabic-Indic ayah numbers',formatting.arabicAyahNumbers,async v=>{
       formatting.arabicAyahNumbers=v; await this.plugin.saveSettings();
     },{icon:'hash',desc:'Show Quran ayah numbers with Arabic-Indic digits (١، ٢، ٣) instead of Western digits (1, 2, 3) in inserted output.'});
-    this.renderBracketSetting(containerEl,'Ayah number brackets',this.currentAyahBracketStyle(),'Choose the opening and closing characters placed around visible ayah numbers in inserted output.',AYAH_NUMBER_BRACKETS,'ayahNumberOpen','ayahNumberClose','ayahNumberStyle','code');
-    this.renderBracketSetting(containerEl,'Quran Ayah brackets',this.currentQuranAyahStyle(),'Choose the opening and closing characters placed around Quran ayah references when reference formatting is enabled.',QURAN_AYAH_BRACKETS,'quranAyahOpen','quranAyahClose','quranAyahStyle','braces');
     addDropdown(containerEl,'Handle code-like apostrophes',{replace:'Replace ` with ʿ',remove:'Remove `',none:'Do not modify'},formatting.codeSyntaxMode,async v=>{
       formatting.codeSyntaxMode=v as Settings['formatting']['codeSyntaxMode']; await this.plugin.saveSettings();
     },{icon:'type',desc:'Choose how backticks in inserted Quran and Hadith text are handled, so transliteration marks do not look like Markdown code syntax.'});
-    this.renderCalloutSetting(containerEl,'Callout style','Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.','callout','customCalloutType');
-    this.renderCalloutSetting(containerEl,'Footnotes callout style','Choose the callout used for the Footnotes block.','footnoteCallout','footnoteCustomCalloutType');
-    this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType');
     addDropdown(containerEl,'Copy button Behavior',COPY_BEHAVIOR_OPTIONS,this.plugin.pluginSettings.copyBehavior,async v=>{
       if(isCopyBehavior(v)) this.plugin.pluginSettings.copyBehavior=v; await this.plugin.saveSettings();
-    },{icon:'copy',desc:'How the copy button in preview modal acts'}); }
+    },{icon:'copy',desc:'How the copy button in preview modal acts'});
+    this.renderSectionHeading(containerEl,'Brackets','','braces');
+    this.renderBracketSetting(containerEl,'Ayah number brackets',this.currentAyahBracketStyle(),'Choose the opening and closing characters placed around visible ayah numbers in inserted output.',AYAH_NUMBER_BRACKETS,'ayahNumberOpen','ayahNumberClose','ayahNumberStyle','code');
+    this.renderBracketSetting(containerEl,'Quran Ayah brackets',this.currentQuranAyahStyle(),'Choose the opening and closing characters placed around Quran ayah references when reference formatting is enabled.',QURAN_AYAH_BRACKETS,'quranAyahOpen','quranAyahClose','quranAyahStyle','braces');
+    this.renderSectionHeading(containerEl,'Callout Styles','','quote');
+    this.renderCalloutSetting(containerEl,'Callout style','Choose the Obsidian callout used to wrap fetched Quran or Hadith content. Select None for plain Markdown without a callout.','callout','customCalloutType');
+    this.renderCalloutSetting(containerEl,'Footnotes callout style','Choose the callout used for the Footnotes block.','footnoteCallout','footnoteCustomCalloutType');
+    this.renderCalloutSetting(containerEl,'Tafsir callout style','Choose the callout used for Tafsir explanations.','tafsirCallout','tafsirCustomCalloutType'); }
   private renderCalloutSetting(containerEl:HTMLElement,name:string,description:string,styleKey:'callout'|'footnoteCallout'|'tafsirCallout',customKey:'customCalloutType'|'footnoteCustomCalloutType'|'tafsirCustomCalloutType'):void {
     const formatting=this.plugin.pluginSettings.formatting;
     const icon:IconName=styleKey==='callout' ? 'quote' : styleKey==='footnoteCallout' ? 'message-square' : 'book-open';
@@ -700,6 +713,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     addToggle(controls,'Use standard English transliteration',settings.romanEnglish,async v=>{
       settings.romanEnglish=v; await this.plugin.saveSettings();
     },{icon:'type',desc:'Replace selected transliteration marks with simpler English spellings in fetched text, including Hadith gradings. Example: Ayât → Ayat.'});
+    this.renderSectionHeading(controls,'Custom conversions','','wrench');
     const backupSetting=createSetting(controls,'Custom conversion backup',{icon:'file-text',desc:'Export your custom conversions as JSON, or import a previously exported JSON file.'});
     addSettingButton(backupSetting,'Export JSON','download',()=>this.exportCustomConversions());
     addSettingButton(backupSetting,'Import JSON','upload',()=>this.importCustomConversions());

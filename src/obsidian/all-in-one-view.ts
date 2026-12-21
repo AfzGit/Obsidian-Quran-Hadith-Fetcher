@@ -11,7 +11,7 @@ import {
   renderQuranPane as buildQuranPane, setHadithTranslationSelectorsUnavailable, setQuranTranslationSelectorsUnavailable,
   setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
-import { createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { clearPreviewRendered, createPreviewSection, createRenderedViewToggle, syncPreviewCopyControls, syncPreviewNavigation, type PreviewElements } from './preview-ui';
 import { PreviewGestureController } from './preview-gestures';
 import { showPreviewContextMenu, updatePreviewCalloutTooltips } from './preview-menu';
 import { markdownToPlainText, type CopyBehavior } from '../core/copy';
@@ -215,7 +215,7 @@ export class AllInOneView extends ItemView {
   private clearPreview():void{
     // Any render already in flight belongs to the cleared content.
     this.renderGeneration++; this.markdown=''; this.pendingPreviewScroll=null;
-    if(this.preview){ this.preview.textarea.value=''; this.preview.textarea.scrollTop=0; this.preview.goToInput.value=''; this.preview.renderedEl.empty(); this.preview.renderedEl.scrollTop=0; }
+    if(this.preview){ this.preview.textarea.value=''; this.preview.textarea.scrollTop=0; this.preview.goToInput.value=''; clearPreviewRendered(this.preview.renderedEl); this.preview.renderedEl.scrollTop=0; }
     this.previewNavigation={}; this.syncNavigation(); this.updatePreviewActions();
     if(this.tab==='quran') this.ayahInput?.focus(); else this.referenceInput?.focus(); }
   private async setRenderedView(value:boolean):Promise<void>{
@@ -238,12 +238,12 @@ export class AllInOneView extends ItemView {
     // After close the queue may still drain; never touch detached DOM.
     if(this.closed || !this.preview) return;
     if(this.preview.textarea) this.markdown=this.preview.textarea.value; const markdown=this.markdown;
-    const generation=++this.renderGeneration; const container=this.preview.renderedEl; container.empty();
+    const generation=++this.renderGeneration; const container=this.preview.renderedEl; clearPreviewRendered(container);
     // Rotate the component so repeated previews do not accumulate Markdown children.
     const previous=this.renderComponent; const component=new Component(); this.renderComponent=component; component.load();
     try{ await MarkdownRenderer.render(this.app,markdown,container,'',component); }
     finally{ previous.unload(); }
-    if(generation!==this.renderGeneration){ if(this.renderComponent===component) container.empty(); }
+    if(generation!==this.renderGeneration){ if(this.renderComponent===component) clearPreviewRendered(container); }
     else { this.applyPendingPreviewScroll(); updatePreviewCalloutTooltips(container,markdown,this.previewNavigation); }
   }
   private applyPendingPreviewScroll():void{

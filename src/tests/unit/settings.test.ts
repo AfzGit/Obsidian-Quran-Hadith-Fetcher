@@ -7,12 +7,16 @@ import { COMMAND_DEFINITIONS } from '../../core/commands';
 
 
 
-test('command palette defaults expose every command',()=>{
+test('command palette defaults keep debug mode hidden while exposing other commands',()=>{
   const enabled=COMMAND_DEFINITIONS.filter(command=>command.defaultEnabled).map(command=>command.id);
-  assert.deepEqual(enabled, COMMAND_DEFINITIONS.map(command=>command.id));
-  assert.equal(COMMAND_DEFINITIONS.every(command=>command.defaultEnabled),true);
+  assert.deepEqual(enabled, COMMAND_DEFINITIONS.filter(command=>command.id!=='toggle-debug-mode').map(command=>command.id));
+  assert.equal(COMMAND_DEFINITIONS.every(command=>command.defaultEnabled === (command.id!=='toggle-debug-mode')),true);
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='toggle-debug-mode')?.name,'Toggle Debug Mode');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-quran')?.name,'Fetch Quran');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-hadith')?.name,'Fetch Hadith');
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-selected-preview')?.name,'Quick Lens: Fetch and Preview the Selected References');
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-selected-insert')?.name,'Quick Lens: Directly Fetch and Insert Selected References');
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='toggle-quick-lens')?.name,'Quick Lens: Toggle Quick Lens Lookup');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-quran-provider')?.name,'Set Quran content provider');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-quran-website')?.name,'Set Quran link website');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='set-hadith-provider')?.name,'Set Hadith content provider');
@@ -55,6 +59,7 @@ test('defaults are stable',()=>{
   assert.equal(DEFAULT_SETTINGS.commandVisibility['manage-offline-databases'],true);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['convert-ra'],true);
   assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-text-conversions'],true);
+  assert.equal(DEFAULT_SETTINGS.commandVisibility['toggle-debug-mode'],false);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.arabic,true);
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranRangeBase,'line-by-line');
   assert.equal(DEFAULT_SETTINGS.lastQuranOptions.quranLineByLineAlternate,false);
@@ -360,6 +365,15 @@ test('v18 command visibility reveals all formerly hidden commands once',()=>{
   assert.equal(migrated.commandVisibility['set-quran-provider'],true);
   assert.equal(migrated.commandVisibility['manage-offline-databases'],true);
   assert.equal(migrated.commandVisibility['toggle-text-conversions'],true);
+});
+
+test('the debug mode command stays hidden in existing settings until enabled',()=>{
+  const current=migrateSettings({schemaVersion:20,commandVisibility:{'fetch-quran':true}});
+  assert.equal(current.commandVisibility['fetch-quran'],true);
+  assert.equal(current.commandVisibility['toggle-debug-mode'],false);
+  assert.equal(migrateSettings({schemaVersion:18,commandVisibility:{}}).commandVisibility['toggle-debug-mode'],false);
+  const enabled=migrateSettings({schemaVersion:20,commandVisibility:{'toggle-debug-mode':true}});
+  assert.equal(enabled.commandVisibility['toggle-debug-mode'],true);
 });
 
 test('a v19 explicit command hide is preserved',()=>{

@@ -1,4 +1,4 @@
-import { setIcon } from 'obsidian';
+import { Platform, setIcon } from 'obsidian';
 import type { CopyBehavior } from '../core/copy';
 import { createButton, createIconSpanButton } from './ui';
 export interface PreviewNavigationState {
@@ -23,6 +23,12 @@ export function createRenderedViewToggle(parent:HTMLElement, checked:boolean, on
   return checkbox; }
 export function syncPreviewCopyControls(elements:Pick<PreviewElements,'copyCleanButton'>, behavior:CopyBehavior):void {
   elements.copyCleanButton.toggleClass('qhf-hidden',behavior!=='clean-button'); }
+/** Clear rendered preview content without dropping a mobile Go to box lifted into it. */
+export function clearPreviewRendered(renderedEl:HTMLElement):void {
+  const lifted=Array.from(renderedEl.children).find(child=>child.classList.contains('qhf-preview-goto-lifted'));
+  renderedEl.empty();
+  if(lifted) renderedEl.prepend(lifted);
+}
 function secondaryAction(event:MouseEvent, getAction?:()=>(()=>void)|undefined):void {
   const action=getAction?.();
   if(!action) return; event.preventDefault(); action(); }
@@ -32,9 +38,44 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   textarea.addEventListener('input',()=>config.onInput(textarea)); const renderedEl=config.parent.createDiv({cls:'qhf-preview-rendered markdown-rendered qhf-hidden'});
   const controls=config.parent.createDiv({cls:'qhf-preview-controls'}); const goToRow=controls.createDiv({cls:'qhf-preview-goto'});
   goToRow.createSpan({text:'Go to:'}); const goToInput=goToRow.createEl('input',{type:'text',cls:'qhf-preview-goto-input'}); goToInput.placeholder='e.g. 2:255 or 1000-1010';
-  if(config.goToValue!==undefined) goToInput.value=config.goToValue; const submitGo=():void=>{ const value=goToInput.value.trim(); if(value) handlers.onGoTo(value); };
-  createButton(goToRow,'Go','arrow-right',submitGo); goToInput.addEventListener('keydown',event=>{ if(event.key==='Enter'){ event.preventDefault(); submitGo(); } });
+  if(config.goToValue!==undefined) goToInput.value=config.goToValue;
   const rangeActions=controls.createDiv({cls:'qhf-preview-range-actions'});
+  let lifted=false, goPointerDown=false, goButton:HTMLButtonElement|undefined;
+  const restoreGoTo=():void=>{
+    if(!lifted) return; lifted=false; goPointerDown=false;
+    controls.insertBefore(goToRow,rangeActions); goToRow.removeClass('qhf-preview-goto-lifted');
+  };
+  const submitGo=():void=>{
+    const value=goToInput.value.trim(), wasLifted=lifted;
+    restoreGoTo();
+    if(wasLifted){ goToInput.blur(); goButton?.blur(); }
+    if(value) handlers.onGoTo(value);
+  };
+  goButton=createButton(goToRow,'Go','arrow-right',submitGo);
+  goButton.addEventListener('pointerdown',()=>{
+    goPointerDown=true;
+    const finish=():void=>{
+      window.removeEventListener('pointerup',finish); window.removeEventListener('pointercancel',finish);
+      window.setTimeout(()=>{
+        if(!lifted) return;
+        const active=activeDocument.activeElement;
+        if(active && goToRow.contains(active)){ goPointerDown=false; return; }
+        goPointerDown=false; restoreGoTo();
+      },0);
+    };
+    window.addEventListener('pointerup',finish); window.addEventListener('pointercancel',finish);
+  });
+  goToInput.addEventListener('focus',()=>{
+    if(!Platform.isMobile || lifted || renderedEl.classList.contains('qhf-hidden')) return;
+    renderedEl.prepend(goToRow); goToRow.addClass('qhf-preview-goto-lifted'); lifted=true;
+  });
+  goToRow.addEventListener('focusout',event=>{
+    if(!lifted || goPointerDown) return;
+    const next=event.relatedTarget;
+    if(next && goToRow.contains(next as Node)) return;
+    restoreGoTo();
+  });
+  goToInput.addEventListener('keydown',event=>{ if(event.key==='Enter'){ event.preventDefault(); submitGo(); } });
   const decreaseRangeButton=createIconSpanButton(rangeActions,'Decrease Range','minus',()=>handlers.onDecreaseRange(),
     {cls:'qhf-preview-range-button',title:'Decrease Range by 1. Right-click to decrease by 5.'});
   decreaseRangeButton.oncontextmenu=event=>secondaryAction(event,handlers.getDecreaseBy5);

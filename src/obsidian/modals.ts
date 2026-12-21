@@ -19,7 +19,7 @@ import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle, formatByteSize, installSuccessMessage, removeSuccessMessage } from '../core/offline-feedback';
 import { dataManifestUpdateState, type DataManifestUpdateState } from '../core/data-manifest';
 import { offlineKindLabel, offlineProviderText, offlineSearchMatches, offlineSearchText } from '../core/offline-search';
-import type { ProviderOfflineTarget } from '../core/provider-offline';
+import type { ProviderOfflineItem, ProviderOfflineTarget } from '../core/provider-offline';
 import {
   PluginModal, addAyahFormattingSettings, addText, addTextArea, addToggle, createButton, createSetting, errorText, modalActions, normalizeRangeInput, progressPercent, progressText,
 } from './ui';
@@ -28,7 +28,7 @@ import {
   renderQuranPane as buildQuranPane, setHadithTranslationSelectorsUnavailable, setQuranTranslationSelectorsUnavailable,
   setTafsirSelectorsUnavailable, type ProviderReferenceState,
 } from './all-in-one-shared';
-import { createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
+import { clearPreviewRendered, createPreviewSection, createRenderedViewToggle, syncPreviewNavigation, type PreviewElements } from './preview-ui';
 import { PreviewGestureController } from './preview-gestures';
 import { showPreviewContextMenu, updatePreviewCalloutTooltips } from './preview-menu';
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
@@ -467,7 +467,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     if(edited||!this.renderedView||!this.preview.renderedEl||!this.sectionsReady){
       this.clearSectionState(); this.sectionsReady=false;
       if(this.renderedView) void this.renderQueue.request().then(()=>{ if(this.markdown===joined) this.sectionsReady=true; }); return; }
-    if(!this.sectionsMode){ this.preview.renderedEl.empty(); this.sectionsMode=true; }
+    if(!this.sectionsMode){ clearPreviewRendered(this.preview.renderedEl); this.sectionsMode=true; }
     this.syncSections(parts); }
   private clearSectionState():void{
     for(const component of this.sectionComponents) component.unload();
@@ -496,7 +496,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     if(!this.preview || !this.renderedView) return;
     // The textarea is the editable source of truth; read it at render time.
     if(this.preview.textarea) this.markdown=this.preview.textarea.value; const markdown=this.markdown;
-    const generation=++this.renderGeneration; this.clearSectionState(); this.preview.renderedEl.empty();
+    const generation=++this.renderGeneration; this.clearSectionState(); clearPreviewRendered(this.preview.renderedEl);
     // Rotate the component so repeated renders do not accumulate Markdown children.
     const previous=this.renderComponent; this.renderComponent=new Component(); this.renderComponent.load();
     await MarkdownRenderer.render(this.app,markdown,this.preview.renderedEl,'',this.renderComponent); previous.unload();
@@ -672,10 +672,25 @@ export class ConfirmModal extends PluginModal {
     createButton(row,this.confirmText,'check',()=>{this.close();this.onConfirm();},{cta:true});
   }
 }
+export interface ProviderOfflineFilesModalActions {
+  install:(definition:OfflineDatabaseDefinition,button?:HTMLButtonElement)=>Promise<void>;
+  remove:(item:ProviderOfflineItem,button?:HTMLButtonElement)=>Promise<void>;
+  refresh:()=>Promise<ProviderOfflineTarget>;
+}
 export class ProviderOfflineFilesModal extends PluginModal {
-  constructor(app:App, private readonly target:ProviderOfflineTarget){ super(app); }
+  private target:ProviderOfflineTarget;
+  private active=false;
+  private busy=false;
+  private actionButtons:HTMLButtonElement[]=[];
+  constructor(app:App,target:ProviderOfflineTarget,private readonly actions:ProviderOfflineFilesModalActions){
+    super(app); this.target=target;
+  }
   override onOpen():void {
-    this.prepare('Downloaded/Missing Files'); this.contentEl.addClass('qhf-provider-offline-files');
+    this.active=true; this.prepare('Downloaded/Missing Files'); this.contentEl.addClass('qhf-provider-offline-files'); this.renderFiles();
+  }
+  override onClose():void { this.active=false; super.onClose(); }
+  private renderFiles():void {
+    this.contentEl.empty(); this.actionButtons=[];
     const {target}=this;
     if(target.kind==='tafsir' && target.selectionLabel) this.contentEl.createDiv({text:`Selected: ${target.selectionLabel}`,cls:'qhf-offline-description'});
     if(!target.providerHasDatasets && target.items.length===0){
@@ -684,20 +699,48 @@ export class ProviderOfflineFilesModal extends PluginModal {
       const noun=target.kind==='hadith' ? 'Hadith catalog' : target.kind==='tafsir' ? 'Tafsir database' : 'Quran database';
       this.contentEl.createDiv({text:`No offline ${noun} is available for ${target.selectionLabel}.`,cls:'qhf-offline-description'});
     } else {
-      const addSection=(heading:string,items:readonly ProviderOfflineTarget['items'][number][]):void=>{
+      const addSection=(heading:string,items:readonly ProviderOfflineItem[],installed:boolean):void=>{
         const section=this.contentEl.createDiv({cls:'qhf-provider-offline-files-section'});
         section.createEl('h4',{text:`${heading} (${items.length})`});
         if(!items.length){ section.createDiv({text:'None',cls:'qhf-offline-description'}); return; }
         const list=section.createEl('ul',{cls:'qhf-provider-offline-files-list'});
         for(const item of items){
-          const entry=list.createEl('li',{text:item.label});
-          if(heading==='Missing' && !item.definition) entry.createSpan({text:' — not available offline',cls:'qhf-offline-description'});
+          const entry=list.createEl('li',{cls:'qhf-provider-offline-files-item'});
+          const label=entry.createSpan({text:item.label,cls:'qhf-provider-offline-files-label'});
+          if(!installed && !item.definition) label.createSpan({text:' — not available offline',cls:'qhf-offline-description'});
+          const actions=entry.createDiv({cls:'qhf-provider-offline-files-actions'});
+          if(installed){
+            this.addItemButton(actions,'Reinstall','refresh-cw',!item.definition,'Not available in the offline catalog.',
+              button=>this.actions.install(item.definition!,button));
+            this.addItemButton(actions,'Delete','trash-2',false,'',button=>this.actions.remove(item,button));
+          } else {
+            this.addItemButton(actions,'Download','download',!item.definition,'Not available offline.',
+              button=>this.actions.install(item.definition!,button));
+          }
         }
       };
-      addSection('Downloaded',target.installed);
-      addSection('Missing',target.missing);
+      addSection('Downloaded',target.installed,true);
+      addSection('Missing',target.missing,false);
     }
     const row=modalActions(this.contentEl); createButton(row,'Close','x',()=>this.close());
+  }
+  private addItemButton(parent:HTMLElement,text:string,icon:IconName,disabled:boolean,disabledTitle:string,action:(button:HTMLButtonElement)=>Promise<void>):void {
+    const button=createButton(parent,text,icon,undefined);
+    if(disabled || this.busy){ button.disabled=true; if(disabled && disabledTitle) button.title=disabledTitle; }
+    else button.onclick=()=>void this.runItemAction(button,action);
+    this.actionButtons.push(button);
+  }
+  private async runItemAction(button:HTMLButtonElement,action:(button:HTMLButtonElement)=>Promise<void>):Promise<void> {
+    if(this.busy) return;
+    this.busy=true;
+    for(const item of this.actionButtons) if(item!==button) item.disabled=true;
+    button.disabled=true; button.setAttribute('aria-busy','true');
+    try{
+      await action(button);
+      try{ this.target=await this.actions.refresh(); }
+      catch(error){ console.warn('[Quran Hadith Fetcher] Could not refresh offline files.',error); }
+    }catch(error){ new Notice(errorText(error,'The offline operation failed.'),10000); }
+    finally{ this.busy=false; button.removeAttribute('aria-busy'); if(this.active) this.renderFiles(); }
   }
 }
 export class OfflineDatabaseModal extends PluginModal {

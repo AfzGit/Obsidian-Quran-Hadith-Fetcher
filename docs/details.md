@@ -273,7 +273,8 @@ Tafsir explanation, it is shown once under a range label such as
 explanation that changes between Ayahs gets its own heading.
 
 **Debug mode** is off by default at the bottom of **Settings → General**.
-When enabled, fetched Quran and Hadith output options show a **Debug text**
+The **Toggle Debug Mode** command can switch it on or off once enabled under
+**Command palette commands**; it is hidden by default. When enabled, fetched Quran and Hadith output options show a **Debug text**
 toggle. With Debug text on, the output starts with a top-level
 `> [!Bug] Debug` callout listing the provider, resource URL, each full
 request URL, and the offline database ID and vault path when local data
@@ -396,11 +397,11 @@ scroll pause briefly, then scroll again at the edge. Swipes likewise start at
 the edge before pulling past it; a swipe that only reaches the edge does not
 trigger on release.
 
-**Fetch and Preview the Selected References** uses the same preview for every
+**Quick Lens: Fetch and Preview the Selected References** uses the same preview for every
 reference found in the selection or current line. When a selection mixes
 Qur'an and Hadith, navigation controls such as Go to, Previous/Next, range
 controls, and Back are disabled while Copy and Insert remain available.
-**Directly Fetch and Insert Selected References** skips the preview and
+**Quick Lens: Directly Fetch and Insert Selected References** skips the preview and
 applies the insertion rules described in [selected references](selected-references.md).
 
 **Quick Lens Lookup** has its own **Quick Lens** settings tab with separate
@@ -409,7 +410,7 @@ controls: enable or disable it, choose the modifier key (`Only by command`,
 and toggle **Hover preview** (on by default). `Only by command` and
 `Alt + Ctrl` always use Preview and hide the Action setting. While Quick Lens
 is enabled, holding the chosen modifier underlines and highlights recognized
-references in the editor and Reading view. The **Toggle Quick Lens Lookup**
+references in the editor and Reading view. The **Quick Lens: Toggle Quick Lens Lookup**
 command separately turns persistent highlighting on or off; it does not change
 the settings toggle. The main
 reference forms are `1:1` for Qur'an and `H1:1` for Hadith by book index;
@@ -434,7 +435,7 @@ and let you customize **Recognized text color** (unset by default, inheriting
 the Obsidian theme), **Underline** (on by default), **Bold** (off), and
 **Background** (on by default). Colors can be reset with a reset icon;
 underline inherits the text color and there is no separate underline color.
-When the **Toggle Quick Lens Lookup** command is on, a colored magnifying-glass
+When the **Quick Lens: Toggle Quick Lens Lookup** command is on, a colored magnifying-glass
 icon appears in the status bar; holding the modifier alone never shows it.
 Clicking the icon asks whether to turn off persistent highlighting, which
 leaves the Quick Lens Lookup settings toggle and modifier behavior unchanged.

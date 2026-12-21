@@ -19,6 +19,11 @@ export function makeQuranUrl(website: QuranWebsite, template:string, surah:numbe
     .replaceAll('$ayahlast', encodeURIComponent(String(ayahLast)))
     .replaceAll('$ayah', encodeURIComponent(String(ayah)));
 } export { QURAN_WEBSITES };
+
+/** Provider picker label: `{name} ({url without scheme})`. */
+export function providerDisplayLabel(name:string, url:string):string {
+  return `${name} (${url.replace(/^https?:\/\//iu, '')})`;
+}
 export type HadithLinkDestination = 'provider'|'sunnah'|'hadithhub';
 const HADITH_SLUGS: Readonly<Record<string, string>> = { abudawud:'abudawud', ibnmajah:'ibnmajah', nasai:'nasai', tirmidhi:'tirmidhi', bukhari:'bukhari', muslim:'muslim', malik:'malik' };
 export function hadithLinkDestinationForReference(configured:HadithLinkDestination, providerId:string, collectionId:string, isInBookReference:boolean):Exclude<HadithLinkDestination,'provider'>|undefined {

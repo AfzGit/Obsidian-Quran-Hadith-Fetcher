@@ -22,8 +22,8 @@ Press `Ctrl+P` (or `Cmd+P` on a Mac) and run one of these:
 |---------------------------------|----------------------------------------------------------------------------------------------------------|
 | Fetch Quran                     | Bring in Quran Ayahs. Ranges like `10-15` work too.                                                      |
 | Fetch Hadith                    | Bring in hadith. Single numbers, ranges, and lists like `202-205,300` work.                              |
-| Fetch and Preview the Selected References | Find references in your selection (or current line) and preview all of them together. [Syntax and insertion rules](docs/selected-references.md). |
-| Directly Fetch and Insert Selected References | Find references in your selection (or current line) and insert their callouts directly using the [insertion rules](docs/selected-references.md). |
+| Quick Lens: Fetch and Preview the Selected References | Find references in your selection (or current line) and preview all of them together. [Syntax and insertion rules](docs/selected-references.md). |
+| Quick Lens: Directly Fetch and Insert Selected References | Find references in your selection (or current line) and insert their callouts directly using the [insertion rules](docs/selected-references.md). |
 | All-in-one fetcher              | Quran and Hadith together in one window. You can switch sources right there, above the Ayah/book fields. |
 | All-in-one fetcher in a new tab | The same thing, but it stays open as a tab beside your notes, with the preview visible while you work.   |
 
@@ -123,7 +123,8 @@ These can be switched on or off in settings (**Command palette commands**):
 | `Convert Variants of RA used for the Sahaba to رَضِيَ ٱللَّٰهُ عَنْهُ` | Standardize "RA" and similar phrases for the Companions into Arabic |
 | `Check provider health`                                                | Ask every source if it's reachable and report any problems          |
 | `Toggle Text Conversions`                                              | Switch the text tidying above on or off, quickly                    |
-| `Toggle Quick Lens Lookup`                                             | Turn persistent Quick Lens highlighting on or off                   |
+| `Quick Lens: Toggle Quick Lens Lookup`                                | Turn persistent Quick Lens highlighting on or off                   |
+| `Toggle Debug Mode`                                                    | Switch debug mode on or off (hidden by default; enable it in Command palette commands) |
 | `Manage offline databases`                                             | Install or remove downloaded books                                  |
 | `Set Quran link website`                                               | Choose the website used for Ayah links                              |
 | `Set Hadith translation`                                               | Choose your preferred hadith translation                            |
