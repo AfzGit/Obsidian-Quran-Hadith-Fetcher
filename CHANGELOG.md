@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.3
+
+### New
+
+- Added quick Hadith book shortcuts: **B** for Bukhari, **M** for Muslim, **D** for Abu Dawud, **N** for Nasa'i, **T** for Tirmidhi, **J** for Ibn Majah, **A** for Musnad Ahmad, and **mm** for Muwatta Malik. Ibn Majah also accepts **Majah** and **mjh**.
+- Shortcuts must match the whole book name before the colon, so extra letters are not treated as a shortcut.
+
+### Misc
+
+- Updated the reference documentation and tests.
+
 ## 2.5.2
 
 ### New
