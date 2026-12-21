@@ -67,7 +67,13 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   });
   goToInput.addEventListener('focus',()=>{
     if(!Platform.isMobile || lifted || renderedEl.classList.contains('qhf-hidden')) return;
+    const selectionStart=goToInput.selectionStart, selectionEnd=goToInput.selectionEnd;
     renderedEl.prepend(goToRow); goToRow.addClass('qhf-preview-goto-lifted'); lifted=true;
+    // Moving the focused row in the DOM drops focus; restore it so the keyboard stays open.
+    goToInput.focus({preventScroll:true});
+    if(selectionStart!==null && selectionEnd!==null){
+      try{ goToInput.setSelectionRange(selectionStart,selectionEnd); }catch{ /* selection may be unavailable */ }
+    }
   });
   goToRow.addEventListener('focusout',event=>{
     if(!lifted || goPointerDown) return;
