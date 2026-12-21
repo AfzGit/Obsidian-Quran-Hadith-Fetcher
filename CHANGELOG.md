@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1
+
+### Fix
+
+- On phones, the **Go to** box now keeps focus and the keyboard open after moving to the top of the preview, so you can type immediately without tapping it again.
+
 ## 2.5.0
 
 ### New
