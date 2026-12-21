@@ -2,7 +2,7 @@ import type { FetchContext, ProviderHealth, TafsirProvider } from '../../domain/
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { ProviderCapabilities, ProviderMetadata, QuranReference, TafsirDefinition, TafsirResult } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
-import { AppError } from '../../core/errors';
+import { AppError, providerRecoveryMessage, withProviderRecoveryHint } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { normalizeLanguageCode } from '../../core/languages';
 import { assertRangeSize } from '../../core/fetch';
@@ -35,7 +35,8 @@ export class Spa5kTafsirProvider implements TafsirProvider {
     for (const base of [RAW_BASE, CDN_BASE]) { if (ctx.signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
       try { return (await this.http.getJson<unknown>(`${base}/${path}`, ctx.signal)).json; }
       catch (error) { lastError = error; if (ctx.signal.aborted) throw error; } }
-    throw lastError instanceof Error ? lastError : new AppError('The Tafsir API is unavailable.', 'network'); }
+    if (lastError instanceof AppError) throw withProviderRecoveryHint(lastError);
+    throw lastError instanceof Error ? lastError : new AppError(providerRecoveryMessage('The Tafsir API is unavailable.'), 'network'); }
   private async loadEditions(ctx: FetchContext): Promise<TafsirDefinition[]> { const raw = await this.loadJson('editions.json', ctx);
     if (!Array.isArray(raw)) throw new AppError('The Tafsir API returned an unexpected editions response.', 'parse');
     const definitions: TafsirDefinition[] = [];

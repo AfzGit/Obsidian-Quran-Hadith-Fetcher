@@ -1,7 +1,7 @@
 import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/provider';
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
 import type { HttpClient } from '../../core/http';
-import { AppError } from '../../core/errors';
+import { AppError, withProviderRecoveryHint } from '../../core/errors';
 import { MemoryCacheStore, SingleFlight, makeCacheKey, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
@@ -50,7 +50,9 @@ export class HadithPagesProvider implements HadithProvider {
       return result; }); }
   private async fetchNasaiFallback(reference: HadithReference, ctx: FetchContext): Promise<HadithResult> {
     const url = `https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/eng-nasai/${encodeURIComponent(String(reference.hadithNumber))}.min.json`;
-    const json = (await this.http.getJson<unknown>(url, ctx.signal)).json;
+    let json: unknown;
+    try { json = (await this.http.getJson<unknown>(url, ctx.signal)).json; }
+    catch (error) { throw error instanceof AppError ? withProviderRecoveryHint(error) : error; }
     if (!isRecord(json)) throw new AppError(`Hadith ${reference.hadithNumber} was not found in Sunan An-Nasa'i.`, 'parse');
     const target = String(reference.hadithNumber).trim().toLowerCase();
     const item = ((json.hadiths as unknown[] | undefined) ?? []).find(value => { const record = asRecord(value);

@@ -74,6 +74,8 @@ test('hadith-api reports a size-limit failure without the raw jsDelivr error',as
       assert.equal(error.kind,'http');
       assert.equal(error.status,403);
       assert.match(error.userMessage,/150 MB package limit/u);
+      assert.match(error.userMessage,/choose an offline database/iu);
+      assert.match(error.userMessage,/switch provider/iu);
       assert.doesNotMatch(error.userMessage,/HTTP Code 403 from jsDelivr/u);
       return true;
     },

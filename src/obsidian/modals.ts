@@ -681,6 +681,8 @@ export class ProviderOfflineFilesModal extends PluginModal {
   private target:ProviderOfflineTarget;
   private active=false;
   private busy=false;
+  private query='';
+  private filesEl?:HTMLElement;
   private actionButtons:HTMLButtonElement[]=[];
   constructor(app:App,target:ProviderOfflineTarget,private readonly actions:ProviderOfflineFilesModalActions){
     super(app); this.target=target;
@@ -690,7 +692,7 @@ export class ProviderOfflineFilesModal extends PluginModal {
   }
   override onClose():void { this.active=false; super.onClose(); }
   private renderFiles():void {
-    this.contentEl.empty(); this.actionButtons=[];
+    this.contentEl.empty(); this.actionButtons=[]; this.filesEl=undefined;
     const {target}=this;
     if(target.kind==='tafsir' && target.selectionLabel) this.contentEl.createDiv({text:`Selected: ${target.selectionLabel}`,cls:'qhf-offline-description'});
     if(!target.providerHasDatasets && target.items.length===0){
@@ -699,30 +701,47 @@ export class ProviderOfflineFilesModal extends PluginModal {
       const noun=target.kind==='hadith' ? 'Hadith catalog' : target.kind==='tafsir' ? 'Tafsir database' : 'Quran database';
       this.contentEl.createDiv({text:`No offline ${noun} is available for ${target.selectionLabel}.`,cls:'qhf-offline-description'});
     } else {
-      const addSection=(heading:string,items:readonly ProviderOfflineItem[],installed:boolean):void=>{
-        const section=this.contentEl.createDiv({cls:'qhf-provider-offline-files-section'});
-        section.createEl('h4',{text:`${heading} (${items.length})`});
-        if(!items.length){ section.createDiv({text:'None',cls:'qhf-offline-description'}); return; }
-        const list=section.createEl('ul',{cls:'qhf-provider-offline-files-list'});
-        for(const item of items){
-          const entry=list.createEl('li',{cls:'qhf-provider-offline-files-item'});
-          const label=entry.createSpan({text:item.label,cls:'qhf-provider-offline-files-label'});
-          if(!installed && !item.definition) label.createSpan({text:' — not available offline',cls:'qhf-offline-description'});
-          const actions=entry.createDiv({cls:'qhf-provider-offline-files-actions'});
-          if(installed){
-            this.addItemButton(actions,'Reinstall','refresh-cw',!item.definition,'Not available in the offline catalog.',
-              button=>this.actions.install(item.definition!,button));
-            this.addItemButton(actions,'Delete','trash-2',false,'',button=>this.actions.remove(item,button));
-          } else {
-            this.addItemButton(actions,'Download','download',!item.definition,'Not available offline.',
-              button=>this.actions.install(item.definition!,button));
-          }
-        }
-      };
-      addSection('Downloaded',target.installed,true);
-      addSection('Missing',target.missing,false);
+      const searchSetting=addText(this.contentEl,'Search',this.query,()=>{},{
+        icon:'search', placeholder:'Search downloaded or missing files…', inputClass:'qhf-offline-search',
+        onInput:input=>{ input.oninput=()=>{ this.query=input.value; this.renderFileSections(); }; },
+      });
+      searchSetting.settingEl.addClass('qhf-offline-search-item');
+      this.filesEl=this.contentEl.createDiv({cls:'qhf-provider-offline-files-content'});
+      this.renderFileSections();
     }
     const row=modalActions(this.contentEl); createButton(row,'Close','x',()=>this.close());
+  }
+  private renderFileSections():void {
+    if(!this.filesEl) return;
+    const {target}=this; this.filesEl.empty(); this.actionButtons=[];
+    const query=this.query.trim();
+    const matches=(item:ProviderOfflineItem):boolean=>!query || offlineSearchMatches(`${item.label} ${item.id}`,query);
+    const downloaded=target.installed.filter(matches), missing=target.missing.filter(matches);
+    if(query && !downloaded.length && !missing.length){
+      this.filesEl.createDiv({text:'No downloaded or missing files match this search.',cls:'qhf-offline-description'}); return;
+    }
+    const addSection=(heading:string,items:readonly ProviderOfflineItem[],installed:boolean):void=>{
+      const section=this.filesEl!.createDiv({cls:'qhf-provider-offline-files-section'});
+      section.createEl('h4',{text:`${heading} (${items.length})`});
+      if(!items.length){ section.createDiv({text:query?'No matches.':'None',cls:'qhf-offline-description'}); return; }
+      const list=section.createEl('ul',{cls:'qhf-provider-offline-files-list'});
+      for(const item of items){
+        const entry=list.createEl('li',{cls:'qhf-provider-offline-files-item'});
+        const label=entry.createSpan({text:item.label,cls:'qhf-provider-offline-files-label'});
+        if(!installed && !item.definition) label.createSpan({text:' — not available offline',cls:'qhf-offline-description'});
+        const actions=entry.createDiv({cls:'qhf-provider-offline-files-actions'});
+        if(installed){
+          this.addItemButton(actions,'Reinstall','refresh-cw',!item.definition,'Not available in the offline catalog.',
+            button=>this.actions.install(item.definition!,button));
+          this.addItemButton(actions,'Delete','trash-2',false,'',button=>this.actions.remove(item,button));
+        } else {
+          this.addItemButton(actions,'Download','download',!item.definition,'Not available offline.',
+            button=>this.actions.install(item.definition!,button));
+        }
+      }
+    };
+    addSection('Downloaded',downloaded,true);
+    addSection('Missing',missing,false);
   }
   private addItemButton(parent:HTMLElement,text:string,icon:IconName,disabled:boolean,disabledTitle:string,action:(button:HTMLButtonElement)=>Promise<void>):void {
     const button=createButton(parent,text,icon,undefined);
@@ -747,23 +766,23 @@ export class OfflineDatabaseModal extends PluginModal {
   private readonly states=new Map<string,InstalledOfflineDatabase>(); private readonly controllers=new Set<AbortController>(); private readonly installing=new Set<string>();
   private readonly providersWithDefinitions=new Set<string>(); private readonly searchText=new Map<string,string>(); private readonly providerNames=new Map<string,string>();
   private readonly providerLines=new Map<string,string>(); private readonly languageLabels=new Map<string,string>();
-  private searchInput!:HTMLInputElement; private listEl!:HTMLElement; private statusEl!:HTMLElement;
+  private searchInput!:HTMLInputElement; private listEl!:HTMLElement; private statusEl!:HTMLElement; private storageEl!:HTMLElement;
   private definitions:OfflineDatabaseDefinition[]; private readonly sortedProviders:OfflineProviderSummary[];
   private selectedLanguage='all'; private languageSelect?:HTMLSelectElement; private languageSetting?:ReturnType<typeof createSetting>;
   private languageOptionsKey=''; private readonly initialLanguageWasInvalid:boolean; private searchTimer:number|null=null;
   private showDownloadedOnly=false; private showQuran=true; private showQuranTranslation=true; private showHadith=true; private showTafsir=true;
   private visibleLimit=OFFLINE_PAGE_SIZE; private renderKey=''; private catalogDefinitions:OfflineDatabaseDefinition[];
-  private catalogSetting?:ReturnType<typeof createSetting>; private refreshButton?:HTMLButtonElement; private refreshing=false;
+  private catalogSetting?:ReturnType<typeof createSetting>; private refreshButton?:HTMLButtonElement; private updateAllButton?:HTMLButtonElement; private refreshing=false; private updatingAll=false;
   private refreshController?:AbortController; private catalogProgressEl?:HTMLElement; private catalogProgressBar?:HTMLProgressElement;
-  private catalogProgressDetail?:HTMLElement; private opened=false;
+  private catalogProgressDetail?:HTMLElement; private opened=false; private catalogInfo:OfflineCatalogInfo;
   constructor(
     app:App, definitions:OfflineDatabaseDefinition[], installed:InstalledOfflineDatabase[], providers:OfflineProviderSummary[],
     private readonly onInstall:(definition:OfflineDatabaseDefinition,signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>,
     private readonly onRemove:(databaseId:string)=>Promise<void>,
     private readonly onRefreshCatalog:(signal:AbortSignal,onProgress:(percent:number,detail:string)=>void)=>Promise<OfflineDatabaseDefinition[]>,
-    private readonly catalogInfo:OfflineCatalogInfo={hasCache:false,stale:false}, private readonly initialLanguageFilter:string='all',
+    catalogInfo:OfflineCatalogInfo={hasCache:false,stale:false}, private readonly initialLanguageFilter:string='all',
     private readonly onLanguageFilterChange:(language:string)=>void=()=>{}, ) {
-    super(app); this.catalogDefinitions=definitions;
+    super(app); this.catalogInfo={...catalogInfo}; this.catalogDefinitions=definitions;
     for(const item of installed)this.states.set(item.id,item); this.definitions=mergeOfflineCatalog(definitions,installed);
     for(const provider of providers) this.providerNames.set(provider.id,provider.name); const availableLanguages=offlineLanguageCodes(this.definitions);
     const requestedLanguage=initialLanguageFilter?.trim() || 'all';
@@ -783,7 +802,10 @@ export class OfflineDatabaseModal extends PluginModal {
     this.opened=true; this.prepare('Offline databases'); this.catalogSetting=createSetting(this.contentEl,'Online catalog',{icon:'database',desc:this.catalogDescription()});
     this.catalogSetting.addButton(button=>{
       this.refreshButton=button.buttonEl; button.setButtonText('Refresh Catalog'); setButtonIcon(button.buttonEl,'refresh-cw'); button.onClick(()=>void this.refreshCatalog(false));
-    }); this.catalogProgressEl=this.contentEl.createDiv({cls:'qhf-catalog-progress qhf-hidden'});
+    }).addButton(button=>{
+      this.updateAllButton=button.buttonEl; button.setButtonText('Update all'); setButtonIcon(button.buttonEl,'download'); button.onClick(()=>void this.updateAll());
+    }); this.syncCatalogButtons();
+    this.catalogProgressEl=this.contentEl.createDiv({cls:'qhf-catalog-progress qhf-hidden'});
     this.catalogProgressBar=this.catalogProgressEl.createEl('progress',{cls:'qhf-offline-notice-progress'}); this.catalogProgressBar.max=100; this.catalogProgressBar.value=0;
     this.catalogProgressDetail=this.catalogProgressEl.createDiv({cls:'qhf-offline-description'}); const filterRow=this.contentEl.createDiv({cls:'qhf-offline-filters'});
     const filter=(label:string,icon:IconName,get:()=>boolean,set:(value:boolean)=>void)=>{
@@ -804,19 +826,19 @@ export class OfflineDatabaseModal extends PluginModal {
     }); searchSetting.settingEl.addClass('qhf-offline-search-item'); this.syncLanguageOptions();
     if(this.initialLanguageWasInvalid){
       new Notice(`The saved offline language filter "${this.initialLanguageFilter}" is not available; showing All.`); this.onLanguageFilterChange('all'); }
-    this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'}); this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
+    this.storageEl=this.contentEl.createDiv({cls:'qhf-offline-storage'}); this.statusEl=this.contentEl.createDiv({cls:'qhf-offline-status'}); this.listEl=this.contentEl.createDiv({cls:'qhf-offline-list'});
     this.render(); window.setTimeout(()=>this.searchInput.focus(),0);
     if(this.catalogInfo.hasCache && this.catalogInfo.stale){
       window.setTimeout(()=>{ if(this.opened) void this.refreshCatalog(true); },100); }
   }
   private catalogDescription():string {
     if(!this.catalogInfo.hasCache || this.catalogInfo.fetchedAt===undefined){
-      return 'No catalog saved yet. Installed databases are shown below; use Refresh Catalog to fetch the newest download list.'; }
-    const age=formatCatalogAge(this.catalogInfo.fetchedAt);
+      return 'No catalog saved yet. Last checked: never. Installed databases are shown below; use Refresh Catalog to fetch the newest download list.'; }
+    const age=formatCatalogAge(this.catalogInfo.fetchedAt), checked=`Last checked: ${age} (${new Date(this.catalogInfo.fetchedAt).toLocaleString()}).`;
     if(this.catalogInfo.stale) return this.catalogInfo.refreshReason==='plugin-update'
-      ? `Saved catalog from ${age}. The plugin was updated, so the catalog is being refreshed automatically in the background.`
-      : `Saved catalog from ${age}. It is older than 30 days, so it is being refreshed in the background.`;
-    return `Saved catalog from ${age}. It is reused for 30 days; refresh only when you want the newest editions.`; }
+      ? `${checked} The plugin was updated, so the catalog is being refreshed automatically in the background.`
+      : `${checked} It is older than 30 days, so it is being refreshed in the background.`;
+    return `${checked} The catalog is reused for 30 days; refresh only when you want the newest editions.`; }
   private setCatalogStatus(text:string):void { this.catalogSetting?.setDesc(text); }
   private setCatalogProgress(percent:number,detail:string):void {
     this.catalogProgressEl?.removeClass('qhf-hidden');
@@ -824,26 +846,84 @@ export class OfflineDatabaseModal extends PluginModal {
   private restoreRefreshButton():void { if(this.refreshButton) setButtonIcon(this.refreshButton,'refresh-cw','Refresh Catalog'); }
   private async refreshCatalog(background:boolean):Promise<void> {
     if(this.refreshing) return; this.refreshing=true; const controller=new AbortController(); this.refreshController=controller; this.controllers.add(controller);
+    this.syncCatalogButtons();
     if(this.refreshButton){ this.refreshButton.disabled=true; this.setLoadingButton(this.refreshButton,'Refreshing…'); }
     this.setCatalogStatus(background?'Refreshing the saved catalog in the background…':'Refreshing the catalog…'); this.setCatalogProgress(2,'Starting catalog refresh…');
     const entries=(count:number)=>`${count} entr${count===1?'y':'ies'}`;
     try {
       const definitions=await this.onRefreshCatalog(controller.signal,(percent,detail)=>this.setCatalogProgress(percent,detail));
       this.catalogDefinitions=definitions; this.rebuildDefinitionIndexes(); this.languageOptionsKey='';
-      this.setCatalogProgress(100,`Catalog updated with ${entries(definitions.length)}.`); this.setCatalogStatus(`Catalog updated just now (${entries(definitions.length)}).`);
+      this.catalogInfo={hasCache:true,fetchedAt:Date.now(),stale:false};
+      this.setCatalogProgress(100,`Catalog updated with ${entries(definitions.length)}.`); this.setCatalogStatus(this.catalogDescription());
       if(this.opened) this.render();
       if(!background && this.opened) new Notice(`Offline catalog updated (${entries(definitions.length)}).`,5000);
     } catch(error) {
       if(controller.signal.aborted){
-        this.setCatalogProgress(0,'Catalog refresh cancelled.'); this.setCatalogStatus('Catalog refresh cancelled; showing the saved catalog.');
+        this.setCatalogProgress(0,'Catalog refresh cancelled.'); this.setCatalogStatus(`Catalog refresh cancelled; showing the saved catalog. ${this.catalogDescription()}`);
       } else {
         this.catalogProgressEl?.addClass('qhf-hidden');
-        this.setCatalogStatus(background ? 'The saved catalog could not be refreshed; showing the saved copy.' : 'Could not refresh the catalog; showing the saved copy.');
+        this.setCatalogStatus(`${background ? 'The saved catalog could not be refreshed; showing the saved copy.' : 'Could not refresh the catalog; showing the saved copy.'} ${this.catalogDescription()}`);
         if(!background && this.opened) new Notice('Could not refresh the offline catalog. Showing the saved catalog.',8000);
         console.warn('[Quran Hadith Fetcher] Offline catalog refresh failed.',error); }
     } finally {
       this.refreshing=false; this.refreshController=undefined; this.controllers.delete(controller);
-      if(this.refreshButton){ this.refreshButton.disabled=false; this.restoreRefreshButton(); }
+      if(this.refreshButton) this.restoreRefreshButton();
+      this.syncCatalogButtons();
+    }
+  }
+  private updateCandidates():OfflineDatabaseDefinition[] {
+    return this.definitions.filter(definition=>{
+      const installed=this.states.get(definition.id);
+      return Boolean(installed) && definition.parts.length>0 && this.definitionState(definition,installed)==='update-available';
+    });
+  }
+  private syncCatalogButtons():void {
+    const count=this.updateCandidates().length;
+    if(this.updateAllButton){
+      this.updateAllButton.disabled=this.refreshing || this.updatingAll || count===0;
+      this.updateAllButton.title=this.updatingAll ? 'Updating downloaded databases…'
+        : count===0 ? 'No offline database updates are available.' : `Update ${count} downloaded database${count===1?'':'s'}.`;
+    }
+    if(this.refreshButton && !this.refreshing) this.refreshButton.disabled=this.updatingAll;
+  }
+  private async updateAll():Promise<void> {
+    if(this.refreshing || this.updatingAll) return;
+    const updates=this.updateCandidates();
+    if(!updates.length){ new Notice('No offline database updates are available.',5000); return; }
+    this.updatingAll=true; this.syncCatalogButtons();
+    const controller=new AbortController(); this.controllers.add(controller);
+    const progressNotice=createOfflineProgressNotice(`Updating ${updates.length} offline database${updates.length===1?'':'s'}…`);
+    let completed=0, failed=0, lastError:unknown;
+    try {
+      for(let index=0; index<updates.length; index++){
+        if(controller.signal.aborted) break;
+        const definition=updates[index]!;
+        this.installing.add(definition.id); this.render();
+        try {
+          const installed=await this.onInstall(definition,controller.signal,progress=>{
+            const fraction=progress.total>0 ? progress.completed/progress.total : 0;
+            const percent=Math.round(((index+fraction)/updates.length)*100);
+            const domain=downloadDomain(progress.url ?? definition.parts[0]?.url);
+            progressNotice.titleEl.setText(downloadProgressTitle(definition.label,domain));
+            progressNotice.progressEl.value=percent;
+            progressNotice.detailEl.setText(`${index+1}/${updates.length} · ${definition.label} · ${progressText(progress)}`);
+          });
+          this.states.set(installed.id,installed); completed++;
+        } catch(error) {
+          failed++; lastError=error;
+          if(controller.signal.aborted) break;
+        } finally {
+          this.installing.delete(definition.id);
+          if(this.opened) this.render();
+        }
+      }
+    } finally {
+      progressNotice.notice.hide(); this.controllers.delete(controller); this.updatingAll=false;
+      if(this.opened) this.render(); else this.syncCatalogButtons();
+    }
+    if(!(controller.signal.aborted && !this.opened)){
+      if(failed) new Notice(`Updated ${completed} offline database${completed===1?'':'s'}; ${failed} failed${lastError ? `: ${errorText(lastError,'Offline database update failed.')}` : ''}.`,12000);
+      else if(completed) new Notice(`Updated ${completed} offline database${completed===1?'':'s'}.`,8000);
     }
   }
   private createFilterButton(parent:HTMLElement,label:string,onClick:()=>void,isActive:()=>boolean,icon:IconName):HTMLButtonElement {
@@ -887,7 +967,7 @@ export class OfflineDatabaseModal extends PluginModal {
   private scheduleRender():void {
     if(this.searchTimer!==null) return; this.searchTimer=window.setTimeout(()=>{ this.searchTimer=null; this.render(); },150); }
   private render():void {
-    if(!this.opened) return; const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? ''; const options=this.filterOptions();
+    if(!this.opened) return; this.syncCatalogButtons(); const query=this.searchInput?.value.trim().toLocaleLowerCase('en-US') ?? ''; const options=this.filterOptions();
     // The Arabic Quran filter has no language dimension; reset a stale language selection.
     if(this.showQuran && !this.showQuranTranslation && !this.showHadith && !this.showTafsir && this.selectedLanguage!=='all'){
       this.selectedLanguage='all'; this.onLanguageFilterChange('all'); }
@@ -906,6 +986,8 @@ export class OfflineDatabaseModal extends PluginModal {
     const renderKey=[query,this.selectedLanguage,this.showDownloadedOnly,this.showQuran,this.showQuranTranslation,this.showHadith,this.showTafsir].join('\u0000');
     if(renderKey!==this.renderKey){ this.renderKey=renderKey; this.visibleLimit=OFFLINE_PAGE_SIZE; }
     const page=paginateOfflineDefinitions(matches,this.visibleLimit); const visible=page.visible; this.listEl.empty(); const total=page.total+emptyProviders.length;
+    const totalBytes=[...this.states.values()].reduce((sum,item)=>sum+(Number.isFinite(item.sizeBytes)?item.sizeBytes:0),0);
+    this.storageEl.setText(`Downloaded storage: ${formatByteSize(totalBytes)} across ${this.states.size} database${this.states.size===1?'':'s'}.`);
     this.statusEl.setText(page.hasMore ? `Showing ${visible.length} of ${total} offline databases. Search or load more to see the rest.`
       : `${total} offline database${total===1?'':'s'} / provider${total===1?'':'s'}`);
     for(const provider of emptyProviders){

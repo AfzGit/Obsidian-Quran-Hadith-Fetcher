@@ -1,5 +1,5 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian';
-import { AppError } from './errors';
+import { AppError, providerRecoveryMessage } from './errors';
 import { withAbort, withTimeout, TimeoutError } from './timeout';
 export interface HttpRequestOptions {
   headers?: Readonly<Record<string, string>>;
@@ -118,25 +118,27 @@ export class ObsidianHttpClient implements HttpClient {
           return { status: response.status, value: extract(response), headers };
         }
         if (!isRetryableStatus(response.status) || attempt >= policy.maxAttempts - 1) {
-          const error = new AppError(response.status === 429
+          const base=response.status === 429
             ? `Rate limited by ${providerLabelForUrl(url)} (${url}).`
-            : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`, 'http', response.status);
+            : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`;
+          const guide=response.status === 429 || response.status === 403 || response.status === 408 || response.status === 425 || response.status >= 500;
+          const error = new AppError(guide ? providerRecoveryMessage(base) : base, 'http', response.status);
           if (response.status === 403 && response.text) error.responseBody = response.text.slice(0, 8000);
           throw error;
         } await sleep(retryAfterMs(headers) ?? backoffMs(attempt), signal);
       } catch (error) {
-        if (error instanceof TimeoutError) throw new AppError(error.message, 'timeout', undefined, { cause: error });
+        if (error instanceof TimeoutError) throw new AppError(providerRecoveryMessage(error.message), 'timeout', undefined, { cause: error });
         if (error instanceof AppError) {
           if (error.kind === 'cancelled' || error.kind === 'timeout') throw error;
           if (error.kind === 'http' && !isRetryableStatus(error.status ?? 0)) throw error;
           if (error.kind === 'http' && attempt >= policy.maxAttempts - 1) throw error;
           if (error.kind === 'http') continue;
         } lastNetworkError = error;
-        if (attempt >= policy.maxAttempts - 1) throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: error });
+        if (attempt >= policy.maxAttempts - 1) throw new AppError(providerRecoveryMessage(`Could not reach ${providerLabelForUrl(url)} (${url}).`), 'network', undefined, { cause: error });
         await sleep(backoffMs(attempt), signal);
       }
     }
-    throw new AppError(`Could not reach ${providerLabelForUrl(url)} (${url}).`, 'network', undefined, { cause: lastNetworkError });
+    throw new AppError(providerRecoveryMessage(`Could not reach ${providerLabelForUrl(url)} (${url}).`), 'network', undefined, { cause: lastNetworkError });
   }
   async getJson<T>(url: string, signal: AbortSignal, options?: HttpRequestOptions) {
     const raw = await this.getText(url, signal, options);

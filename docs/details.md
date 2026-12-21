@@ -113,10 +113,12 @@ databases** from the command palette to install or remove available datasets.
 The manager opens instantly with your installed databases and the catalog
 saved on disk; opening it does not contact GitHub. The saved catalog is
 reused for 30 days, but after each plugin update it refreshes automatically in
-the background so new offline datasets appear without manual action. A
-**Refresh Catalog** button fetches the newest list on demand and shows
-step-by-step progress inside the manager. If that request
-fails, the saved catalog is kept, not cleared. A catalog older than 30 days
+the background so new offline datasets appear without manual action. The
+manager shows when the catalog was last checked, the total storage used by
+downloaded databases, an **Update all** button for datasets with available
+updates, and a **Refresh Catalog** button that fetches the newest list on
+demand with step-by-step progress. If a refresh request fails, the saved
+catalog is kept, not cleared. A catalog older than 30 days
 is shown immediately and refreshed in the background. If no catalog has ever
 been saved, installed databases are listed on their own so they remain
 usable. Text/JSON requests time out instead of waiting forever when the
@@ -143,7 +145,9 @@ Hadith, and Tafsir — rather than a Hadith-only catalog. The manifest records
 each dataset's version, SHA-256, size, update time, and removal state. The
 manager shows whether a dataset is not installed, installed and up to date,
 has an update available, differs from the installed copy, or was removed
-upstream. If no catalog is available, installed databases remain usable and
+upstream. The **View Downloaded/Missing files** window lets you search the list
+and download, reinstall, or delete individual files without changing all of
+them. If no catalog is available, installed databases remain usable and
 removable; pressing Refresh Catalog retries the network without affecting
 them. Offline installs use only the data release; the plugin never falls
 back to a provider URL. Downloads and removals show live progress notices
@@ -164,9 +168,11 @@ behavior.
 
 When a Hadith fetch fails because the online provider is unavailable — rate
 limits, outages, timeouts, retryable HTTP statuses, CDN refusals such as a
-403, or a provider that cannot be reached — the plugin shows the error and
-then offers to download that book for offline use when the manifest provides
-it. The prompt shows the published download size. Invalid references,
+403, or a provider that cannot be reached — the plugin shows the error, which
+now also suggests trying again later, choosing an offline database, or
+switching provider, and then offers to download that book for offline use when
+the manifest provides it. Provider fallback failures such as the hadith-api
+package-size mirror error and Tafsir API fallback include the same guidance. The prompt shows the published download size. Invalid references,
 missing Hadith numbers, numbers the selected provider does not carry (such
 as `muslim:1` on a provider that lacks it), malformed responses, and client
 validation errors do not offer a download. If the device cannot reach the
@@ -285,7 +291,11 @@ as each item resolves; their **Sources** list identifies each entry by
 collection and Hadith reference. While Debug mode is enabled, hovering over a
 rendered callout shows its raw, unconverted, unformatted provider text in a
 tooltip, and the preview right-click menu adds **Copy raw callout** for copying
-that raw text.
+that raw text. At the bottom of **Settings → General → Other**, **Backup and
+restore settings** exports every plugin setting to a JSON file or imports a
+previous backup, and **Reset section to defaults** resets chosen settings
+sections (or everything) to their original defaults. Downloaded offline
+databases are not removed by a reset.
 
 Text conversions run on fetched text before formatting. Settings can
 normalize common ﷺ salutations, convert variants of the Sahaba honorific,
@@ -345,7 +355,10 @@ button. Clean copies keep text content while removing markup, turning
 tables into tab-separated text. Right-clicking the regular Copy button copies
 without closing the preview. The preview context menu's first **Copy** item
 copies a link when opened over one, otherwise a level 1 callout, or the full
-preview; see the context-menu details below. The **All-in-one fetcher** commands show these controls
+preview; see the context-menu details below. The **Repeat Last Fetch** command
+repeats the most recent Quran, Hadith, or selected-reference fetch with the
+same reference and options; it asks you to open a note when none is active.
+The **All-in-one fetcher** commands show these controls
 together with the Quran or Hadith book and reference inputs, either in a
 dialog or in a workspace tab. Both versions include **Translation language**
 and **Quran Translation** selectors in the Quran tab and a **Hadith

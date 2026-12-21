@@ -1,6 +1,7 @@
 export const COMMAND_DEFINITIONS = [
   { id:'fetch-quran', name:'Fetch Quran', defaultEnabled:true },
   { id:'fetch-hadith', name:'Fetch Hadith', defaultEnabled:true },
+  { id:'repeat-last-fetch', name:'Repeat Last Fetch', defaultEnabled:true },
   { id:'fetch-selected-preview', name:'Quick Lens: Fetch and Preview the Selected References', defaultEnabled:true },
   { id:'fetch-selected-insert', name:'Quick Lens: Directly Fetch and Insert Selected References', defaultEnabled:true },
   { id:'toggle-quick-lens', name:'Quick Lens: Toggle Quick Lens Lookup', defaultEnabled:true },

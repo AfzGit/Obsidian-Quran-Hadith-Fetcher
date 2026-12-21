@@ -2,7 +2,7 @@ import type { FetchContext, HadithProvider, ProviderHealth } from '../../domain/
 import type { CollectionDefinition, HadithReference, HadithResult, ProviderCapabilities, ProviderMetadata, TranslationDefinition } from '../../domain/models';
 import type { OfflineDatabaseStore } from '../../domain/offline';
 import type { HttpClient } from '../../core/http';
-import { AppError } from '../../core/errors';
+import { AppError, providerRecoveryMessage, withProviderRecoveryHint } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
 import { parseHadithApiResponse, buildHadithApiBookIndex, parseHadithApiResponseFromIndex, type HadithApiBookIndex } from './parser';
@@ -141,6 +141,7 @@ export class HadithApiProvider implements HadithProvider {
       catch (error) { lastError = error;
         if (signal.aborted) throw error;
         if (error instanceof AppError && error.kind === 'http' && ![403, 404, 500, 502, 503].includes(error.status ?? 0)) throw error; } }
+    if (lastError instanceof AppError) throw withProviderRecoveryHint(lastError);
     throw lastError instanceof Error ? lastError : new AppError('Could not load Sahih Muslim reference metadata.', 'network'); }
   hadithResourceUrl(reference: HadithReference, translationId = 'eng'): string | undefined {
     if (reference.hadithNumber === undefined || reference.hadithNumber === null) return undefined;
@@ -165,6 +166,7 @@ export class HadithApiProvider implements HadithProvider {
           if (isJsDelivrPackageSizeLimit(url, error)) return this.getEditionHadithFromGithubRaw(resourcePath, signal, error);
           if (error instanceof AppError) { if (error.kind === 'cancelled') throw error;
             if (error.kind === 'http' && [401, 403, 429].includes(error.status ?? 0)) throw error; } } } }
+    if (lastError instanceof AppError) throw withProviderRecoveryHint(lastError);
     if (lastError) throw lastError instanceof Error ? lastError : new AppError('Hadith API could not return the requested Hadith.', 'network');
     throw new AppError('Hadith API could not return the requested Hadith.', 'network'); }
   private async getEditionHadithFromGithubRaw(resourcePath: string, signal: AbortSignal, sizeLimitError: AppError) { const urls = [
@@ -179,6 +181,6 @@ export class HadithApiProvider implements HadithProvider {
       catch (error) { lastError = error;
         if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
         if (error instanceof AppError && error.kind === 'cancelled') throw error; } }
-    throw new AppError(`hadith-api could not load ${resourcePath} because jsDelivr's 150 MB package limit blocked the CDN, and the GitHub raw mirrors did not have it.`, 'http', 403, { cause: lastError }); }
+    throw new AppError(providerRecoveryMessage(`hadith-api could not load ${resourcePath} because jsDelivr's 150 MB package limit blocked the CDN, and the GitHub raw mirrors did not have it.`), 'http', 403, { cause: lastError }); }
   async healthCheck(ctx: FetchContext): Promise<ProviderHealth> {
     return providerHealth(this.metadata.id, async () => (await this.http.getJson<unknown>(`${BASE}/editions/eng-bukhari/1.min.json`, ctx.signal)).status); } }

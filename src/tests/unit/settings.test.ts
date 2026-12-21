@@ -14,6 +14,8 @@ test('command palette defaults keep debug mode hidden while exposing other comma
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='toggle-debug-mode')?.name,'Toggle Debug Mode');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-quran')?.name,'Fetch Quran');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-hadith')?.name,'Fetch Hadith');
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='repeat-last-fetch')?.name,'Repeat Last Fetch');
+  assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='repeat-last-fetch')?.defaultEnabled,true);
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-selected-preview')?.name,'Quick Lens: Fetch and Preview the Selected References');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='fetch-selected-insert')?.name,'Quick Lens: Directly Fetch and Insert Selected References');
   assert.equal(COMMAND_DEFINITIONS.find(command=>command.id==='toggle-quick-lens')?.name,'Quick Lens: Toggle Quick Lens Lookup');

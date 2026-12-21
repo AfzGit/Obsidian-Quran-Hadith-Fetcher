@@ -22,6 +22,7 @@ Press `Ctrl+P` (or `Cmd+P` on a Mac) and run one of these:
 |---------------------------------|----------------------------------------------------------------------------------------------------------|
 | Fetch Quran                     | Bring in Quran Ayahs. Ranges like `10-15` work too.                                                      |
 | Fetch Hadith                    | Bring in hadith. Single numbers, ranges, and lists like `202-205,300` work.                              |
+| Repeat Last Fetch               | Repeat your most recent fetch with the same reference and options.                                       |
 | Quick Lens: Fetch and Preview the Selected References | Find references in your selection (or current line) and preview all of them together. [Syntax and insertion rules](docs/selected-references.md). |
 | Quick Lens: Directly Fetch and Insert Selected References | Find references in your selection (or current line) and insert their callouts directly using the [insertion rules](docs/selected-references.md). |
 | All-in-one fetcher              | Quran and Hadith together in one window. You can switch sources right there, above the Ayah/book fields. |
@@ -136,7 +137,7 @@ These can be switched on or off in settings (**Command palette commands**):
 
 ## Settings and Shortcuts
 
-Settings sit in five tabs — **Providers**, **Formatting**, **Text Conversions**, **Quick Lens**, and **General** — covering sources and translations, links, layout, copy behavior, Quick Lens Lookup, the text tidying, fetch limits, and offline books. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
+Settings sit in five tabs — **Providers**, **Formatting**, **Text Conversions**, **Quick Lens**, and **General** — covering sources and translations, links, layout, copy behavior, Quick Lens Lookup, the text tidying, fetch limits, and offline books. At the bottom of **General**, you can back up or import all settings as a JSON file and reset any settings section to its defaults without touching your notes or downloaded offline databases. The two main fetch commands, the selected-reference commands, and the all-in-one fetcher are on by default, as is salutation tidying; the commands above mostly start off and can be enabled in **Command palette commands**.
 
 In plugin windows you can move around entirely from the keyboard:
 

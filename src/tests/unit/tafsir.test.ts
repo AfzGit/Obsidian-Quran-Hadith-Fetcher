@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
 import { groupTafsirDefinitions, preferredTafsirDefinition, tafsirGroupKey } from '../../core/tafsir.js';
+import { AppError } from '../../core/errors.js';
 import { Spa5kTafsirProvider } from '../../providers/tafsir-spa5k/provider.js';
 import type { TafsirDefinition } from '../../domain/models.js';
 
@@ -75,6 +76,25 @@ test('spa5k tafsir reports per-ayah online and cache sources',async()=>{
   const second:Array<{source:string;ayah:number}>=[];
   await provider.fetchTafsir({kind:'quran',surah:1,startAyah:2,endAyah:3},tafsir,{signal:signal(),reportSource:event=>second.push({source:event.source,ayah:event.ayah})});
   assert.deepEqual(second,[{source:'cache',ayah:2},{source:'cache',ayah:3}]);
+});
+
+test('spa5k tafsir fallback failures suggest next steps',async()=>{
+  const http:HttpClient={
+    getText:async()=>({status:200,text:'',headers:{}}),
+    getJson:async<T>()=>{ throw new AppError('HTTP Code 503 from GitHub.','http',503); },
+  };
+  const provider=new Spa5kTafsirProvider(http,()=>false);
+  await assert.rejects(
+    () => provider.listTafsirs({signal:signal()}),
+    (error:unknown)=>{
+      assert.ok(error instanceof AppError);
+      assert.equal(error.kind,'http');
+      assert.equal(error.status,503);
+      assert.match(error.userMessage,/choose an offline database/iu);
+      assert.match(error.userMessage,/switch provider/iu);
+      return true;
+    },
+  );
 });
 
 test('spa5k tafsir provider reads editions that wrap rows in an ayahs object',async()=>{

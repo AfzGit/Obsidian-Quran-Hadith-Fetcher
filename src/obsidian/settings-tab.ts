@@ -9,13 +9,14 @@ import { languageName, sanitizeLanguageCode } from '../core/languages';
 import { groupTafsirDefinitions, preferredTafsirDefinition } from '../core/tafsir';
 import { formatScholarName } from '../core/names';
 import { QURAN_WEBSITES, validateTemplate } from '../core/url';
-import { CommandVisibilityModal, ProviderOfflineFilesModal, ReplacementRuleModal, createOfflineProgressNotice } from './modals';
+import { ChoiceModal, CommandVisibilityModal, ConfirmModal, ProviderOfflineFilesModal, ReplacementRuleModal, createOfflineProgressNotice } from './modals';
 import { ReferenceAliasesModal } from './reference-alias-modals';
 import { parseReferenceMatcherJson, resetReferenceMatcherKind, serializeReferenceMatcherJson } from '../core/reference-matcher';
 import { COMMAND_DEFINITIONS } from '../core/commands';
 import { setButtonIcon, updateSettingName } from './icons';
 import { addDropdown, addSettingButton, addText, addTextArea, addToggle, createButton, createSetting, errorText, progressText } from './ui';
 import { setDebugLoggingEnabled } from '../core/debug';
+import { SETTINGS_RESET_SECTIONS, applySettingsValues, parseSettingsBackup, resetSettingsSection as resetSettingsValues, serializeSettingsBackup, type SettingsResetSection } from '../core/settings-backup';
 import { COPY_BEHAVIOR_OPTIONS, isCopyBehavior } from '../core/copy';
 import { downloadDomain, downloadProgressTitle } from '../core/offline-feedback';
 import {
@@ -86,7 +87,7 @@ export class FetcherSettingTab extends PluginSettingTab {
       getProviderOfflineTarget(kind:'quran'|'hadith'|'tafsir'):Promise<ProviderOfflineTarget>;
       installOfflineDatabase(definition:OfflineDatabaseDefinition, signal:AbortSignal, onProgress?:(progress:OfflineInstallProgress)=>void):Promise<InstalledOfflineDatabase>;
       removeOfflineDatabase(databaseId:string):Promise<void>;
-      clearOfflineMemoryCache():void; refreshQuickLens():void; isQuickLensToggled():boolean;
+      clearOfflineMemoryCache():void; refreshQuickLens():void; reloadQuickLensCollections():Promise<void>; isQuickLensToggled():boolean;
     }, private readonly healthChecks:()=>Promise<ProviderHealth[]>,
   ){ super(app,plugin); }
   override display():void { this.renderAll(); }
@@ -349,7 +350,17 @@ export class FetcherSettingTab extends PluginSettingTab {
     this.renderSectionHeading(containerEl,'Other','Debug mode and diagnostic output.','bug');
     addToggle(containerEl,'Debug mode',settings.debugMode,async v=>{
       settings.debugMode=v; setDebugLoggingEnabled(v); await this.plugin.saveSettings();
-    },{icon:'bug',desc:'Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.'}); }
+    },{icon:'bug',desc:'Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.'});
+    const backupSetting=createSetting(containerEl,'Backup and restore settings',{icon:'archive',desc:'Export all plugin settings to a JSON file, or import them from a backup. Importing replaces your current settings.'});
+    backupSetting.addButton(button=>{
+      button.setButtonText('Export settings'); setButtonIcon(button.buttonEl,'download'); button.onClick(()=>this.exportSettings());
+    }).addButton(button=>{
+      button.setButtonText('Import settings'); setButtonIcon(button.buttonEl,'upload'); button.onClick(()=>this.importSettings());
+    });
+    createSetting(containerEl,'Reset section to defaults',{icon:'rotate-ccw',desc:'Reset one settings section, or all settings, to their original defaults. Your downloaded offline databases and notes are not removed.'})
+      .addButton(button=>{
+        button.setButtonText('Reset section…'); setButtonIcon(button.buttonEl,'rotate-ccw'); button.onClick(()=>this.chooseResetSettingsSection());
+      }); }
   private renderQuickLensSettings(containerEl:HTMLElement):void {
     const settings=this.plugin.pluginSettings;
     createSetting(containerEl,'Quick Lens Lookup',{icon:'search',desc:'Enable modifier-key Quick Lens Lookup. The Quick Lens: Toggle Quick Lens Lookup command independently toggles persistent highlighting.'}).addToggle(toggle=>{
@@ -732,6 +743,53 @@ export class FetcherSettingTab extends PluginSettingTab {
       });
     }); const list=controls.createDiv({cls:'qhf-replacement-list'});
     for(const rule of settings.replacementRules) this.renderReplacementRule(list,rule); }
+  private exportSettings():void {
+    try {
+      const blob=new Blob([serializeSettingsBackup(this.plugin.pluginSettings)],{type:'application/json'});
+      const url=URL.createObjectURL(blob); const anchor=createEl('a',{href:url,attr:{download:'quran-hadith-fetcher-settings.json'}});
+      activeDocument.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),0); new Notice('Settings exported.');
+    } catch(error) { new Notice(errorText(error,'Could not export settings.')); }
+  }
+  private importSettings():void {
+    const input=createEl('input',{type:'file',attr:{accept:'application/json,.json'}});
+    input.addEventListener('change',()=>{ void this.applyImportedSettings(input); });
+    input.click();
+  }
+  private async applyImportedSettings(input:HTMLInputElement):Promise<void> {
+    const file=input.files?.[0]; if(!file) return;
+    try {
+      const imported=parseSettingsBackup(await file.text());
+      const settings=this.plugin.pluginSettings;
+      applySettingsValues(settings, imported);
+      setDebugLoggingEnabled(settings.debugMode);
+      if(!settings.cacheEnabled) this.plugin.clearOfflineMemoryCache();
+      await this.plugin.saveSettings();
+      await this.plugin.reloadQuickLensCollections();
+      this.plugin.refreshQuickLens(); this.refreshAfterSettingsChange();
+      new Notice('Settings imported.');
+    } catch(error) { new Notice(`Could not import settings: ${errorText(error,'Invalid file.')}`,10000); }
+  }
+  private chooseResetSettingsSection():void {
+    new ChoiceModal(this.app,[...SETTINGS_RESET_SECTIONS],section=>section.label,section=>{
+      const all=section.id==='all';
+      new ConfirmModal(this.app,all?'Reset all settings?':`Reset ${section.label} settings?`,
+        all?'Reset every plugin setting to its original defaults? Your downloaded offline databases and notes are not changed.'
+          :`Reset ${section.label} settings to their original defaults? Other sections are not changed.`,
+        'Reset',()=>{ void this.resetSettings(section.id); }).open();
+    },'Choose a settings section to reset').open();
+  }
+  private async resetSettings(section:SettingsResetSection):Promise<void> {
+    const settings=this.plugin.pluginSettings;
+    resetSettingsValues(settings, section);
+    setDebugLoggingEnabled(settings.debugMode);
+    if(!settings.cacheEnabled) this.plugin.clearOfflineMemoryCache();
+    await this.plugin.saveSettings();
+    if(section==='providers'||section==='all') await this.plugin.reloadQuickLensCollections();
+    this.plugin.refreshQuickLens(); this.refreshAfterSettingsChange();
+    const label=SETTINGS_RESET_SECTIONS.find(item=>item.id===section)?.label ?? 'Settings';
+    new Notice(`${label} reset to defaults.`,7000);
+  }
   private exportCustomConversions():void {
     const custom=this.plugin.pluginSettings.replacementRules.filter(rule=>rule.id.startsWith('custom-'));
     if(!custom.length){ new Notice('There are no custom conversions to export.'); return; }
