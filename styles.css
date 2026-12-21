@@ -47,6 +47,10 @@
 .qhf-settings-section-heading:first-of-type { margin-top:1.25rem; }
 .qhf-settings-section-heading h3 { margin-bottom:0.2rem; }
 .qhf-settings-section-description { color:var(--text-muted); font-size:var(--font-small); line-height:1.45; max-width:70rem; }
+.qhf-provider-offline-setting { flex-wrap:wrap; align-items:flex-start; row-gap:0.5rem; }
+.qhf-provider-offline-setting .setting-item-info { flex:1 1 100%; width:100%; min-width:0; }
+.qhf-provider-offline-setting .setting-item-name { white-space:normal; overflow-wrap:anywhere; }
+.qhf-provider-offline-setting .setting-item-control { flex:1 1 100%; width:100%; justify-content:flex-start; flex-wrap:wrap; gap:0.5rem; margin-top:0.15rem; }
 .qhf-settings-tabs { display:flex; flex-wrap:nowrap; align-items:center; gap:0.4rem; margin:0.5rem 0 1rem; padding:0.4rem 0 0.75rem; border-bottom:1px solid var(--background-modifier-border); overflow-x:auto; scrollbar-width:thin; }
 .qhf-settings-tab { flex:0 0 auto; white-space:nowrap; border:1px solid var(--background-modifier-border); background:var(--background-secondary); box-shadow:none; padding:0.45rem 0.85rem; border-radius:var(--radius-s); color:var(--text-muted); }
 .qhf-settings-tab:hover { background:var(--background-modifier-hover); color:var(--text-normal); }

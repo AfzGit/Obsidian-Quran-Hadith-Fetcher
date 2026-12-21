@@ -20,9 +20,16 @@ export function makeQuranUrl(website: QuranWebsite, template:string, surah:numbe
     .replaceAll('$ayah', encodeURIComponent(String(ayah)));
 } export { QURAN_WEBSITES };
 
-/** Provider picker label: `{name} ({url without scheme})`. */
+const PROVIDER_URL_PATH_HOSTS = new Set(['github.com', 'huggingface.co']);
+
+/** Provider picker label: `{name} ({domain or repository address})`. */
 export function providerDisplayLabel(name:string, url:string):string {
-  return `${name} (${url.replace(/^https?:\/\//iu, '')})`;
+  let display=url.replace(/^https?:\/\//iu, '').replace(/\/+$/u, '');
+  try {
+    const parsed=new URL(url);
+    if(!PROVIDER_URL_PATH_HOSTS.has(parsed.hostname.toLowerCase())) display=parsed.hostname;
+  } catch { /* keep the scheme-free URL when it cannot be parsed */ }
+  return `${name} (${display})`;
 }
 export type HadithLinkDestination = 'provider'|'sunnah'|'hadithhub';
 const HADITH_SLUGS: Readonly<Record<string, string>> = { abudawud:'abudawud', ibnmajah:'ibnmajah', nasai:'nasai', tirmidhi:'tirmidhi', bukhari:'bukhari', muslim:'muslim', malik:'malik' };

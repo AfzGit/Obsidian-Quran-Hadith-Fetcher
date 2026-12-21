@@ -126,7 +126,7 @@ export class FetcherSettingTab extends PluginSettingTab {
         this.renderSectionHeading(containerEl,'Text Conversion Settings','Optionally standardize common Islamic text variants after fetching, including salutations, Sahaba honorifics, transliteration, and your custom replacement rules.','languages');
         this.renderTextConversionSection(containerEl); break;
       case 'quick-lens':
-        this.renderSectionHeading(containerEl,'Quick Lens Lookup','Hold a modifier key and click the reference in text to preview that reference.','search');
+        this.renderSectionHeading(containerEl,'Quick Lens Lookup',inlineCodeDescription('Recognizes and highlights reference text like `1:1` and `Bukhari:1` for replacing, adding, or viewing the full reference with click or command. Hold modifier key to highlight them and make them clickable, or run the command `Quick Lens: Toggle Quick Lens Lookup` to always highlight them'),'search');
         this.renderQuickLensSettings(containerEl); break;
       case 'general': this.renderSectionHeading(containerEl,'General Settings','Data, shortcuts, fetch limits, and debug controls.','settings');
         this.renderGeneralSettings(containerEl); break; }
@@ -134,9 +134,12 @@ export class FetcherSettingTab extends PluginSettingTab {
   private switchSettingsTab(tab:SettingsTabId):void {
     if(tab===this.activeTab) return; this.activeTab=tab; this.pendingScrollPosition=undefined; this.renderAll(); const host=this.getSettingsScrollHost();
     const resetScroll=()=>{ host.scrollTop=0; host.scrollLeft=0; }; window.requestAnimationFrame(()=>{ resetScroll(); window.requestAnimationFrame(resetScroll); }); }
-  private renderSectionHeading(containerEl:HTMLElement,text:string,description:string,icon:IconName):void {
+  private renderSectionHeading(containerEl:HTMLElement,text:string,description:string|DocumentFragment,icon:IconName):void {
     const heading=containerEl.createDiv({cls:'qhf-settings-section-heading'}); const sectionSetting=createSetting(heading,text,{icon}); sectionSetting.setHeading();
-    if(description) heading.createDiv({text:description,cls:'qhf-settings-section-description'}); }
+    if(description){
+      const descriptionEl=heading.createDiv({cls:'qhf-settings-section-description'});
+      if(typeof description==='string') descriptionEl.setText(description); else descriptionEl.append(description);
+    } }
   private renderProviderSettings(containerEl:HTMLElement,token:number):void {
     const settings=this.plugin.pluginSettings; const quranUrl=this.plugin.getQuranProviderSummaries().find(p=>p.id===settings.quranProvider)?.url ?? 'Unknown';
     this.renderSectionHeading(containerEl,"Qur'an",'','book-open');
@@ -187,7 +190,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     void this.renderProviderOfflineDownload(containerEl,'hadith',token);
   }
   private async renderProviderOfflineDownload(containerEl:HTMLElement, kind:'quran'|'hadith'|'tafsir', token:number):Promise<void> {
-    const setting=createSetting(containerEl,'Checking offline databases…',{icon:'database'});
+    const setting=createSetting(containerEl,'Checking offline databases…',{icon:'database',cls:'qhf-provider-offline-setting'});
     try {
       const target=await this.plugin.getProviderOfflineTarget(kind);
       if(token!==this.displayToken) return;
@@ -349,7 +352,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     },{icon:'bug',desc:'Append a nested Bug callout with the provider, resource URL, and offline database path used by each fetch. Disabled by default.'}); }
   private renderQuickLensSettings(containerEl:HTMLElement):void {
     const settings=this.plugin.pluginSettings;
-    createSetting(containerEl,'Quick Lens Lookup',{icon:'search',desc:inlineCodeDescription('Recognizes and highlights reference text like `1:1` and `Bukhari:1` for replacing, adding, or viewing the full reference with click or command. Hold modifier key to highlight them and make them clickable, or run the command `Quick Lens: Toggle Quick Lens Lookup` to always highlight them')}).addToggle(toggle=>{
+    createSetting(containerEl,'Quick Lens Lookup',{icon:'search',desc:'Enable modifier-key Quick Lens Lookup. The Quick Lens: Toggle Quick Lens Lookup command independently toggles persistent highlighting.'}).addToggle(toggle=>{
       toggle.setValue(settings.quickLensEnabled).onChange(async value=>{
         settings.quickLensEnabled=value; await this.plugin.saveSettings(); this.plugin.refreshQuickLens();
       });

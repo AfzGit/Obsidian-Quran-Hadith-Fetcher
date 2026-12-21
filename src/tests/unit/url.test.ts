@@ -20,9 +20,14 @@ test('Quran Unlocked range URL matches the public site route exactly',()=>{
   assert.equal(makeQuranUrl('quran-unlocked','',2,75,80,'hilali-khan'),'https://quran.islamunlocked.com/quran/en-hilali-khan/quran:2:75-80');
 });
 
-test('provider picker labels show the project address without the URL scheme',()=>{
+test('provider picker labels show domains for sites and paths for repositories',()=>{
   assert.equal(providerDisplayLabel('hadith-api','https://github.com/fawazahmed0/hadith-api'),'hadith-api (github.com/fawazahmed0/hadith-api)');
   assert.equal(providerDisplayLabel('Al Quran Cloud','https://alquran.cloud'),'Al Quran Cloud (alquran.cloud)');
+  assert.equal(providerDisplayLabel('Tanzil','https://tanzil.net/trans/'),'Tanzil (tanzil.net)');
+  assert.equal(providerDisplayLabel('QuranEnc','https://quranenc.com/en/home'),'QuranEnc (quranenc.com)');
+  assert.equal(providerDisplayLabel('Quranpedia','https://api.quranpedia.net/'),'Quranpedia (api.quranpedia.net)');
+  assert.equal(providerDisplayLabel('UmmahAPI','https://ummahapi.com/api/docs'),'UmmahAPI (ummahapi.com)');
+  assert.equal(providerDisplayLabel('Quran Unlocked','https://quran.islamunlocked.com/quran'),'Quran Unlocked (quran.islamunlocked.com)');
 });
 
 test('Hadith destination URLs use canonical references',()=>{
