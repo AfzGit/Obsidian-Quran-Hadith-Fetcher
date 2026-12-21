@@ -1,40 +1,59 @@
 # Changelog
 
+## 2.5.0
+
+### New
+
+- Added clear icon headings for Qur'an, Tafsir, Hadith, Formatting, and Text Conversions in Settings.
+- Downloaded/Missing Files now has separate Download, Reinstall, and Delete buttons for each file.
+- Added a hidden **Toggle Debug Mode** command that can be enabled in **Command palette commands**.
+- Renamed the Quick Lens commands so they all start with **Quick Lens:**.
+- On phones, the **Go to** box moves to the top of the preview while you type, so the keyboard does not hide it.
+- The provider list now shows short, readable addresses like `hadith-api (github.com/fawazahmed0/hadith-api)`.
+
+### Fix
+
+- Download settings for Qur'an, Hadith, and Tafsir now show their text on its own line, with the buttons right-aligned underneath.
+- Moved the Quick Lens explanation to the Quick Lens page heading.
+- Qur'an provider addresses now show just the website name, like `tanzil.net`, without extra path text.
+
+### Misc
+
+- Made text cleanup faster after fetching, especially for English text containing ﷺ.
+- Updated the docs and tests.
+
 ## 2.4.5
 
-- Grouped the General settings tab into **Data**, **Shortcuts**, **Fetch Limits**, and **Other** sections.
-- Fixed mobile icon-only buttons in fetch dialogs and the All-in-one preview still appearing as narrow vertical pills on iPhone; buttons now have wider tap targets, larger icons, and stronger mobile-specific sizing.
-- Updated Debug mode callout inspection: hovering a rendered callout shows its raw, unconverted, unformatted provider text, and the preview right-click menu adds **Copy raw callout** for that raw text.
-- Added unit coverage for raw Quran and Hadith debug output.
+- Reorganized General settings into **Data**, **Shortcuts**, **Fetch Limits**, and **Other**.
+- Improved phone buttons so they are easier to tap.
+- Debug mode now shows the original provider text when you hover over or copy a callout.
 
 ## 2.4.4
 
-- Made All-in-one workspace preview navigation match the fetch preview modal: **Next**, **Go**, and right-click **Next** jump to the top, while **Previous** and right-click **Previous** jump to the bottom. Switching between raw and rendered views also preserves relative scroll position.
+- Made All-in-one preview navigation match the preview window: **Next** and **Go** jump to the top, while **Previous** jumps to the bottom. Switching between raw and rendered text now keeps your place.
 
 ## 2.4.3
 
-- Improved touch and narrow-screen controls: Settings tabs now spread evenly across the available width, and icon-only preview and dialog buttons have wider tap targets, larger icons, and wrapping action rows.
+- Improved touch and narrow-screen layouts, with wider settings tabs and larger icon buttons.
 
 ## 2.4.2
 
-- Renamed the All-in-one Quran translation selector from **Translation book** to **Quran Translation**, matching Settings.
-- Trimmed long Quran and Hadith translation names in the All-in-one translation selectors and constrained the translation controls in Settings so long names no longer break the layout.
+- Renamed **Translation book** to **Quran Translation** and shortened long translation names so they fit.
 
 ## 2.4.1
 
-- Added a **Hadith translation** selector to the Hadith tab of the All-in-one fetcher. Choosing a translation updates the saved Hadith translation language and edition for future fetches, in both the All-in-one dialog and workspace tab.
+- Added a **Hadith translation** selector to the All-in-one fetcher.
 
 ## 2.4.0
 
-- Added a preview right-click context menu in the preview modal and All-in-one workspace preview. The first **Copy** item copies a link, the top-level callout under the cursor, or the whole preview; range fetches show **Decrement Start**, **Increment Start**, **Decrement End**, and **Increment End**, single-callout fetches show **Previous** and **Next**, and output-option checkboxes refetch the current reference with the toggled choice.
-- Added optional **Preview scroll/swipe gestures** under **Settings → General**, off by default. When enabled, extra options appear: **Top scroll/swipe fetch** (on by default), **Bottom scroll/swipe fetch** (off by default because it can cause annoyances if the user doesn’t know how this feature works), and **Maintain range length** (off by default, shifting both range ends together). Wheel bursts fetch only when they start at an edge, swipes trigger only on finger release, and the gestures work in both the preview modal and the All-in-one workspace tab preview.
-- Added **Translation language** and **Translation book** selectors to the Quran tab of the All-in-one fetcher; choices save as the Quran translation settings used by future fetches.
-- Added SVG icons to output options, their dropdown settings, preview context-menu output toggles, and every settings row across the settings tabs.
-- Improved narrow and touch layouts with responsive icon-only preview buttons, horizontally scrollable settings tabs, and a taller mobile All-in-one preview with extra bottom space above Obsidian’s bottom bar.
-- Kept the **All-in-one fetcher** dialog command visible in the command palette when no note is open, like **Fetch Quran** and **Fetch Hadith**; it asks you to open a note when run.
-- Fixed open settings controls losing their live settings objects after saving.
-- Renamed the **Sunnah.com** provider display label to **Sunnah.com (1st Dec 2026 snapshot)**.
-- Sped up preview callout lookup on large previews with cached callout parsing and binary-search offset lookup.
+- Added right-click actions to previews for copying links or callouts and for changing range and output options.
+- Added optional scroll/swipe gestures at preview edges to load the previous or next Ayah or Hadith.
+- Added translation selectors to the All-in-one fetcher.
+- Added icons across settings and preview controls, and made narrow and mobile layouts easier to use.
+- Kept All-in-one available from the command palette even when no note is open.
+- Fixed settings controls losing their values after saving.
+- Renamed the Sunnah.com provider to show its snapshot date.
+- Made large previews load faster.
 
 ## 2.3.4
 
