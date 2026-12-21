@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.5.2
+
+### New
+
+- The Offline databases manager now shows total downloaded storage, when the catalog was last checked, and an **Update all** button for available updates.
+- Added search and filtering to the **Downloaded/Missing Files** window.
+- Added **Backup and restore settings** and **Reset section to defaults** at the bottom of General settings, below Debug mode. Resetting does not remove downloaded offline databases.
+- Added the **Repeat Last Fetch** command to repeat your latest Qur'an, Hadith, or selected-reference fetch with the same reference and options.
+- Provider rate-limit and fallback errors now suggest trying again later, choosing an offline database, or switching provider.
+
+### Fix
+
+- **Repeat Last Fetch** now opens the preview for selected references, even when the previous command inserted them directly.
+
+### Misc
+
+- Updated docs and tests for the new offline controls, settings backup, provider guidance, and repeat fetch.
+
 ## 2.5.1
 
 ### Fix
