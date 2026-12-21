@@ -245,6 +245,46 @@ test('custom conversions keep offsets after length-changing lowercase mappings',
   assert.equal(applyEnglishReplacements("İİ 'Ubaid, İ 'Ubaid.",rules),'İİ Ubaid, İ Ubaid.');
 });
 
+test('English replacements keep non-ASCII text and word boundaries intact', () => {
+  assert.equal(
+    applyEnglishReplacements('The Lord said: “Verse 1” (ﷺ).', DEFAULT_REPLACEMENT_RULES),
+    'The Rabb said: “Ayah 1” (ﷺ).',
+  );
+  assert.equal(
+    applyEnglishReplacements('éLord and Lordé and (Lord)', DEFAULT_REPLACEMENT_RULES),
+    'éLord and Lordé and (Rabb)',
+  );
+  const rules = [{ id: 'custom-i', language: 'en' as const, title: 'Custom', description: '', from: 'I', to: 'X', enabled: true, caseSensitive: false }];
+  assert.equal(applyEnglishReplacements('İ', rules), 'X');
+});
+
+test('English replacement plan notices in-place rule edits, toggles, and additions', () => {
+  const rules = [{ id: 'custom-lord', language: 'en' as const, title: 'Custom', description: '', from: 'Lord', to: 'Rabb', enabled: true, caseSensitive: false }];
+  assert.equal(applyEnglishReplacements('Lord speaks', rules), 'Rabb speaks');
+  rules[0]!.enabled = false;
+  assert.equal(applyEnglishReplacements('Lord speaks', rules), 'Lord speaks');
+  rules[0]!.enabled = true; rules[0]!.from = 'Verse'; rules[0]!.to = 'Ayah';
+  assert.equal(applyEnglishReplacements('Verse Lord', rules), 'Ayah Lord');
+  rules[0]!.to = 'Sign';
+  assert.equal(applyEnglishReplacements('Verse Lord', rules), 'Sign Lord');
+  rules.push({ id: 'custom-lord', language: 'en' as const, title: 'Custom', description: '', from: 'Lord', to: 'Rabb', enabled: true, caseSensitive: false });
+  assert.equal(applyEnglishReplacements('Verse Lord', rules), 'Sign Rabb');
+});
+
+test('Roman English conversion maps every supported Latin variant in one pass', () => {
+  assert.equal(
+    convertToRomanEnglish('“Qur’ân” — Ææ Œœ Ðð Þþ Łł Øø Đđ Ħħ ı Ŧŧ Əə ß… Ṣaḥīḥ'),
+    '"Qur\'an" - AEae OEoe Dd THth Ll Oo Dd Hh i Tt Ee ss... Sahih',
+  );
+  assert.equal(convertToRomanEnglish('The Prophet’s saying — “Lord in Verse” — (ﷺ)'), 'The Prophet\'s saying - "Lord in Verse" - (ﷺ)');
+});
+
+test('Arabic blessing normalization is unchanged by token caching', () => {
+  assert.equal(normalizeArabicBlessing('صلى الله عليه وسلم صلى الله عليه وسلم'), 'ﷺ ﷺ');
+  assert.equal(normalizeArabicBlessing('(O Muhammad صلى الله عليه وسلم).'), '(O Muhammad ﷺ).');
+  assert.equal(normalizeArabicBlessing('صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ'), 'ﷺ');
+});
+
 test('custom conversions export and import through JSON',()=>{
   const custom=[{id:'custom-ubaid',language:'en' as const,title:'Ubaid',description:'Name',from:"'Ubaid",to:'Obaid',enabled:false,caseSensitive:false}];
   const json=serializeCustomReplacementRules(custom);

@@ -3,14 +3,11 @@ const ARABIC_DIGIT_MAP: Readonly<Record<string, string>> = {
   '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
 };
 
-const ASCII_FAST_MAX = 0x7f;
+const ASCII_PATTERN = /^[^\u0080-\uFFFF]*$/;
 
-/** True when every code unit is ASCII; avoids Unicode regex overhead on common text. */
+/** True when every code unit is ASCII; a simple range regex is faster than a JS scan on long text. */
 export function isAsciiText(value: string): boolean {
-  for (let index = 0; index < value.length; index++) {
-    if (value.charCodeAt(index) > ASCII_FAST_MAX) return false;
-  }
-  return true;
+  return ASCII_PATTERN.test(value);
 }
 
 /** Convert Arabic-Indic and Extended Arabic-Indic numerals to ASCII digits. */
