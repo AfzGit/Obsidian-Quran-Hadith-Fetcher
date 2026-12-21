@@ -71,7 +71,7 @@ interface HadithDebugItem { index:number; label:string; source:string; error?:un
 interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; rawCallouts?:Map<string,string>; }
 interface LastQuranFetch { kind:'quran'; reference:QuranReference; options:OutputOptions; }
 interface LastHadithFetch { kind:'hadith'; references:HadithReference[]; options:OutputOptions; collections?:CollectionDefinition[]; }
-interface LastSelectedFetch { kind:'selected'; references:SelectedReference[]; collections:CollectionDefinition[]; options:{quran:OutputOptions;hadith:OutputOptions}; mode:'preview'|'insert'; }
+interface LastSelectedFetch { kind:'selected'; references:SelectedReference[]; collections:CollectionDefinition[]; options:{quran:OutputOptions;hadith:OutputOptions}; }
 type LastFetchRequest=LastQuranFetch|LastHadithFetch|LastSelectedFetch;
 interface ReferencePreviewInsertion { lines:readonly SelectionLineTarget[]; tokensByLine:readonly (readonly ScannedReferenceToken[])[]; }
 const EDITOR_ONLY_COMMANDS = new Set<CommandId>(['normalize-salutations','convert-ra']);
@@ -594,8 +594,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private rememberHadithFetch(references:readonly HadithReference[],options:OutputOptions,collections?:readonly CollectionDefinition[]):void {
     this.lastFetch={kind:'hadith',references:references.map(reference=>({...reference})),options:{...options},...(collections ? {collections:[...collections]} : {})};
   }
-  private rememberSelectedFetch(references:readonly SelectedReference[],collections:readonly CollectionDefinition[],options:{quran:OutputOptions;hadith:OutputOptions},mode:'preview'|'insert'):void {
-    this.lastFetch={kind:'selected',references:references.map(reference=>({...reference})),collections:[...collections],options:{quran:{...options.quran},hadith:{...options.hadith}},mode};
+  private rememberSelectedFetch(references:readonly SelectedReference[],collections:readonly CollectionDefinition[],options:{quran:OutputOptions;hadith:OutputOptions}):void {
+    this.lastFetch={kind:'selected',references:references.map(reference=>({...reference})),collections:[...collections],options:{quran:{...options.quran},hadith:{...options.hadith}}};
   }
   private async repeatLastFetch(editor:Editor):Promise<void> {
     const last=this.lastFetch;
@@ -608,14 +608,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       await this.fetchAndInsertHadith(editor,last.references.map(reference=>({...reference})),operation.id,operation.signal,{...last.options},last.collections ? [...last.collections] : undefined); return;
     }
     const refs=last.references.map(reference=>({...reference})), opts={quran:{...last.options.quran},hadith:{...last.options.hadith}};
-    if(last.mode==='preview'){
-      await this.renderSelectedPreview(editor,refs,last.collections,opts,operation.id,operation.signal); return;
-    }
-    const entries=this.selectedEntries(refs);
-    await this.fetchSelectedEntries(entries,last.collections,opts,operation.id,operation.signal);
-    if(!this.operations.isCurrent(operation.id)) return;
-    const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
-    if(markdown) this.insertMarkdownBelowCursor(editor,markdown);
+    await this.renderSelectedPreview(editor,refs,last.collections,opts,operation.id,operation.signal);
   }
   private async executeCommand(id:CommandId):Promise<void> {
     if(this.pendingCommands.has(id)){ new Notice('This command is still loading. Please wait.'); return; }
@@ -1300,7 +1293,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     preview?:PreviewModal, progress?:FetchProgressReporter, insertion?:ReferencePreviewInsertion,
   ):Promise<void> {
     if(!this.operations.isCurrent(id)) return;
-    this.rememberSelectedFetch(references,collections,opts,'preview');
+    this.rememberSelectedFetch(references,collections,opts);
     const entries=this.selectedEntries(references);
     await this.fetchSelectedEntries(entries,collections,opts,id,signal,progress);
     if(!this.operations.isCurrent(id)) return;
@@ -1331,7 +1324,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const scanned=await this.scanSelectionEntries(editor,operation.signal);
     if(!scanned || !this.operations.isCurrent(operation.id)) return;
     const opts={quran:this.pluginSettings.lastQuranOptions,hadith:this.pluginSettings.lastHadithOptions};
-    this.rememberSelectedFetch(scanned.entries.map(entry=>entry.reference),scanned.collections,opts,'insert');
+    this.rememberSelectedFetch(scanned.entries.map(entry=>entry.reference),scanned.collections,opts);
     await this.fetchSelectedEntries(scanned.entries,scanned.collections,opts,operation.id,operation.signal);
     if(!this.operations.isCurrent(operation.id)) return;
     const blocks=new Map(scanned.entries.map(entry=>[entry.identity,entry.block ?? '']));
@@ -1436,7 +1429,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       await this.renderSelectedPreview(editor,references,collections,opts,operation.id,operation.signal,undefined,undefined,insertion);
       return;
     }
-    this.rememberSelectedFetch(references,collections,opts,'insert');
+    this.rememberSelectedFetch(references,collections,opts);
     await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal);
     if(!this.operations.isCurrent(operation.id)) return;
     const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
@@ -1490,7 +1483,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       await this.renderSelectedPreview(editor,references,collections,opts,operation.id,operation.signal,undefined,undefined,insertion);
       return;
     }
-    this.rememberSelectedFetch(references,collections,opts,'insert');
+    this.rememberSelectedFetch(references,collections,opts);
     await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal);
     if(!this.operations.isCurrent(operation.id)) return;
     const blocks=new Map(entries.map(entry=>[entry.identity,entry.block ?? '']));

@@ -357,7 +357,9 @@ without closing the preview. The preview context menu's first **Copy** item
 copies a link when opened over one, otherwise a level 1 callout, or the full
 preview; see the context-menu details below. The **Repeat Last Fetch** command
 repeats the most recent Quran, Hadith, or selected-reference fetch with the
-same reference and options; it asks you to open a note when none is active.
+same reference and options in the preview, even when the previous command
+inserted selected references directly; it asks you to open a note when none is
+active.
 The **All-in-one fetcher** commands show these controls
 together with the Quran or Hadith book and reference inputs, either in a
 dialog or in a workspace tab. Both versions include **Translation language**
