@@ -89,6 +89,25 @@ test('Arabic ramz map to the matching provider books',()=>{
   assert.equal(refsOf('ر:1',HADITH_UNLOCKED_COLLECTIONS).length,0);
 });
 
+test('single-letter and short Hadith shortcuts match exactly',()=>{
+  const cases:[string,string][]=[
+    ['B','bukhari'],['b','bukhari'],['M','muslim'],['D','abudawud'],['N','nasai'],['T','tirmidhi'],
+    ['J','ibnmajah'],['j','ibnmajah'],['A','ahmad'],['mm','malik'],['Majah','ibnmajah'],['mjh','ibnmajah'],
+  ];
+  for(const [alias,collectionId] of cases){
+    assert.deepEqual(refsOf(`${alias}:1`,HADITH_UNLOCKED_COLLECTIONS),[h(collectionId,1)],alias);
+  }
+  assert.deepEqual(refsOf('M:1',HADITH_UNLOCKED_COLLECTIONS),[h('muslim',1)]);
+  for(const alias of ['Bb','Jj','majahh','mj','Mjj','Bbb']){
+    assert.equal(refsOf(`${alias}:1`,HADITH_UNLOCKED_COLLECTIONS).length,0,alias);
+  }
+  assert.deepEqual(parseHadithReference('B:1'),h('bukhari',1));
+  assert.deepEqual(parseHadithReference('J:1'),h('ibnmajah',1));
+  assert.deepEqual(parseHadithReference('Majah:1'),h('ibnmajah',1));
+  assert.deepEqual(parseHadithReference('mjh:1'),h('ibnmajah',1));
+  assert.deepEqual(parseHadithReference('mm:1'),h('malik',1));
+});
+
 test('selection scanner parses lettered Hadith numbers and expands numeric ranges',()=>{
   assert.deepEqual(refsOf('bkr:204A'),[h('bukhari','204a')]);
   assert.deepEqual(refsOf('bkr:1-3'),[h('bukhari',1),h('bukhari',2),h('bukhari',3)]);

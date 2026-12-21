@@ -1384,7 +1384,8 @@
         "سننابيداود",
         "أبوداود",
         "ابوداود",
-        "داود"
+        "داود",
+        "d"
       ],
       "regexAliases": [
         "[aeiouy]*b[aeiouy]*d[aeiouy]*w[aeiouy]*d[aeiouy]*",
@@ -1398,7 +1399,8 @@
         "bukhari",
         "bohkari",
         "صحيحالبخاري",
-        "بخاري"
+        "بخاري",
+        "b"
       ],
       "regexAliases": [
         "b[aeiouy]*kh?[aeiouy]*r[aeiouy]*",
@@ -1430,10 +1432,12 @@
         "سننابنماجه",
         "سننابنماجة",
         "ابنماجه",
-        "ابنماجة"
+        "ابنماجة",
+        "j"
       ],
       "regexAliases": [
-        "[aeiouy]*b[aeiouy]*n[aeiouy]*m[aeiouy]*j[aeiouy]*h[aeiouy]*"
+        "[aeiouy]*b[aeiouy]*n[aeiouy]*m[aeiouy]*j[aeiouy]*h[aeiouy]*",
+        "(?:majah|mjh)"
       ]
     },
     {
@@ -1445,7 +1449,8 @@
         "muwattaimammalik",
         "موطأمالك",
         "موطامالك",
-        "مالك"
+        "مالك",
+        "mm"
       ],
       "regexAliases": [
         "m[aeiouy]*w[aeiouy]*t[aeiouy]*t[aeiouy]*m[aeiouy]*l[aeiouy]*k[aeiouy]*"
@@ -1458,7 +1463,8 @@
         "muslim",
         "SahihAlMuslim",
         "صحيحمسلم",
-        "مسلم"
+        "مسلم",
+        "m"
       ],
       "regexAliases": [
         "m[aeiouy]*s[aeiouy]*l[aeiouy]*m[aeiouy]*",
@@ -1476,7 +1482,8 @@
         "sunanannasai",
         "سننالنسائي",
         "النسائي",
-        "نسائي"
+        "نسائي",
+        "n"
       ],
       "regexAliases": [
         "s[aeiouy]*n[aeiouy]*n[aeiouy]*n[aeiouy]*s[aeiouy]*"
@@ -1531,7 +1538,8 @@
         "سننالترمذي",
         "الترمذي",
         "ترمذي",
-        "snntrmd"
+        "snntrmd",
+        "t"
       ],
       "regexAliases": [
         "j[aeiouy]*m[aeiouy]*t[aeiouy]*r[aeiouy]*m[aeiouy]*dh?[aeiouy]*",
@@ -1629,7 +1637,8 @@
         "مسندأحمد",
         "مسنداحمد",
         "أحمد",
-        "احمد"
+        "احمد",
+        "a"
       ],
       "regexAliases": [
         "[aeiouy]*h[aeiouy]*m[aeiouy]*d[aeiouy]*",

@@ -26,6 +26,8 @@ const HADITH_ALIASES: Record<string, string> = {
   ahmad: 'ahmad', darimi: 'darimi', malik: 'malik', 'muwatta malik': 'malik', dehlawi: 'dehlawi', nawawi: 'nawawi', qudsi: 'qudsi',
   nawawi40: 'nawawi40', qudsi40: 'qudsi40', shahwaliullah40: 'shahwaliullah40', riyadussalihin: 'riyadussalihin',
   mishkat_almasabih: 'mishkat_almasabih', aladab_almufrad: 'aladab_almufrad', shamail_muhammadiyah: 'shamail_muhammadiyah', bulugh_almaram: 'bulugh_almaram',
+  b: 'bukhari', m: 'muslim', d: 'abudawud', n: 'nasai', t: 'tirmidhi', j: 'ibnmajah', a: 'ahmad', mm: 'malik',
+  majah: 'ibnmajah', mjh: 'ibnmajah',
 };
 
 function normalizeInput(input: string): string { const normalized = isAsciiText(input) ? input : input.normalize('NFKC'); return normalizeArabicDigits(normalized).trim().replace(/\s+/g, ' '); }
