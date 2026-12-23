@@ -37,7 +37,7 @@ test('Hadith destination URLs use canonical references',()=>{
 
 test('canonical Sahih Muslim references default to Sunnah.com for API-backed providers',()=>{
   assert.equal(hadithLinkDestinationForReference('provider','hadith-api','muslim',false),'sunnah');
-  assert.equal(hadithLinkDestinationForReference('provider','hadith-json','muslim',false),'sunnah');
+  assert.equal(hadithLinkDestinationForReference('provider','hadith-json','muslim',false),undefined);
   assert.equal(hadithLinkDestinationForReference('provider','hadith-api','muslim',true),undefined);
   assert.equal(hadithLinkDestinationForReference('hadithhub','hadith-api','muslim',false),'hadithhub');
   assert.equal(hadithLinkDestinationForReference('hadithhub','hadith-datasets','bukhari',false),'hadithhub');

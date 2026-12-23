@@ -203,3 +203,15 @@ test('insertion ignores duplicate callouts and keeps text outside the selection 
   const blocks=new Map([[selectedReferenceIdentity(q(2,2)),'[quran:2:2-2]']]);
   assert.deepEqual(planSelectionInsertion(lines,tokensByLine,blocks),[{lineIndex:0,action:'insert-below',markdown:'[quran:2:2-2]'}]);
 });
+
+test('insertion preserves repeated references on separate lines',()=>{
+  assert.deepEqual(plan(['2:2','','2:2']),[
+    {lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'},
+    {lineIndex:2,action:'replace',markdown:'[quran:2:2-2]'},
+  ]);
+  assert.deepEqual(plan(['2:2','2:3','2:2']),[
+    {lineIndex:0,action:'replace',markdown:'[quran:2:2-2]'},
+    {lineIndex:1,action:'replace',markdown:'[quran:2:3-3]'},
+    {lineIndex:2,action:'replace',markdown:'[quran:2:2-2]'},
+  ]);
+});

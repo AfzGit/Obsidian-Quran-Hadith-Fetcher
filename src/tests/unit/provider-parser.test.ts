@@ -303,6 +303,27 @@ test('Hadith Unlocked uses its own hardcoded book list and preserves authors/apo
 
 
 
+test('Hadith Unlocked resolves Muwatta Malik chapter numbers in downloaded books',()=>{
+  const collection={id:'malik',name:'Muwatta Malik',providerId:'hadith-unlocked'};
+  const raw={
+    book:{alias:'malik',name_en:'Muwatta Malik'},
+    entries:[
+      {num:'1-1',h1:'1.00',h2:'1.00',body:'FIRST AR',body_en:'FIRST EN'},
+      {num:'1-2',h1:'1.00',h2:'1.00',body:'SECOND AR',body_en:'SECOND EN'},
+      {num:'2-1',h1:'2.00',h2:'1.00',body:'CHAPTER TWO AR',body_en:'CHAPTER TWO EN'},
+      {num:'42-2',h1:'42.00',h2:'1.00',body:'FORTY TWO AR',body_en:'FORTY TWO EN'},
+    ],
+  };
+  const first=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'malik',hadithNumber:1},collection,'https://hadithunlocked.com/malik:1');
+  assert.equal(first.english,'FIRST EN');
+  const chapterTwo=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'malik',hadithNumber:2},collection,'https://hadithunlocked.com/malik:2');
+  assert.equal(chapterTwo.english,'CHAPTER TWO EN');
+  const exact=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'malik',hadithNumber:'1-2'},collection,'https://hadithunlocked.com/malik:1-2');
+  assert.equal(exact.english,'SECOND EN');
+  const chapterFortyTwo=parseHadithUnlockedResponse(raw,{kind:'hadith',collectionId:'malik',hadithNumber:42},collection,'https://hadithunlocked.com/malik:42');
+  assert.equal(chapterFortyTwo.english,'FORTY TWO EN');
+});
+
 test('Hadith Unlocked parses the current book download format',async()=>{
   const { parseHadithUnlockedResponse } = await import('../../providers/hadith-unlocked/parser.js');
   const collection={id:'adab',name:'Al-Adab Al-Mufrad',providerId:'hadith-unlocked'};

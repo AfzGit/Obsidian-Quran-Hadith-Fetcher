@@ -26,7 +26,7 @@ import {
 import { TANZIL_QURAN_TEXTS, isTanzilQuranTextId } from '../providers/tanzil/catalog';
 import { QUICK_LENS_ACTION_OPTIONS, QUICK_LENS_MODIFIER_OPTIONS, isQuickLensAction, isQuickLensAvailable, isQuickLensModifier, quickLensEffectiveAction, quickLensHidesAction } from '../core/quick-lens';
 const QURAN_PROVIDERS={'tanzil':'Tanzil','alquran-cloud':'Al Quran Cloud','quran-unlocked':'Quran Unlocked','quran-api':'Quran API','quran-project':'Quran Project API','ummahapi':'UmmahAPI','quranpedia':'Quranpedia','quranenc':'QuranEnc'};
-const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-json':'HadithJSON (not recommended)','hadith-datasets':'Hadith Datasets (Hugging Face)','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (1st Dec 2026 snapshot)'};
+const HADITH_PROVIDERS={'hadith-api':'hadith-api','hadith-unlocked':'Hadith Unlocked','hadith-pages':'Hadith API (pages.dev)','sunnahcom':'Sunnah.com (1st Dec 2026 snapshot)'};
 const CALLOUT_TYPES={none:'None',quote:'Quote',note:'Note',abstract:'Abstract',info:'Info',todo:'Todo',tip:'Tip',success:'Success',question:'Question',warning:'Warning',failure:'Failure',danger:'Danger',bug:'Bug',example:'Example',cite:'Cite',custom:'Custom'};
 const AYAH_NUMBER_BRACKETS:Record<string,[string,string]>={angle:['⟪','⟫'],square:['[',']'],round:['(',')'],curly:['{','}'],heavyAngle:['❰','❱'],ceiling:['⌈','⌉'],floor:['⌊','⌋'],heavyAngleAlt:['❮','❯'],lenticular:['〖','〗']};
 const QURAN_AYAH_BRACKETS:Record<string,[string,string]>={curly:['{','}'],square:['[',']'],round:['(',')'],angle:['⟪','⟫'],heavyAngle:['❰','❱'],ceiling:['⌈','⌉'],floor:['⌊','⌋'],heavyAngleAlt:['❮','❯'],lenticular:['〖','〗']};
@@ -187,7 +187,7 @@ export class FetcherSettingTab extends PluginSettingTab {
     void this.renderHadithTranslationSelector(containerEl,settings.hadithProvider,token);
     addDropdown(containerEl,'Hadith link website',{provider:'Original provider URL',sunnah:'Sunnah.com',hadithhub:'Hadith Hub'},settings.hadithLinkDestination,async value=>{
       settings.hadithLinkDestination=value as Settings['hadithLinkDestination']; await this.plugin.saveSettings(); this.refreshAfterSettingsChange();
-    },{icon:'link',desc:'Keep the original source URL, or use Sunnah.com / Hadith Hub for hadith-api and Hadith JSON. Verify that generated destination links open the intended Hadith. Hadith Unlocked keeps its native links.'});
+    },{icon:'link',desc:'Keep the original source URL, or use Sunnah.com / Hadith Hub for hadith-api. Verify that generated destination links open the intended Hadith. Hadith Unlocked keeps its native links.'});
     void this.renderProviderOfflineDownload(containerEl,'hadith',token);
   }
   private async renderProviderOfflineDownload(containerEl:HTMLElement, kind:'quran'|'hadith'|'tafsir', token:number):Promise<void> {

@@ -26,6 +26,8 @@ With Quick Lens enabled, holding the chosen modifier while hovering a highlighte
 | Bukhari, Hadiths 1–3 | `H1:1-3` | `bukhari:1-3` |
 | Arabic numerals | `٢:٢٥٥`, `H1:١` | `البقرة:٢٥٥`, `بخاري:١` |
 
+For Hadith Unlocked, a bare Muwatta Malik number selects the first Hadith of that chapter, matching the website (for example, `malik:1` shows `malik:1-1` and `malik:42` shows `malik:42-2`).
+
 Matching order is: exact normalized names and aliases, then regex aliases. Normalization ignores case, punctuation, apostrophes, Arabic diacritics, and definite articles. Regex aliases are case-insensitive, match the complete clean word before `:`, and reject spaces or symbols such as `Bk"r`. When multiple regexes match, priority is: Surah first, then the six major Hadith collections (Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa'i, Ibn Majah), then the first ten Hadith index books, then the remaining books. Aliases are clean single words without spaces or symbols, and each entry includes its main name without its leading article (for example `Nisa`, `Anfal`, `Tawbah`, `Yunus`, `bukhari`).
 
 ## Default Surah aliases and examples

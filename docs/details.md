@@ -47,11 +47,10 @@ number. Provider-specific behavior worth knowing:
 - While a fetch is in progress, each expanded number shows its own
   `> [!info] Fetching {book} {number} From {full URL}…` callout, so a range
   lists the exact resource for every number.
-- Hadith JSON's Ibn Majah numbering is corrupted; use hadith-api or Hadith
-  Unlocked for Ibn Majah.
-- Hadith Datasets uses each row's own Sunnah.com reference link by default;
-  choosing Sunnah.com or Hadith Hub as the Hadith link destination overrides
-  it.
+- HadithJSON and Hadith Datasets (Hugging Face) are retired for now. Saved
+  selections migrate to hadith-api, and their catalog entries are hidden from
+  new offline downloads; previously installed copies can still be removed
+  from the offline manager.
 - Sunnah.com (1st Dec 2026 snapshot) accepts combined and lettered Sunnah.com
   references, including numbers covered by numeric or lettered ranges,
   slash-separated alternatives, introduction-prefixed numbers, and
@@ -64,16 +63,21 @@ number. Provider-specific behavior worth knowing:
   grading. As of this writing, its offline database may not contain all grades
   because the online provider has grades that the offline database does not, so
   fetching from an installed offline book can return fewer grades or omit
-  grading where the online fetch shows it.
+  grading where the online fetch shows it. For Muwatta Malik, a bare number
+  such as `malik:1` resolves to the first Hadith of that chapter (`malik:1-1`),
+  matching the Hadith Unlocked website.
+- Quick Lens hover previews keep every narration from an expanded reference,
+  such as a bare Sahih Muslim number, in separate visually spaced blocks with a
+  divider so consecutive callouts never blend together.
 - A Hadith range is previewed and fetched one number at a time, so each
   number resolves on its own line while Previous/Next and range controls
   still move the original range.
 - For Sahih Muslim, `204a` selects exactly that narration while a bare `204`
   expands consecutive lettered narrations when the selected provider exposes
-  them. With hadith-api or Hadith JSON, canonical Muslim references use
-  Sunnah.com by default, or Hadith Hub when it is selected as the Hadith
-  link destination. Those providers can also use their internal Muslim
-  numbering through **Use in-book reference** in the reference modal.
+  them. With hadith-api, canonical Muslim references use Sunnah.com by
+  default, or Hadith Hub when it is selected as the Hadith link destination.
+  It can also use its internal Muslim numbering through **Use in-book
+  reference** in the reference modal.
 - The Fetch Hadith book list uses stable two-digit prefixes — such as `01`
   Bukhari and `02` Muslim — so a collection keeps the same position across
   providers that offer it.
@@ -155,16 +159,15 @@ with the source domain; successful downloads report the size and part count,
 and removals report the freed size.
 
 **Smart Download Databases** (on by default in **Settings → General →
-Offline databases**) intercepts book-oriented providers such as Hadith JSON
-and Hadith Datasets when a single Hadith would otherwise download the entire
-book over the network. It runs before the provider's generic book cache, so
-the download becomes a real installed database rather than a hidden cache
-entry. If the saved catalog has a published dataset for that book, the plugin
-installs it with the standard progress notice and serves the request
-locally; when no catalog has ever been saved, one manifest request is made
-and stored so later fetches stay offline. With the setting off, or when no
-published dataset is available, the provider keeps its normal online
-behavior.
+Offline databases**) intercepts book-oriented providers such as Sunnah.com
+when a single Hadith would otherwise need a manual book download. It runs
+before the provider's generic book cache, so the download becomes a real
+installed database rather than a hidden cache entry. If the saved catalog has
+a published dataset for that book, the plugin installs it with the standard
+progress notice and serves the request locally; when no catalog has ever been
+saved, one manifest request is made and stored so later fetches stay offline.
+With the setting off, or when no published dataset is available, the provider
+keeps its normal online behavior.
 
 When a Hadith fetch fails because the online provider is unavailable — rate
 limits, outages, timeouts, retryable HTTP statuses, CDN refusals such as a
@@ -197,11 +200,6 @@ The available downloads are:
 - **hadith-api:** paired Arabic and English editions for collections that
   provide both. These are complete edition JSON files, including book and
   chapter metadata, not individual Hadith records.
-- **Hadith JSON:** a complete book JSON file for each of its 17 supported
-  books. Scrapped from [Sunnah.com](https://www.sunnah.com).
-- **Hadith Datasets (Hugging Face):** a complete book JSON file for each of
-  its six supported collections from the pinned `meeAtif/hadith_datasets`
-  snapshot.
 - **Tafsir API (spa5k):** every available Tafsir edition, with one JSON file
   per Surah.
 - **Sunnah.com (1st Dec 2026 snapshot):** 17 books from the newest published
@@ -231,10 +229,10 @@ online requests.
 Most provider result caches are bounded, in-memory caches and can be
 disabled in settings. A single shared cache holds at most 512 results across
 providers, with a 64-entry share for each provider so one provider cannot
-evict the rest. Hadith JSON and Hadith Datasets are book-oriented: their
-first online lookup for a book downloads the complete book, then keeps a
-bounded set in memory and a persistent copy on disk when caching is enabled.
-Installing that book as an offline database avoids the online download.
+evict the rest. Sunnah.com is book-oriented: its first lookup for a book uses
+Smart Download, keeps a bounded set in memory, and serves the installed book
+locally. Installing that book as an offline database avoids the online
+download.
 
 Parsed offline data is budgeted by estimated heap size (64 MB on desktop,
 24 MB on mobile), and **Unload unused books after** under **Settings →
@@ -316,14 +314,10 @@ canonical `en-hilali-khan` route, regardless of which provider or
 translation supplied the fetched text. Custom templates accept `$surah`,
 `$ayah`, and `$ayahlast`; `$surah` is required. Hadith links retain their
 provider URL by default. Choosing Sunnah.com or Hadith Hub overrides the
-provider URL for any Hadith provider; Hadith Datasets starts from each row's
-own Sunnah.com reference link. When using a destination link, verify that it
-opens the intended Hadith before relying on it in notes or research.
+provider URL for any Hadith provider. When using a destination link, verify
+that it opens the intended Hadith before relying on it in notes or research.
 
 > Multiple spaces are converted into a single space automatically
-
-> Hadith-JSON has `\n` in its texts, this is also automatically replaced by a
-> single space.
 
 > Warning: Text conversions may behave unexpectedly. You can always toggle
 > them OFF in the settings.
@@ -437,7 +431,10 @@ Only clicks on the highlighted span trigger Quick Lens; the highlight extends
 around the reference over up to two surrounding spaces without underlining
 nearby text, and references inside Markdown links are not highlighted. In
 Reading view, references split across rendered inline text segments—including
-ranges such as `Bqr:2-30`—are still recognized.
+ranges such as `Bqr:2-30`—are still recognized. Highlighting also works inside
+rendered callouts and embedded notes, including content loaded after the note
+opens, and clears again when the modifier key is released or persistent
+highlighting is turned off.
 With **Hover preview** on, holding the chosen modifier (or toggling Quick Lens
 on) and resting the pointer on a highlight shows a floating preview popover,
 like Obsidian's internal-link page previews. Move into the popover to read or

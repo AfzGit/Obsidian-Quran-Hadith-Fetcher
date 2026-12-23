@@ -7,7 +7,7 @@ const HIDE_DELAY_MS = 180;
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 6;
 
-type QuickLensHoverFetcher = (references: readonly SelectedReference[], signal: AbortSignal) => Promise<string>;
+type QuickLensHoverFetcher = (references: readonly SelectedReference[], signal: AbortSignal) => Promise<readonly string[]>;
 
 interface HoverTarget {
   anchor: HTMLElement;
@@ -154,13 +154,17 @@ export class QuickLensHoverPreview {
     this.fetchController = controller;
     this.startLoading(doc, target);
     try {
-      const markdown = await this.fetchPreview(target.references, controller.signal);
+      const blocks = (await this.fetchPreview(target.references, controller.signal)).filter(markdown => markdown.trim().length > 0);
       if (this.current !== target || controller.signal.aborted || !this.contentEl) { this.clearLoading(target); return; }
       const component = this.renderComponent;
       if (!component) { this.clearLoading(target); return; }
       this.contentEl.replaceChildren();
-      if (markdown.trim()) {
-        await MarkdownRenderer.render(this.app, markdown, this.contentEl, '', component);
+      if (blocks.length) {
+        for (const markdown of blocks) {
+          if (this.current !== target || controller.signal.aborted || !this.contentEl) { this.clearLoading(target); return; }
+          const blockEl = this.contentEl.createDiv({ cls: 'qhf-quick-lens-hover-block' });
+          await MarkdownRenderer.render(this.app, markdown, blockEl, '', component);
+        }
       } else {
         this.contentEl.createDiv({ cls: 'qhf-quick-lens-hover-message', text: 'No preview is available for this reference.' });
       }

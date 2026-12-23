@@ -4,6 +4,7 @@ import {
   normalizeOfflineLabel,
   offlineDefinitionLanguages,
   prepareOfflineDefinitions,
+  withoutRetiredOfflineProviders,
 } from '../../core/offline-catalog.js';
 import type { OfflineDatabaseDefinition } from '../../domain/offline.js';
 
@@ -57,6 +58,15 @@ test('distinct editions with the same label are disambiguated', () => {
     'Author — Malayalam (mal-b)',
   ]);
   assert.deepEqual(prepared[0]?.languages, ['ml']);
+});
+
+test('retired providers are hidden from new offline catalog downloads', () => {
+  const definitions = [
+    definition({ id: 'hadith-json:bukhari', label: 'Sahih Al-Bukhari', providerId: 'hadith-json', kind: 'hadith' }),
+    definition({ id: 'hadith-datasets:bukhari', label: 'Sahih Al-Bukhari', providerId: 'hadith-datasets', kind: 'hadith' }),
+    definition({ id: 'sunnahcom:bukhari', label: 'Sahih Al-Bukhari', providerId: 'sunnahcom', kind: 'hadith' }),
+  ];
+  assert.deepEqual(withoutRetiredOfflineProviders(definitions).map(item => item.id), ['sunnahcom:bukhari']);
 });
 
 test('identical files are removed as duplicates', () => {

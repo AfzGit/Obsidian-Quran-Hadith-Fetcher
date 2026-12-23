@@ -35,7 +35,7 @@ export type HadithLinkDestination = 'provider'|'sunnah'|'hadithhub';
 const HADITH_SLUGS: Readonly<Record<string, string>> = { abudawud:'abudawud', ibnmajah:'ibnmajah', nasai:'nasai', tirmidhi:'tirmidhi', bukhari:'bukhari', muslim:'muslim', malik:'malik' };
 export function hadithLinkDestinationForReference(configured:HadithLinkDestination, providerId:string, collectionId:string, isInBookReference:boolean):Exclude<HadithLinkDestination,'provider'>|undefined {
   if (configured !== 'provider') return configured;
-  if (providerId !== 'hadith-api' && providerId !== 'hadith-json') return undefined;
+  if (providerId !== 'hadith-api') return undefined;
   return collectionId.toLowerCase() === 'muslim' && !isInBookReference ? 'sunnah' : undefined;
 }
 export function buildHadithSourceUrl(destination: HadithLinkDestination, collectionId: string, canonicalReference: string|number): string | undefined {

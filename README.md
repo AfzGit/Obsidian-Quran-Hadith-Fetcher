@@ -77,8 +77,6 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Quran  | [QuranEnc](https://quranenc.com/en/home) | Arabic text and English translations, including footnotes                           |
 | Hadith | [hadith-api](https://github.com/fawazahmed0/hadith-api) | Many books and languages, with Arabic and English text                              |
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com) | 36 books with Arabic and English; every book can also be downloaded for offline use |
-| Hadith | [Hadith JSON](https://github.com/AhmedBaset/hadith-json) | 17 books with Arabic and English text                                               |
-| Hadith | [Hadith Datasets (Hugging Face)](https://huggingface.co/datasets/meeAtif/hadith_datasets) | Six main books with Arabic, English, and grading                                    |
 | Hadith | [Sunnah.com (1st Dec 2026 snapshot)](https://sunnah.com) | 17 books with Arabic and English, grading, and direct links                         |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev) | English text only                                                                   |
 | Tafsir | [Tafsir API (spa5k)](https://github.com/spa5k/tafsir_api) | Many explanation books in many languages; every book can also be downloaded for offline use |
@@ -88,6 +86,8 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 	- **Quran**: Tanzil or Al Quran Cloud
 	- **Hadith**: Hadith Unlocked first, then hadith-api 
 	- **Tafsir**: spa5k's Tafsir API
+
+Hadith JSON and Hadith Datasets (Hugging Face) are retired for now; saved provider choices migrate to hadith-api.
 
 Your notes themselves are never sent anywhere. A fetch only sends the reference and translation you asked for to the source you picked. The finer points of each source — quirks, numbering differences, what happens when something is missing — are in the [details](docs/details.md#providers-in-detail).
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.6.0
+
+### New
+
+- Quick Lens highlighting now works inside rendered callouts and embedded notes, including content that loads after the note opens, without duplicate highlights; highlights clear again when the modifier key is released or persistent highlighting is turned off.
+- Directly inserting selected references now preserves repeated references on separate lines, giving each line its own callout while still avoiding duplicates on the same line.
+
+### Fix
+
+- Fixed Muwatta Malik references for Hadith Unlocked so bare chapter numbers such as `malik:1` resolve like the website online and offline; missing numeric references in offline books are no longer replaced with an unrelated entry.
+- Quick Lens hover previews now keep expanded narrations such as Sahih Muslim `123a` and `123b` in separate spaced blocks with dividers so callouts no longer blend together.
+- Retired HadithJSON and Hadith Datasets (Hugging Face) for now. Saved settings migrate to hadith-api, new offline downloads for them are hidden, and previously installed copies remain removable.
+
+### Misc
+
+- Updated reference, provider, and selected-reference documentation and tests.
+
 ## 2.5.3
 
 ### New

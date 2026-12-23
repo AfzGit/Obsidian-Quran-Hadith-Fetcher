@@ -435,11 +435,11 @@ export function planSelectionInsertion(
   tokensByLine: readonly (readonly ScannedReferenceToken[])[],
   blocks: ReadonlyMap<string, string>,
 ): SelectionEdit[] {
-  const seen = new Set<string>(), edits: SelectionEdit[] = [];
+  const edits: SelectionEdit[] = [];
   for (let linePosition = 0; linePosition < lines.length; linePosition++) {
     const line = lines[linePosition]!, tokens = tokensByLine[linePosition] ?? [];
     if (!tokens.length) continue;
-    const blocksOnLine: string[] = [];
+    const seen = new Set<string>(), blocksOnLine: string[] = [];
     for (const token of tokens) {
       for (const reference of token.references) {
         const identity = selectedReferenceIdentity(reference);

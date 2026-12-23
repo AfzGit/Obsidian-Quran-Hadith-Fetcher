@@ -155,10 +155,10 @@ downloaded from tanzil.net. Tanzil datasets are published in the companion
 
 - hadith-api
 - Hadith Unlocked
-- HadithJSON
-- Hadith Datasets (Hugging Face)
 - Sunnah.com (1st Dec 2026 snapshot)
 - Hadith API (pages.dev)
+
+HadithJSON and Hadith Datasets (Hugging Face) are retired for now. Their settings migrate to hadith-api, and their catalog entries are filtered from new offline downloads while previously installed copies remain removable.
 
 Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
 
@@ -206,7 +206,7 @@ Providers do not format Markdown, mutate settings, or access the editor.
 
 Several Hadith providers can read a complete book from `OfflineDatabaseStore` before consulting memory, persistent cache, or the network.
 
-- Hadith JSON, Hadith Datasets, Hadith Unlocked, and hadith-api use the generic offline store.
+- Hadith Unlocked and hadith-api use the generic offline store.
 - Sunnah.com (1st Dec 2026 snapshot) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
 - Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
 - Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field. Grading follows the same fallback chain: the selected language's grade, then English, then `arabicgrade1`, so a row with an empty translation grade still shows the Arabic grading.
@@ -289,7 +289,7 @@ Before display, `core/offline-catalog.ts` normalizes language labels to full nam
 There are several deliberately separate cache layers:
 
 1. **Offline databases** — user-installed complete datasets; durable and authoritative.
-2. **Provider memory caches** — bounded, process-local, often per-book, e.g. Hadith JSON/Hadith Datasets/Sunnah.com.
+2. **Provider memory caches** — bounded, process-local, often per-book, e.g. Sunnah.com.
 3. **Persistent provider caches** — optional vault files for expensive whole-book downloads.
 4. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
 5. **Single-flight guards** — prevent concurrent identical downloads.

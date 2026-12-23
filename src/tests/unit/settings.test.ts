@@ -260,11 +260,11 @@ test('legacy provider defaults migrate to Tanzil',()=>{
 });
 
 test('removed Hadith providers migrate to the default provider',()=>{
-  for(const hadithProvider of ['kafela','sahih-al-bukhari']){
-    const migrated=migrateSettings({schemaVersion:15,hadithProvider,hadithLanguage:'ar',hadithTranslation:'ar'});
-    assert.equal(migrated.hadithProvider,'hadith-api');
-    assert.equal(migrated.hadithLanguage,'en');
-    assert.equal(migrated.hadithTranslation,'eng');
+  for(const hadithProvider of ['kafela','sahih-al-bukhari','hadith-json','hadith-datasets']){
+    const migrated=migrateSettings({schemaVersion:20,hadithProvider,hadithLanguage:'ar',hadithTranslation:'ar'});
+    assert.equal(migrated.hadithProvider,'hadith-api',hadithProvider);
+    assert.equal(migrated.hadithLanguage,'en',hadithProvider);
+    assert.equal(migrated.hadithTranslation,'eng',hadithProvider);
   }
 });
 

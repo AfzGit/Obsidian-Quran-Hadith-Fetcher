@@ -180,6 +180,71 @@ test('Hadith Unlocked fetches online through the MCP detail endpoint',async()=>{
   assert.deepEqual(body.params?.arguments,{reference:'bukhari:1',response_profile:'compact'});
 });
 
+test('Hadith Unlocked resolves Muwatta Malik online chapter references through the MCP endpoint',async()=>{
+  const references:string[]=[];
+  const http:HttpClient={
+    getText:async()=>{throw new Error('the legacy route should not be used');},
+    getJson:async()=>{throw new Error('the legacy route should not be used');},
+    postJson:async<T>(_url:string,body:unknown)=>{
+      const reference=(body as {params?:{arguments?:{reference?:string}}}).params?.arguments?.reference ?? '';
+      references.push(reference);
+      if(reference==='malik:42-1') return {status:200,json:{
+        jsonrpc:'2.0',id:1,result:{isError:true,structuredContent:{error:'Hadith malik:42-1 was not found.'}},
+      } as T,headers:{}};
+      return {status:200,json:{
+        jsonrpc:'2.0',id:1,result:{structuredContent:{records:[{
+          reference,
+          number:reference.slice('malik:'.length),
+          english:{body:`BODY ${reference}`},
+        }]}},
+      } as T,headers:{}};
+    },
+  };
+  const provider=new HadithUnlockedProvider(http,()=>false);
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'malik',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(first.english,'BODY malik:1-1');
+  assert.equal(first.reference.hadithNumber,1);
+  const chapterFortyTwo=await provider.fetchHadith({kind:'hadith',collectionId:'malik',hadithNumber:42},translation,{signal:abortSignal()});
+  assert.equal(chapterFortyTwo.english,'BODY malik:42-2');
+  assert.equal(chapterFortyTwo.reference.hadithNumber,42);
+  assert.deepEqual(references,['malik:1-1','malik:42-1','malik:42-2']);
+});
+
+test('Hadith Unlocked offline lookup does not invent missing numeric Hadith numbers',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([['hadith-unlocked:bazzar:book',{
+    book:{alias:'bazzar',name_en:'Musnad Al-Bazzar'},
+    entries:[{num:'2',h1:'1.00',h2:'1.00',body:'AR',body_en:'EN'}],
+  }]]));
+  const provider=new HadithUnlockedProvider(http,()=>false,offline);
+  await assert.rejects(
+    () => provider.fetchHadith({kind:'hadith',collectionId:'bazzar',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-unlocked'},{signal:abortSignal()}),
+    (error:unknown)=>error instanceof AppError && error.kind==='parse' && /Hadith 1 was not found/u.test(error.message),
+  );
+});
+
+test('Hadith Unlocked resolves Muwatta Malik chapter references in installed books',async()=>{
+  const http:HttpClient={getText:async()=>{throw new Error('network should not be used');},getJson:async()=>{throw new Error('network should not be used');}};
+  const offline=new FakeOfflineStore(new Map([['hadith-unlocked:malik:book',{
+    book:{alias:'malik',name_en:'Muwatta Malik'},
+    entries:[
+      {num:'1-1',h1:'1.00',h2:'1.00',body:'FIRST AR',body_en:'FIRST EN'},
+      {num:'1-2',h1:'1.00',h2:'1.00',body:'SECOND AR',body_en:'SECOND EN'},
+      {num:'2-1',h1:'2.00',h2:'1.00',body:'CHAPTER TWO AR',body_en:'CHAPTER TWO EN'},
+      {num:'42-2',h1:'42.00',h2:'1.00',body:'FORTY TWO AR',body_en:'FORTY TWO EN'},
+    ],
+  }]]));
+  const provider=new HadithUnlockedProvider(http,()=>false,offline);
+  const translation={id:'en',language:'en',name:'English',providerId:'hadith-unlocked'};
+  const first=await provider.fetchHadith({kind:'hadith',collectionId:'malik',hadithNumber:1},translation,{signal:abortSignal()});
+  assert.equal(first.english,'FIRST EN');
+  const chapterTwo=await provider.fetchHadith({kind:'hadith',collectionId:'malik',hadithNumber:2},translation,{signal:abortSignal()});
+  assert.equal(chapterTwo.english,'CHAPTER TWO EN');
+  const chapterFortyTwo=await provider.fetchHadith({kind:'hadith',collectionId:'malik',hadithNumber:42},translation,{signal:abortSignal()});
+  assert.equal(chapterFortyTwo.english,'FORTY TWO EN');
+});
+
 test('Hadith Unlocked surfaces the MCP not-found message',async()=>{
   const http:HttpClient={
     getText:async()=>{throw new Error('the legacy route should not be used');},

@@ -2,6 +2,11 @@ import type { OfflineDatabaseDefinition } from '../domain/offline';
 import { debugLog } from './debug';
 import { languageName, sanitizeLanguageCode } from './languages';
 import { TANZIL_QURAN_TEXT_IDS } from '../providers/tanzil/catalog';
+/** Provider IDs retained only for legacy installed databases; hidden from new catalog downloads. */
+export const RETIRED_OFFLINE_PROVIDER_IDS: readonly string[] = ['hadith-json', 'hadith-datasets'];
+export function withoutRetiredOfflineProviders(definitions: readonly OfflineDatabaseDefinition[]): OfflineDatabaseDefinition[] {
+  return definitions.filter(definition => !RETIRED_OFFLINE_PROVIDER_IDS.includes(definition.providerId));
+}
 const HADITH_LANGUAGES = ['ar', 'en'];
 const QURAN_PROJECT_LANGUAGES = ['ar', 'en', 'bn', 'ur'];
 const loggedInvalidLanguages = new Set<string>();

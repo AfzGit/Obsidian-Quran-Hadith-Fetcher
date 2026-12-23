@@ -40,8 +40,9 @@ This fetches Qur'an 2:2, Bukhari 2, Muslim 3, and Bukhari 1.
 - Hadith: `book:number` or `book:start-end`, for example `bkr:3`,
   `Bukhari:4`, `mslm:2-3`. The `:` must touch both sides: `bkr:3` works,
   `bukhar: 2` and ` 1 :1 ` do not.
-- Duplicate references produce only one callout. Invalid syntax is ignored;
-  a valid-looking reference that does not exist produces an error
+- Duplicate references on the same line produce only one callout; repeated
+  references on separate lines each get their own callout. Invalid syntax is
+  ignored; a valid-looking reference that does not exist produces an error
   notification explaining why while the remaining references are still
   fetched.
 
@@ -144,7 +145,9 @@ With no text selected, both commands operate on the current line.
 **Quick Lens Lookup** uses the same reference scanner as these commands. Hold
 the configured modifier key (or toggle Quick Lens on with the **Toggle Quick
 Lens Lookup** command) to highlight recognized references in the editor,
-then click one to preview or insert it.
+rendered callouts, and embedded notes, then click one to preview or insert it.
+The highlights clear when the modifier is released or persistent highlighting
+is turned off.
 
 ## Common questions
 
@@ -153,7 +156,7 @@ then click one to preview or insert it.
   Failed reference detection notices link to the [Reference detection](reference-detection.md)
   guide.
 - **One failed reference never stops the others** from being fetched.
-- **Duplicate references** produce no duplicate callouts.
+- **Duplicate references on one line** produce no duplicate callouts; separated references on different lines keep one callout per line.
 - **Mixed selections** keep the original reference order in the preview.
 - **No references found** shows a notification pointing here:
   `docs/selected-references.md`.

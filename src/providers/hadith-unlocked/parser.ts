@@ -38,11 +38,19 @@ interface BookEntry { item: HadithUnlockedItem; section?: string; }
 interface IndexedBookEntry { position: number; item: HadithUnlockedItem; }
 export interface HadithUnlockedBookIndex { readonly byRef: Map<string, IndexedBookEntry>;
   readonly byNumber: Map<string, IndexedBookEntry>;
+  readonly byChapter: Map<string, IndexedBookEntry>;
   readonly bySection: Map<string, HadithUnlockedItem>; }
 function sectionNumber(value: unknown): string | undefined { const text = scalarText(value);
   if (!text) return undefined;
   const numeric = Number(text);
   return Number.isFinite(numeric) ? String(numeric) : text.toLowerCase(); }
+function chapterNumber(item: HadithUnlockedItem): string | undefined {
+  const value = referenceKey(item.num) ?? referenceKey(item.number);
+  return value ? /^(\d+)-/u.exec(value)?.[1] : undefined; }
+const isMalikChapterReference = (reference: HadithReference, target: string): boolean =>
+  reference.collectionId.toLowerCase() === 'malik' && /^\d+$/u.test(target);
+const entryNumberKey = (item: HadithUnlockedItem): string | undefined => referenceKey(item.number) ?? referenceKey(item.num);
+const allowsSectionFallback = (keys: Iterable<string>): boolean => [...keys].some(key => !/^\d+$/u.test(key));
 function bookEntries(raw: unknown): BookEntry[] | undefined { if (!isRecord(raw)) return undefined;
   if (Array.isArray(raw.entries)) {
     return raw.entries.flatMap(item => isRecord(item) ? [{ item, section: sectionNumber(item.h2 ?? item.h1) }] : []); }
@@ -55,13 +63,16 @@ function bookEntries(raw: unknown): BookEntry[] | undefined { if (!isRecord(raw)
   return entries; }
 export function buildHadithUnlockedBookIndex(raw: unknown): HadithUnlockedBookIndex | undefined { const entries = bookEntries(raw);
   if (!entries) return undefined;
-  const byRef = new Map<string, IndexedBookEntry>(), byNumber = new Map<string, IndexedBookEntry>(), bySection = new Map<string, HadithUnlockedItem>();
+  const byRef = new Map<string, IndexedBookEntry>(), byNumber = new Map<string, IndexedBookEntry>(), bySection = new Map<string, HadithUnlockedItem>(),
+    byChapter = new Map<string, IndexedBookEntry>();
   entries.forEach((entry, position) => { const item = entry.item, source = isRecord(item.source) ? item.source : undefined;
     for (const key of [referenceKey(item.ref), referenceKey(source?.ref)]) if (key && !byRef.has(key)) byRef.set(key, { position, item });
     for (const key of [referenceKey(item.number), referenceKey(item.num)]) if (key && !byNumber.has(key)) byNumber.set(key, { position, item });
+    const chapter = chapterNumber(item);
+    if (chapter && !byChapter.has(chapter)) byChapter.set(chapter, { position, item });
     const section = entry.section?.toLowerCase();
     if (section && !bySection.has(section)) bySection.set(section, item); });
-  return { byRef, byNumber, bySection }; }
+  return { byRef, byNumber, byChapter, bySection }; }
 function apiCandidates(raw: unknown): HadithUnlockedItem[] { if (Array.isArray(raw)) return raw.filter(isRecord);
   if (isRecord(raw) && Array.isArray(raw.result)) return raw.result.filter(isRecord);
   return isRecord(raw) ? [raw] : []; }
@@ -69,6 +80,9 @@ function pickItem(raw: unknown, reference: HadithReference): HadithUnlockedItem 
   if (entries) { const exact = entries.find(entry => itemMatchesReference(entry.item, reference));
     if (exact) return exact.item;
     const target = String(reference.hadithNumber).trim().toLowerCase();
+    if (isMalikChapterReference(reference, target)) return entries.find(entry => chapterNumber(entry.item) === target)?.item;
+    const keys = entries.flatMap(entry => { const key = entryNumberKey(entry.item); return key ? [key] : []; });
+    if (!allowsSectionFallback(keys)) return undefined;
     return entries.find(entry => entry.section?.toLowerCase() === target)?.item; }
   const candidates = apiCandidates(raw);
   return candidates.find(item => itemMatchesReference(item, reference)) ?? candidates[0]; }
@@ -76,7 +90,10 @@ export function pickHadithFromIndex(index: HadithUnlockedBookIndex, reference: H
   const target = String(reference.hadithNumber).trim().toLowerCase();
   const refHit = index.byRef.get(`${reference.collectionId.toLowerCase()}:${target}`), numberHit = index.byNumber.get(target);
   const exact = refHit && numberHit ? (refHit.position <= numberHit.position ? refHit : numberHit) : refHit ?? numberHit;
-  return exact ? exact.item : index.bySection.get(target); }
+  if (exact) return exact.item;
+  if (isMalikChapterReference(reference, target)) return index.byChapter.get(target)?.item;
+  if (!allowsSectionFallback(index.byNumber.keys())) return undefined;
+  return index.bySection.get(target); }
 function resolvedReference(item: HadithUnlockedItem, requested: HadithReference): HadithReference {
   const direct = referenceKey(item.ref), expectedPrefix = `${requested.collectionId.toLowerCase()}:`;
   const value = direct?.startsWith(expectedPrefix) ? direct.slice(expectedPrefix.length) : referenceKey(item.num) ?? referenceKey(item.number);

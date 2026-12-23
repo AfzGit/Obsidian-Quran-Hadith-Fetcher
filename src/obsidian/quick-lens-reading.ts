@@ -26,6 +26,7 @@ interface ReadingRootState {
   entries: ReadingSpanEntry[];
   decorated: boolean;
   appearanceStale: boolean;
+  contentStale: boolean;
   matcher: ReferenceMatcherConfig | undefined;
   collections: readonly CollectionDefinition[] | undefined;
 }
@@ -54,8 +55,8 @@ const READING_BLOCK_ELEMENTS = new Set([
 ]);
 
 function isReadingPreviewRoot(el: HTMLElement): boolean {
-  if (el.closest('.qhf-preview-rendered, .qhf-aio-view, .modal')) return false;
-  return Boolean(el.closest('.markdown-preview-view'));
+  if (el.closest('.qhf-preview-rendered, .qhf-aio-view, .qhf-quick-lens-hover, .modal')) return false;
+  return Boolean(el.closest('.markdown-preview-view, .markdown-source-view, .markdown-embed, .callout, .cm-embed-block'));
 }
 
 /** Decorates rendered reading-view text with Quick Lens spans and handles activation/clicks. */
@@ -66,6 +67,7 @@ class QuickLensReadingManager {
   private readonly pendingRoots = new Map<HTMLElement, string | undefined>();
   private readonly pendingObservers = new Map<Document, MutationObserver>();
   private readonly pendingCleanupTimers = new Map<Document, number>();
+  private readonly rootObservers = new Map<Document, MutationObserver>();
   private readonly unsubscribe: () => void;
 
   constructor(readonly host: QuickLensHost) {
@@ -91,18 +93,98 @@ class QuickLensReadingManager {
 
   private registerRoot(el: HTMLElement, sourcePath: string | undefined): void {
     const binding = this.ensureBinding(el.ownerDocument);
+    this.observeRootChanges(el.ownerDocument);
     let state = this.roots.get(el);
     if (state) {
       this.restoreEntries(state);
     } else {
-      state = { root: el, sourcePath, entries: [], decorated: false, appearanceStale: false, matcher: undefined, collections: undefined };
+      state = { root: el, sourcePath, entries: [], decorated: false, appearanceStale: false, contentStale: false, matcher: undefined, collections: undefined };
       this.roots.set(el, state);
     }
     state.sourcePath = sourcePath;
+    this.reclaimNestedEntries(state);
     // Reading render stays O(1) until Quick Lens is actually active. Decoration
     // is built on first activation and reused (hidden) for later activations.
     binding.syncActive();
     if (binding.isActive()) this.ensureDecorated(state, this.host.getConfig());
+  }
+
+  /** Move highlighting ownership when a nested rendered root (callout/embed) registers. */
+  private reclaimNestedEntries(state: ReadingRootState): void {
+    const parents = new Set<Node>();
+    for (const owner of this.roots.values()) {
+      if (owner === state || owner.root.ownerDocument !== state.root.ownerDocument || !owner.root.contains(state.root)) continue;
+      const keep: ReadingSpanEntry[] = [];
+      for (const entry of owner.entries) {
+        if (!state.root.contains(entry.span)) { keep.push(entry); continue; }
+        this.spanTargets.delete(entry.span);
+        const parent = entry.span.parentNode;
+        if (!parent) continue;
+        parent.replaceChild(entry.span.ownerDocument.createTextNode(entry.span.textContent ?? ''), entry.span);
+        parents.add(parent);
+      }
+      owner.entries = keep;
+    }
+    for (const parent of parents) parent.normalize();
+    state.entries = [];
+    state.decorated = false;
+  }
+
+  private observeRootChanges(document: Document): void {
+    if (this.rootObservers.has(document)) return;
+    const observer = new MutationObserver(records => this.handleRootMutations(document, records));
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    this.rootObservers.set(document, observer);
+  }
+
+  private rootForNode(node: Node, document: Document): ReadingRootState | undefined {
+    const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+    if (!element) return undefined;
+    let best: ReadingRootState | undefined;
+    for (const state of this.roots.values()) {
+      if (state.root.ownerDocument !== document || !state.root.isConnected || !state.root.contains(element)) continue;
+      if (!best || best.root.contains(state.root)) best = state;
+    }
+    return best;
+  }
+
+  private handleRootMutations(document: Document, records: readonly MutationRecord[]): void {
+    const config = this.host.getConfig();
+    if (!config.enabled) return;
+    const active = this.documents.get(document)?.isActive() === true;
+    const scanContainer = (state: ReadingRootState, container: Node): void => {
+      if (!active) { state.contentStale = true; return; }
+      if (!state.decorated || state.matcher !== config.matcher || state.collections !== config.collections) {
+        state.contentStale = true;
+        this.ensureDecorated(state, config);
+        return;
+      }
+      this.decorateContainer(state, config, container);
+    };
+    for (const record of records) {
+      if (record.type === 'characterData') {
+        const target = record.target;
+        if (target.parentElement?.closest('.qhf-quick-lens-reading-span, .qhf-quick-lens-highlight')) continue;
+        const state = this.rootForNode(target, document);
+        if (!state) continue;
+        const container = target.parentElement && state.root.contains(target.parentElement) ? target.parentElement : target;
+        scanContainer(state, container);
+        continue;
+      }
+      if (record.type !== 'childList') continue;
+      const target = record.target;
+      const targetElement = target.nodeType === Node.ELEMENT_NODE ? target as Element : document.body;
+      if (targetElement?.closest('.qhf-quick-lens-reading-span, .qhf-quick-lens-highlight')) continue;
+      const added = Array.from(record.addedNodes).filter(node =>
+        node.nodeType !== Node.ELEMENT_NODE
+        || (!(node as Element).classList.contains('qhf-quick-lens-reading-span') && !(node as Element).classList.contains('qhf-quick-lens-highlight')));
+      if (!added.length) continue;
+      const owner = (targetElement && targetElement !== document.body ? this.rootForNode(targetElement, document) : undefined)
+        ?? this.rootForNode(added[0]!, document);
+      if (!owner) continue;
+      const container = targetElement && targetElement !== document.body && owner.root.contains(targetElement) ? targetElement : added[0]!;
+      scanContainer(owner, container);
+    }
   }
 
   private observePending(document: Document): void {
@@ -201,6 +283,8 @@ class QuickLensReadingManager {
     this.roots.clear();
     for (const observer of this.pendingObservers.values()) observer.disconnect();
     this.pendingObservers.clear();
+    for (const observer of this.rootObservers.values()) observer.disconnect();
+    this.rootObservers.clear();
     for (const [document, timer] of this.pendingCleanupTimers) (document.defaultView ?? window).clearTimeout(timer);
     this.pendingCleanupTimers.clear();
     this.pendingRoots.clear();
@@ -222,9 +306,13 @@ class QuickLensReadingManager {
     if (!state.decorated || state.matcher !== config.matcher || state.collections !== config.collections) {
       if (state.decorated) this.restoreEntries(state);
       this.decorateEntries(state, config);
-    } else if (state.appearanceStale) {
-      this.updateEntries(state, config);
+      return;
     }
+    if (state.contentStale) {
+      this.decorateContainer(state, config, state.root);
+      state.contentStale = false;
+    }
+    if (state.appearanceStale) this.updateEntries(state, config);
   }
 
   private isSkippedElement(element: Element): boolean {
@@ -253,7 +341,7 @@ class QuickLensReadingManager {
     return false;
   }
 
-  private collectTextRuns(root: HTMLElement): ReadingTextRun[] {
+  private collectTextRuns(root: Node): ReadingTextRun[] {
     const runs: ReadingTextRun[] = [];
     let pending: Text[] = [];
     const flush = (): void => {
@@ -294,7 +382,7 @@ class QuickLensReadingManager {
       }
       for (let child = element.firstChild; child; child = child.nextSibling) visit(child);
     };
-    for (let child = root.firstChild; child; child = child.nextSibling) visit(child);
+    visit(root);
     flush();
     return runs;
   }
@@ -302,11 +390,16 @@ class QuickLensReadingManager {
   private decorateEntries(state: ReadingRootState, config: QuickLensHostConfig): void {
     state.decorated = true;
     state.appearanceStale = false;
+    state.contentStale = false;
     state.matcher = config.matcher;
     state.collections = config.collections;
     state.entries = [];
+    this.decorateContainer(state, config, state.root);
+  }
+
+  private decorateContainer(state: ReadingRootState, config: QuickLensHostConfig, container: Node): void {
     const action = quickLensEffectiveAction(config.modifier, config.action);
-    for (const run of this.collectTextRuns(state.root)) {
+    for (const run of this.collectTextRuns(container)) {
       if (!run.text.includes(':')) continue;
       const pieces = quickLensSegmentSpans(
         run.segments.map(segment => segment.node.nodeValue ?? ''),
@@ -335,7 +428,7 @@ class QuickLensReadingManager {
     action: QuickLensAction,
   ): void {
     const text = textNode.nodeValue;
-    if (!text || !pieces.length) return;
+    if (!text || !pieces.length || !textNode.parentNode || !state.root.contains(textNode)) return;
     const document = state.root.ownerDocument;
     const fragment = createFragment();
     let cursor = 0;
@@ -395,6 +488,7 @@ class QuickLensReadingManager {
     state.entries = [];
     state.decorated = false;
     state.appearanceStale = false;
+    state.contentStale = false;
   }
 }
 

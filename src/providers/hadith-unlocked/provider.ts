@@ -58,15 +58,30 @@ export class HadithUnlockedProvider implements HadithProvider {
     const result = index ? parseHadithUnlockedBookIndex(index, reference, collection, pageUrl) : parseHadithUnlockedResponse(raw, reference, collection, pageUrl);
     if (!result.arabic && !result.english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in the installed ${collection.name} offline database.`, 'parse');
     return result; }
+  private mcpReferences(reference: HadithReference): string[] {
+    const collectionId = reference.collectionId, target = String(reference.hadithNumber).trim();
+    const direct = `${collectionId}:${target}`;
+    if (collectionId.toLowerCase() !== 'malik' || !/^\d+$/u.test(target)) return [direct];
+    // Muwatta Malik's online references are chapter-hadith pairs (malik:1-1).
+    // Its reader also accepts a bare chapter number (malik:1) and shows that chapter's first Hadith.
+    return [1, 2].map(suffix => `${collectionId}:${target}-${suffix}`); }
   private async requestOnlineHadith(reference: HadithReference, collection: CollectionDefinition, ctx: FetchContext): Promise<HadithResult> {
     const pageUrl = `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`;
     if (!this.http.postJson) throw new AppError('Hadith Unlocked now requires a JSON-RPC request, which this client cannot send.', 'network');
-    const payload = { jsonrpc: '2.0', id: 1, method: 'tools/call',
-      params: { name: 'lookup_hadith_detail', arguments: { reference: `${reference.collectionId}:${reference.hadithNumber}`, response_profile: 'compact' } }, };
-    const response = await this.http.postJson<unknown>(`${this.metadata.baseUrl}/mcp`, payload, ctx.signal, { headers: { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' } });
-    const error = hadithUnlockedMcpErrorMessage(response.json);
-    if (error) throw new AppError(error, 'parse', response.status);
-    return parseHadithUnlockedMcpResponse(response.json, reference, collection, pageUrl); }
+    const references = this.mcpReferences(reference);
+    let lastError: AppError | undefined;
+    for (let index = 0; index < references.length; index++) {
+      const mcpReference = references[index]!;
+      const payload = { jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'lookup_hadith_detail', arguments: { reference: mcpReference, response_profile: 'compact' } }, };
+      const response = await this.http.postJson<unknown>(`${this.metadata.baseUrl}/mcp`, payload, ctx.signal, { headers: { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' } });
+      const error = hadithUnlockedMcpErrorMessage(response.json);
+      if (error) {
+        const failure = new AppError(error, 'parse', response.status);
+        if (index < references.length - 1 && /not found/iu.test(error)) { lastError = failure; continue; }
+        throw failure; }
+      return parseHadithUnlockedMcpResponse(response.json, reference, collection, pageUrl); }
+    throw lastError ?? new AppError(`Hadith ${reference.collectionId}:${reference.hadithNumber} was not found.`, 'parse'); }
   hadithResourceUrl(reference: HadithReference): string { return `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`; }
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {
     const key = makeCacheKey({ provider: this.metadata.id, collection: reference.collectionId, hadith: reference.hadithNumber, translation: translation.id });

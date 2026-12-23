@@ -33,8 +33,6 @@ import { QuranpediaProvider } from './providers/quranpedia/provider';
 import { QuranEncProvider } from './providers/quranenc/provider';
 import { TanzilProvider } from './providers/tanzil/provider';
 import { TANZIL_QURAN_TEXT_IDS } from './providers/tanzil/catalog';
-import { HadithJsonProvider } from './providers/hadith-json/provider';
-import { HadithDatasetsProvider } from './providers/hadith-datasets/provider';
 import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from './providers/sunnahcom/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
@@ -47,10 +45,10 @@ import { DataManifestError, isPublishedOfflineDataset, loadDataManifest, type Da
 import { findHadithOfflineDefinition } from './core/offline-filter';
 import { offlineFetchLimitMessage, quranOfflineRequirements, tafsirOfflineRequirement } from './core/offline-requirements';
 import { catalogDefinitionsFromManifest, mergeOfflineCatalog, offlineCatalogRefreshReason } from './core/offline-catalog-cache';
+import { withoutRetiredOfflineProviders } from './core/offline-catalog';
 import { buildHadithProviderOfflineTarget, buildQuranProviderOfflineTarget, buildTafsirProviderOfflineTarget, type ProviderOfflineTarget } from './core/provider-offline';
 import { downloadDomain, downloadProgressTitle, installSuccessMessage, shouldOfferOfflineBookDownload } from './core/offline-feedback';
 import { findSmartDownloadDefinition, shouldSmartDownloadDatabases } from './core/smart-download';
-import { ObsidianPersistentJsonStore } from './obsidian/persistent-json-store';
 import { migrateSettings, MAX_FETCH_LIMIT, type Settings } from './settings/model';
 import { AllInOneModal, ChoiceModal, CollectionModal, CommandVisibilityModal, ConfirmModal, InputModal, OptionsModal, PreviewModal, QuranSurahModal, OfflineDatabaseModal, OfflineCollectionPromptModal, MissingHadithBookPromptModal, createOfflineProgressNotice, type FetchProgressReporter, type PreviewBooleanOptionKey, type PreviewNavigation, type PreviewOptionToggle, type PreviewTarget } from './obsidian/modals';
 import { ALL_IN_ONE_VIEW_TYPE, AllInOneView, type AllInOneViewHost, type AllInOneViewState } from './obsidian/all-in-one-view';
@@ -68,7 +66,7 @@ import type { Ayah, CollectionDefinition, HadithReference, HadithResult, OutputO
 import type { OfflineCatalogInfo, OfflineDatabaseDefinition, InstalledOfflineDatabase, OfflineInstallProgress } from './domain/offline';
 import { OfflineDatabaseRequiredError } from './domain/offline';
 interface HadithDebugItem { index:number; label:string; source:string; error?:unknown; }
-interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; rawCallouts?:Map<string,string>; }
+interface SelectedReferenceEntry { reference:SelectedReference; kind:'quran'|'hadith'; identity:string; error?:string; block?:string; blocks?:string[]; rawCallouts?:Map<string,string>; }
 interface LastQuranFetch { kind:'quran'; reference:QuranReference; options:OutputOptions; }
 interface LastHadithFetch { kind:'hadith'; references:HadithReference[]; options:OutputOptions; collections?:CollectionDefinition[]; }
 interface LastSelectedFetch { kind:'selected'; references:SelectedReference[]; collections:CollectionDefinition[]; options:{quran:OutputOptions;hadith:OutputOptions}; }
@@ -189,12 +187,11 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   declare pluginSettings: Settings;
   private readonly registry=new ProviderRegistry(); private readonly operations=new OperationManager(); private readonly pendingCommands=new Set<CommandId>(); private readonly commandModals=new Map<string,Modal>(); private readonly http=new ObsidianHttpClient();
   private offlineStore!:ObsidianOfflineDatabaseStore; private offlineCatalogStore!:ObsidianOfflineCatalogStore;
-  private hadithJsonBookCache!:ObsidianPersistentJsonStore; private hadithDatasetBookCache!:ObsidianPersistentJsonStore;
   private lastActiveEditor:Editor|null=null; private settingsSaveQueue:Promise<void>=Promise.resolve(); private settingsSaveTimer:number|null=null;
   private quickLensToggled=false; private quickLensCollections:readonly CollectionDefinition[]=[]; private quickLensCollectionsFor='';
   private quickLensCollectionsGeneration=0; private quickLensCollectionsLoading:Promise<void>|null=null;
   private readonly quickLensRefreshListeners=new Set<()=>void>(); private readonly quickLensActiveEditors=new Set<object>();
-  private quickLensStatusEl:HTMLElement|null=null; private quickLensHover:QuickLensHoverPreview|null=null; private readonly quickLensHoverCache=new Map<string,string>();
+  private quickLensStatusEl:HTMLElement|null=null; private quickLensHover:QuickLensHoverPreview|null=null; private readonly quickLensHoverCache=new Map<string,string[]>();
   private readonly ambientController=new AbortController(); private activeFetchProgress?:FetchProgressReporter; private lastFetch:LastFetchRequest|null=null;
   private hadithFetchGeneration=0; private tafsirProviderGeneration=0; private smartCatalogRetryAt=0;
   private readonly smartInstallRetryAt=new Map<string,number>();
@@ -211,8 +208,6 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     void this.refreshOfflineCatalogAfterUpdate();
     void this.offlineStore.recoverInterruptedInstalls().catch(error=>console.warn('[Quran Hadith Fetcher] Offline recovery failed; it will be retried when databases are listed.',error));
     setAccessKeysEnabled(()=>this.pluginSettings.accessKeysEnabled);
-    this.hadithJsonBookCache=new ObsidianPersistentJsonStore(this.app,pluginDir,'cache/hadith-json');
-    this.hadithDatasetBookCache=new ObsidianPersistentJsonStore(this.app,pluginDir,'cache/hadith-datasets');
     const resultCache=new ProviderFairCacheStore(), cacheEnabled=()=>this.pluginSettings.cacheEnabled;
     const idleOptions={ idleMinutes:()=>this.pluginSettings.idleUnloadMinutes, minEstimatedBytes:budget.idleMinEstimatedBytes };
     const quranProviders=[
@@ -221,10 +216,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       new QuranApiProvider(this.http,cacheEnabled,this.offlineStore,resultCache), new QuranProjectProvider(this.http,cacheEnabled,this.offlineStore,resultCache),
       new UmmahApiQuranProvider(this.http,cacheEnabled,resultCache), new QuranpediaProvider(this.http,cacheEnabled,this.offlineStore,resultCache), new QuranEncProvider(this.http,cacheEnabled,this.offlineStore,resultCache) ];
     const hadithUnlocked=new HadithUnlockedProvider(this.http,cacheEnabled,this.offlineStore,resultCache,idleOptions), smart=(id:string,signal:AbortSignal)=>this.smartDownloadDatabase(id,signal);
-    const hadithJson=new HadithJsonProvider(this.http,cacheEnabled,this.offlineStore,this.hadithJsonBookCache,smart,idleOptions);
-    const hadithDatasets=new HadithDatasetsProvider(this.http,cacheEnabled,this.offlineStore,this.hadithDatasetBookCache,smart,idleOptions);
     const sunnahCom=new SunnahComProvider(this.offlineStore,this.http,smart,idleOptions);
-    const hadithProviders=[ hadithUnlocked, new HadithApiProvider(this.http,cacheEnabled,this.offlineStore,resultCache), hadithJson, hadithDatasets, sunnahCom, new HadithPagesProvider(this.http,cacheEnabled,resultCache) ];
+    const hadithProviders=[ hadithUnlocked, new HadithApiProvider(this.http,cacheEnabled,this.offlineStore,resultCache), sunnahCom, new HadithPagesProvider(this.http,cacheEnabled,resultCache) ];
     const tafsirProviders=[ new Spa5kTafsirProvider(this.http,cacheEnabled,this.offlineStore,resultCache), new UmmahApiTafsirProvider(this.http,cacheEnabled,resultCache) ];
     for(const provider of quranProviders) this.registry.registerQuran(provider);
     for(const provider of hadithProviders) this.registry.registerHadith(provider);
@@ -232,7 +225,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     this.registerInterval(window.setInterval(()=>{
       const now=Date.now();
       try { this.offlineStore.sweepIdleParts(now); } catch { /* best effort */ }
-      for(const provider of [hadithUnlocked,hadithJson,hadithDatasets,sunnahCom]){ try { provider.sweepIdleBooks(now); } catch { /* best effort */ } }
+      for(const provider of [hadithUnlocked,sunnahCom]){ try { provider.sweepIdleBooks(now); } catch { /* best effort */ } }
     },15_000));
     this.registerView(ALL_IN_ONE_VIEW_TYPE,leaf=>new AllInOneView(leaf,this.createAllInOneHost()));
     this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{
@@ -358,7 +351,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const provider=this.registry.getHadith(providerId), id=provider.metadata.id;
     return {
       arabic:provider.capabilities.arabicText, grading:provider.capabilities.grading || collections.some(c=>['bukhari','muslim'].includes(c.id.toLowerCase())),
-      providerReference:id==='hadith-json' || id==='hadith-api', providerReferenceDefault:id==='hadith-json',
+      providerReference:id==='hadith-api', providerReferenceDefault:false,
     };
   }
   openCommandPaletteSettings():void {
@@ -370,7 +363,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private async readOfflineCatalogDefinitions():Promise<{cached:Awaited<ReturnType<ObsidianOfflineCatalogStore['read']>>;definitions:OfflineDatabaseDefinition[]}> {
     const cached=await this.offlineCatalogStore.read();
     if(this.offlineCatalogMemo?.source===cached) return {cached,definitions:this.offlineCatalogMemo.definitions};
-    const definitions=cached ? catalogDefinitionsFromManifest(cached.manifest) : [];
+    const definitions=cached ? withoutRetiredOfflineProviders(catalogDefinitionsFromManifest(cached.manifest)) : [];
     this.offlineCatalogMemo={source:cached,definitions};
     return {cached,definitions};
   }
@@ -430,13 +423,13 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(published.length) return mergeOfflineCatalog(published,installed);
     const manifest=await loadDataManifest(this.http,this.ambientController.signal);
     await this.writeOfflineCatalog(manifest,Date.now());
-    return mergeOfflineCatalog(catalogDefinitionsFromManifest(manifest),installed);
+    return mergeOfflineCatalog(withoutRetiredOfflineProviders(catalogDefinitionsFromManifest(manifest)),installed);
   }
   private async refreshOfflineCatalog(signal:AbortSignal,onProgress?:(percent:number,detail:string)=>void):Promise<OfflineDatabaseDefinition[]> {
     const manifest=await loadDataManifest(this.http,signal,Date.now(),{force:true,onProgress}), fetchedAt=Date.now();
     onProgress?.(92,'Saving the catalog…'); await this.writeOfflineCatalog(manifest,fetchedAt);
     onProgress?.(98,'Preparing the database list…');
-    return catalogDefinitionsFromManifest(manifest);
+    return withoutRetiredOfflineProviders(catalogDefinitionsFromManifest(manifest));
   }
   async getProviderOfflineTarget(kind:ProviderKind):Promise<ProviderOfflineTarget> {
     let loaded=await this.loadOfflineCatalog();
@@ -487,7 +480,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if((this.smartInstallRetryAt.get(databaseId) ?? 0)>Date.now()){ debug('recent-failure'); return false; }
     let definition=findSmartDownloadDefinition(loaded.catalog,databaseId);
     if(!definition && Date.now()>=this.smartCatalogRetryAt){
-      try { const manifest=await loadDataManifest(this.http,signal); this.smartCatalogRetryAt=0; await this.writeOfflineCatalog(manifest,Date.now(),'Smart Download could not save the catalog.'); definition=findSmartDownloadDefinition(catalogDefinitionsFromManifest(manifest),databaseId); }
+      try { const manifest=await loadDataManifest(this.http,signal); this.smartCatalogRetryAt=0; await this.writeOfflineCatalog(manifest,Date.now(),'Smart Download could not save the catalog.'); definition=findSmartDownloadDefinition(withoutRetiredOfflineProviders(catalogDefinitionsFromManifest(manifest)),databaseId); }
       catch(error) { this.smartCatalogRetryAt=Date.now()+5*60*1000; console.warn('[Quran Hadith Fetcher] Smart Download could not load the catalog; using the online path.',error); }
     }
     if(!definition){ debug('catalog-missing'); return false; }
@@ -1157,12 +1150,14 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         } else if(outcome.missing.length && !quiet) new Notice(errorToNotice(outcome.missing[0]!.error));
         const formatted=this.formatHadithOutcome(outcome,collections,opts.hadith,context.provider,resourceUrl,context.normalizers);
         let markdown=formatted.markdown; entry.rawCallouts=new Map(formatted.rawCallouts);
-        if(!markdown) markdown=this.hadithFailureCallout(collections,[reference],'The selected provider returned no Hadith for this reference.',resourceUrl);
+        entry.blocks=formatted.blocks;
+        if(!markdown){ markdown=this.hadithFailureCallout(collections,[reference],'The selected provider returned no Hadith for this reference.',resourceUrl); entry.blocks=[markdown]; }
         if(context.debugEnabled){
           const source=await this.hadithItemSource(context.provider,reference,context.translation.id,cachedBefore);
           const label=`${this.hadithCollectionName(collections,reference.collectionId)} ${hadithReferenceLabel([reference])}`;
           const items=new Map<number,HadithDebugItem>([[0,{index:0,label,source,...(itemError!==undefined?{error:itemError}:{})}]]);
           markdown=this.prependDebugCallout(markdown,this.hadithDebugLines(context.provider.metadata.name,context.provider.metadata.id,items,new Set(resourceUrl?[resourceUrl]:[]),debugStart));
+          entry.blocks=undefined;
         }
         entry.block=markdown;
       } catch(error){
@@ -1435,36 +1430,36 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
     if(markdown) this.insertReferencePreviewMarkdown(editor,markdown,insertion);
   }
-  private async fetchQuickLensHoverMarkdown(references:readonly SelectedReference[], externalSignal:AbortSignal):Promise<string> {
-    if(externalSignal.aborted) return '';
+  private async fetchQuickLensHoverMarkdown(references:readonly SelectedReference[], externalSignal:AbortSignal):Promise<readonly string[]> {
+    if(externalSignal.aborted) return [];
     const cacheKey=references.map(selectedReferenceIdentity).join('\u0000');
     const cached=this.quickLensHoverCache.get(cacheKey);
     if(cached!==undefined) return cached;
     const entries=this.selectedEntries(references);
-    if(!entries.length) return '';
+    if(!entries.length) return [];
     let collections=[...this.quickLensCollections];
     if(!collections.length && entries.some(entry=>entry.kind==='hadith')){
       try { collections=await this.registry.getHadith(this.pluginSettings.hadithProvider).listCollections({signal:externalSignal}); }
       catch { /* validation turns this into a callout inside the hover popover */ }
     }
-    if(externalSignal.aborted) return '';
+    if(externalSignal.aborted) return [];
     const operations=new OperationManager(), abort=()=>operations.cancel();
     externalSignal.addEventListener('abort',abort,{once:true});
     const operation=operations.begin();
     const opts={quran:this.pluginSettings.lastQuranOptions,hadith:this.pluginSettings.lastHadithOptions};
     try {
       await this.fetchSelectedEntries(entries,collections,opts,operation.id,operation.signal,undefined,operations,true);
-      if(externalSignal.aborted) return '';
-      const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
-      const cacheable=Boolean(markdown) && entries.every(entry=>!entry.error && entry.block && !entry.block.includes('[!Error]'));
+      if(externalSignal.aborted) return [];
+      const blocks=entries.flatMap(entry=>entry.blocks?.length ? entry.blocks : entry.block ? [entry.block] : []).filter(block=>block.trim().length>0);
+      const cacheable=blocks.length>0 && entries.every(entry=>!entry.error && entry.block && !entry.block.includes('[!Error]'));
       if(cacheable){
         if(this.quickLensHoverCache.size>=64){
           const oldest=this.quickLensHoverCache.keys().next().value;
           if(oldest!==undefined) this.quickLensHoverCache.delete(oldest);
         }
-        this.quickLensHoverCache.set(cacheKey,markdown);
+        this.quickLensHoverCache.set(cacheKey,blocks);
       }
-      return markdown;
+      return blocks;
     } finally {
       externalSignal.removeEventListener('abort',abort);
     }
@@ -1514,12 +1509,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private chooseHadithReference(editor:Editor, collection:CollectionDefinition, collections:CollectionDefinition[], id:number, signal:AbortSignal, initialValue='', initialProviderReference=false):void {
     if(!this.operations.isCurrent(id)) return;
     const provider=this.registry.getHadith(this.pluginSettings.hadithProvider), providerId=provider.metadata.id, isMuslim=collection.id.toLowerCase()==='muslim';
-    const supportsProviderReferences=isMuslim && ['hadith-api','hadith-json'].includes(providerId);
-    const warning=providerId==='hadith-json'
-      ? collection.id.toLowerCase()==='ibnmajah'
-        ? 'HadithJSON collection is incomplete, and its Ibn Majah numbering is corrupted. Use hadith-api or Hadith Unlocked for reliable references.'
-        : 'HadithJSON collection is incomplete. Some Hadith may be missing or use incorrect numbering; use hadith-api or Hadith Unlocked for reliable references.'
-      : undefined;
+    const supportsProviderReferences=isMuslim && providerId==='hadith-api';
     const parseRefs=(value:string,useProviderReference?:boolean)=>{
       const normalized=value.replace(/\s*[-–—]\s*/u,'-').trim().toLowerCase();
       return parseHadithReferences(`${collection.id}:${normalized}`)?.map(ref=>useProviderReference ? {...ref,referenceSystem:'provider' as const} : ref);
@@ -1529,9 +1519,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       ()=>this.operations.cancel(),
       (value,useProviderReference)=>{ const refs=parseRefs(value,useProviderReference); return refs ? this.hadithValidationError(refs,collections) : 'Enter numbers, ranges, or comma-separated references (e.g. 1-5,10).'; },
       'text','text',{
-        allowProviderReference:supportsProviderReferences, providerReferenceDefault:initialProviderReference || providerId==='hadith-json',
-        providerReferenceDescription:providerId==='hadith-json' ? 'Use HadithJSON\'s internal Sahih Muslim numbering. Canonical Sahih Muslim numbering is not properly supported by HadithJSON.' : undefined,
-        warning, onBack:()=>{ void this.insertHadith(editor); },
+        allowProviderReference:supportsProviderReferences, providerReferenceDefault:initialProviderReference,
+        onBack:()=>{ void this.insertHadith(editor); },
       }));
   }
   private async cachedProbe(probe:()=>Promise<boolean>|undefined):Promise<boolean> { try { return Boolean(await probe()); } catch { return false; } }
@@ -1717,7 +1706,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       scrollGestures:()=>this.previewScrollDirections(), rawCallouts, debugMode:this.pluginSettings.debugMode,
     };
   }
-  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider,resourceUrl:string|undefined,normalizers:Normalizers):{markdown:string;rawCallouts:Map<string,string>} {
+  private formatHadithOutcome(outcome:HadithFetchOutcome,collections:CollectionDefinition[]|undefined,opts:OutputOptions,provider:import('./domain/provider').HadithProvider,resourceUrl:string|undefined,normalizers:Normalizers):{markdown:string;rawCallouts:Map<string,string>;blocks:string[]} {
     const {normalizeArabic,normalizeEnglish,normalizeGrades}=normalizers;
     const transformed:HadithResult[]=outcome.results.map(raw=>{
       const graded=applyDefaultHadithGrading(raw), item:HadithResult={...graded,source:{...graded.source}};
@@ -1742,7 +1731,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     });
     const hadithMarkdown=formattedParts.join('\n\n');
     const missingMarkdown=formatMissingHadithCallouts(outcome.missing.map(miss=>({ collectionName:this.hadithCollectionName(collections,miss.reference.collectionId), reference:miss.reference, details:errorToNotice(miss.error), ...(resourceUrl ? {resourceUrl} : {}) })));
-    return {markdown:[hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n'),rawCallouts};
+    const blocks=[...formattedParts,...(missingMarkdown?[missingMarkdown]:[])].filter(Boolean);
+    return {markdown:[hadithMarkdown,missingMarkdown].filter(Boolean).join('\n\n'),rawCallouts,blocks};
   }
   private handleHadithFailure(error:unknown,collectionId:string|undefined,retry:()=>void,id:number,alwaysNotice:boolean):void {
     const detail=errorToNotice(error);
