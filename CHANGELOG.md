@@ -13,10 +13,12 @@
 - Fixed selection and Quick Lens scanning for collection IDs ending in digits, such as `nawawi40:1`.
 - Fixed multiline Quran passages breaking out of quote callouts.
 - Improved reference alias normalization consistency for article-prefixed words.
+- Added “God” wording variants for salutation and RA honorific normalization, including “may God be pleased with him” and “may God bless him and grant him peace”.
 
 ### Misc
 
 - Removed the retired HadithJSON and Hugging Face Hadith Datasets providers and other unused code; saved settings for them still migrate to hadith-api.
+- Added a Quran and Hadith provider feature matrix to the documentation.
 - Updated provider documentation, reference tables, offline dataset publishing instructions, and automated contract/property tests.
 
 ## 2.6.0

@@ -84,11 +84,11 @@ export function normalizeBlessing(text: string): string {
   return restoreBlessings(out, protectedValue.tokens);
 } const BARE_ENGLISH_PATTERNS: Array<[RegExp, 'BARE' | 'SPACE']> = [
   [/\bmay\s+peace\s+and\s+blessings\s+be\s+upon\s+him\b/giu, 'BARE'], [/[,]\s*may\s+peace\s+and\s+blessing\s+be\s+upon\s+him\s*,?/giu, 'SPACE'],
-  [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him\b/giu, 'BARE'], [/,\s*peace\s+and\s+blessings\s+of\s+Allah\s+upon\s+him\s*,/giu, 'SPACE'],
-  [/,\s*may\s+peace\s+and\s+blessings\s+of\s+Allah\s+upon\s+him\s*,/giu, 'SPACE'], [/^,\s*may\s+Allah\s+bless\s+him\s+and\s+grant\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
-  [/(?:,\s+|\s+)may\s+Allah\s+bless\s+him\s+and\s+grant\s+him\s+peace(?:\s*,)?/giu, 'SPACE'],
+  [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him\b/giu, 'BARE'], [/,\s*peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*,/giu, 'SPACE'],
+  [/,\s*may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*,/giu, 'SPACE'], [/^,\s*may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
+  [/(?:,\s+|\s+)may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/giu, 'SPACE'],
 ]; const PARENTHESIZED_ENGLISH_PATTERNS: RegExp[] = [
-  /\(\s*(?:may\s+)?peace\s+and\s+blessings\s+of\s+Allah\s+upon\s+him\s*\)/giu, /\(\s*may\s+Allah\s+bless\s+him\s+and\s+grant\s+him\s+peace\s*\)/giu,
+  /\(\s*(?:may\s+)?peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*\)/giu, /\(\s*(?:may\s+)?(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace\s*\)/giu,
 ]; const ENGLISH_PATTERNS: RegExp[] = [
   /\b(?:S\.\s*A\.\s*W\.\s*S\.?|S\.\s*A\.\s*W\.?|P\.\s*B\.\s*U\.\s*H\.?|may\s+peace\s+be\s+upon\s+him|peace\s+and\s+blessings\s+be\s+upon\s+him|peace\s+be\s+upon\s+him)(?=$|[^\p{L}])/giu,
   /\b(?:S\s+A\s+W(?:\s+S)?|SAWS|SAW|P\s+B\s+U\s+H|PBUH)(?=$|[^\p{L}])/gu,
@@ -244,12 +244,12 @@ export function convertToRomanEnglish(text: string): string {
   return output + normalized.slice(runStart);
 } const STANDALONE_RA_PATTERN = /(^|[^A-Za-z0-9])R\.?A\.?(?![.\p{L}\p{N}])/giu;
 const RA_ENGLISH_PATTERNS: readonly [RegExp,string][] = [
-  [/,\s*May\s+Allah\s+be\s+pleased\s+with\s+Him(?:\s*,)?/giu, ' رضي اللّه عنه'],
-  [/,\s*May\s+Allah\s+be\s+pleased\s+with\s+Her(?:\s*,)?/giu, ' رضي اللّه عنها'],
-  [/,\s*May\s+Allah\s+be\s+pleased\s+with\s+them(?:\s*,)?/giu, ' رضي اللّه عنهم'],
-  [/\bMay\s+Allah\s+be\s+pleased\s+with\s+Him\b/giu, 'رضي اللّه عنه'],
-  [/\bMay\s+Allah\s+be\s+pleased\s+with\s+Her\b/giu, 'رضي اللّه عنها'],
-  [/\bMay\s+Allah\s+be\s+pleased\s+with\s+them\b/giu, 'رضي اللّه عنهم'],
+  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him(?:\s*,)?/giu, ' رضي اللّه عنه'],
+  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her(?:\s*,)?/giu, ' رضي اللّه عنها'],
+  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them(?:\s*,)?/giu, ' رضي اللّه عنهم'],
+  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him\b/giu, 'رضي اللّه عنه'],
+  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her\b/giu, 'رضي اللّه عنها'],
+  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them\b/giu, 'رضي اللّه عنهم'],
 ];
 function protectExistingRa(text: string): { text: string; tokens: string[] } {
   if (!text.includes('رضي') && !text.includes('رَضِيَ')) return { text, tokens: [] };
@@ -261,7 +261,7 @@ function protectExistingRa(text: string): { text: string; tokens: string[] } {
 } function restoreRa(text: string, tokens: readonly string[]): string {
   if (!tokens.length) return text;
   return text.replace(/QHFRATOKEN(\d+)X/gu, (_, index: string) => tokens[Number(index)] ?? '');
-} const RA_TRIGGER = /R\.?A|may\s+Allah\s+be\s+pleased|رضي|رَضِيَ/iu;
+} const RA_TRIGGER = /R\.?A|may\s+(?:Allah|God)\s+be\s+pleased|رضي|رَضِيَ/iu;
 export function normalizeStandaloneRa(text: string): string {
   if (!RA_TRIGGER.test(text)) return text;
   const protectedValue = protectExistingRa(text); let out = protectedValue.text;

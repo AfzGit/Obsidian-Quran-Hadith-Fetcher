@@ -74,6 +74,8 @@ Examples:
 - `And he Peace be upon him and he` → `And he ﷺ and he`
 - `Muhammad (peace be upon him) said` → `Muhammad (ﷺ) said`
 - `Muhammad peace be upon him said` → `Muhammad ﷺ said`
+- `I heard the Messenger of God, may God bless him and grant him peace, say` → `I heard the Messenger of God ﷺ say`
+- `(may God bless him and grant him peace)` → `(ﷺ)`
 
 ## 3. Parenthesized wordings → (ﷺ)
 

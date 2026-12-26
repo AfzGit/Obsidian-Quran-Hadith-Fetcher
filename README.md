@@ -91,7 +91,7 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 
 HadithJSON and Hadith Datasets (Hugging Face) were removed. Saved provider choices for them still migrate to hadith-api, and their old catalog entries remain hidden from new offline downloads.
 
-Your notes themselves are never sent anywhere. A fetch only sends the reference and translation you asked for to the source you picked. The finer points of each source — quirks, numbering differences, what happens when something is missing — are in the [details](docs/details.md#providers-in-detail).
+Your notes themselves are never sent anywhere. A fetch only sends the reference and translation you asked for to the source you picked. See the [provider feature matrix](docs/provider-matrix.md) for a side-by-side comparison, and the [details](docs/details.md#providers-in-detail) for quirks, numbering differences, and what happens when something is missing.
 
 ## Books on Your Device (Offline)
 

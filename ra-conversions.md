@@ -76,6 +76,8 @@ Examples:
 - `Muhammad (May Allah be pleased with him) said` → `Muhammad (رضي اللّه عنه) said`
 - `Jabir [may Allah be pleased with him] said` → `Jabir [رضي اللّه عنه] said`
 - `May Allah be pleased with him.` → `رضي اللّه عنه.`
+- `Umar, may God be pleased with him, said` → `Umar رضي اللّه عنه said`
+- `(may God be pleased with her)` → `(رضي اللّه عنها)`
 
 Matching is case-insensitive.
 

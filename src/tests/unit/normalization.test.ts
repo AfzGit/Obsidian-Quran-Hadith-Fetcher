@@ -187,6 +187,19 @@ test('bare RA wording keeps the space before the next word',()=>{
   assert.equal(normalizeStandaloneRa('May Allah be pleased with him, and more'),'رضي اللّه عنه, and more');
 });
 
+test('God wording salutations and RA honorifics normalize',()=>{
+  const input = `I heard Umar ibn al-Khattab, may God be pleased with him, say from the pulpit, 'I heard the Messenger of God, may God bless him and grant him peace, say, "Actions are judged by intentions`;
+  const expected = `I heard Umar ibn al-Khattab رضي اللّه عنه say from the pulpit, 'I heard the Messenger of God ﷺ say, "Actions are judged by intentions`;
+  assert.equal(normalizeStandaloneRa(normalizeBlessing(input)), expected);
+  assert.equal(normalizeBlessing(normalizeStandaloneRa(input)), expected);
+  assert.equal(normalizeStandaloneRa('(may God be pleased with her)'), '(رضي اللّه عنها)');
+  assert.equal(normalizeStandaloneRa('Jabir (may God be pleased with them)'), 'Jabir (رضي اللّه عنهم)');
+  assert.equal(normalizeStandaloneRa('May God be pleased with him'), 'رضي اللّه عنه');
+  assert.equal(normalizeBlessing('Messenger of God (may God bless him and grant him peace) said'), 'Messenger of God (ﷺ) said');
+  assert.equal(normalizeBlessing('Messenger of God may God bless him and give him peace said'), 'Messenger of God ﷺ said');
+  assert.equal(normalizeBlessing('Messenger of God (peace and blessings of God upon him)'), 'Messenger of God (ﷺ)');
+});
+
 test('salutation variants with Allah wording normalize to ﷺ',()=>{
   assert.equal(normalizeBlessing('Muhammad, peace and blessings of Allah upon him, and Muhammad, may peace and blessings of Allah upon him,'),'Muhammad ﷺ and Muhammad ﷺ');
   assert.equal(normalizeBlessing('Muhammad صلى الله عليه وسلم and Muhammad صلى الله عليه وسلم'),'Muhammad ﷺ and Muhammad ﷺ');

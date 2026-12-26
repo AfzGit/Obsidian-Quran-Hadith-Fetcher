@@ -7,6 +7,9 @@ choice, preview shortcuts, and how offline datasets are published. The
 
 ## Providers in detail
 
+See the [provider feature matrix](provider-matrix.md) for a side-by-side
+comparison of Quran and Hadith providers.
+
 Quran and Hadith providers are selected independently in
 **Settings → Provider Settings for Quran & Hadith**. The All-in-one fetcher
 also lets you change the Quran, Hadith, and Tafsir providers directly from its
