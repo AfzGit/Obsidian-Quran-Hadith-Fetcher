@@ -8,7 +8,10 @@ import type { CollectionDefinition, OutputOptions, TafsirDefinition, Translation
 import { OUTPUT_OPTION_ICONS, updateSettingName } from './icons';
 import { addAyahFormattingSettings, addToggle, createSetting, fillOptions } from './ui';
 export interface ProviderOption { id:string; name:string; }
-export interface HadithCapabilities { arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean; }
+export interface HadithCapabilities {
+  arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean;
+  providerReferenceAllCollections?:boolean; providerReferenceLabel?:string; providerReferenceDescription?:string;
+}
 export interface ProviderReferenceState { toggle:boolean; setting?:Setting; component?:ToggleComponent; userChanged:boolean; }
 const TRANSLATION_LABEL_MAX_LENGTH=32;
 function shortTranslationLabel(label:string):string {
@@ -20,9 +23,9 @@ function shortTranslationLabel(label:string):string {
 }
 export function resetProviderReferenceState(state:ProviderReferenceState):void {
   state.toggle=false; state.component=undefined; state.setting=undefined; state.userChanged=false; }
-export function syncProviderReferenceVisibility(state:ProviderReferenceState, select:HTMLSelectElement|undefined, defaultEnabled:()=>boolean):void {
-  const isMuslim=select?.value.toLowerCase()==='muslim'; state.setting?.settingEl.toggleClass('qhf-hidden',!isMuslim);
-  if(!isMuslim){ state.toggle=false; state.component?.setValue(false); }
+export function syncProviderReferenceVisibility(state:ProviderReferenceState, select:HTMLSelectElement|undefined, defaultEnabled:()=>boolean, allCollections=false):void {
+  const visible=allCollections || select?.value.toLowerCase()==='muslim'; state.setting?.settingEl.toggleClass('qhf-hidden',!visible);
+  if(!visible){ state.toggle=false; state.component?.setValue(false); }
   else if(!state.userChanged){ state.toggle=defaultEnabled(); state.component?.setValue(state.toggle); }
 }
 export function setTafsirSelectorsUnavailable(bookSelect:HTMLSelectElement, languageSelect:HTMLSelectElement):void {
@@ -241,14 +244,15 @@ export function renderHadithPane(config:HadithPaneConfig):HadithPaneElements {
   });
   if(capabilities.providerReference){
     if(config.resetProviderReferenceUserChanged!==false) providerReference.userChanged=false; providerReference.toggle=capabilities.providerReferenceDefault;
-    providerReference.setting=createSetting(pane,'Use in-book reference',{icon:'hash',desc:"Use the provider's internal Sahih Muslim numbering."});
+    const allCollections=capabilities.providerReferenceAllCollections===true;
+    providerReference.setting=createSetting(pane,capabilities.providerReferenceLabel ?? 'Use in-book reference',{icon:'hash',desc:capabilities.providerReferenceDescription ?? "Use the provider's internal Sahih Muslim numbering."});
     providerReference.setting.addToggle(toggle=>{
       providerReference.component=toggle;
       toggle.setValue(providerReference.toggle).onChange(value=>{
         providerReference.toggle=value; providerReference.userChanged=true;
       });
-    }); collectionSelect.onchange=()=>syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault);
-    syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault);
+    }); collectionSelect.onchange=()=>syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault,allCollections);
+    syncProviderReferenceVisibility(providerReference,collectionSelect,config.providerReferenceDefault,allCollections);
   } else resetProviderReferenceState(providerReference);
   const toggle=(name:string, get:()=>boolean, set:(value:boolean)=>void, icon?:IconName):Setting=>{
     return addToggle(pane,name,get(),value=>{ set(value); config.persist(); },icon ? {icon} : {});

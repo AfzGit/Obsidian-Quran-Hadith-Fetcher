@@ -23,6 +23,14 @@ const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'
   bulugh_almaram: {name:'Bulugh Al-Maram',author:'Ibn Hajar Al-Asqalani'},
   hisn: {name:'Hisn al-Muslim (Fortress of the Muslim)',author:"Sa'id Ibn Ali Ibn Wahf Al-Qahtani"},
   virtues: {name:"Special Virtues of the Qur'an's Chapters and Verses",author:'Shaykh Suleiman Hani'},
+  humaydi: {name:'Musnad Al-Humaydi',author:'Imam Abu Bakr Abdullah Ibn Az-Zubayr Al-Humaydi'},
+  mukhtara: {name:'Al-Ahadith Al-Mukhtarah',author:"Imam Diya' Ad-Din Al-Maqdisi"},
+  muntaqa: {name:'Al-Muntaqa',author:'Imam Abu Muhammad Abdullah Ibn Ali Ibn Al-Jarud'},
+  tahawi: {name:"Sharh Ma'ani Al-Athar",author:'Imam Abu Jaafar Ahmad Ibn Muhammad At-Tahawi'},
+  'abd-humayd': {name:'Musnad Abd Ibn Humayd',author:'Imam Abu Muhammad Abd Ibn Humayd Ibn Nasr'},
+  'saeed-mansur': {name:"Sunan Sa'id Ibn Mansur",author:"Imam Abu Uthman Sa'id Ibn Mansur Ibn Shu'bah"},
+  'sharh-mushkil': {name:'Sharh Mushkil Al-Athar',author:'Imam Abu Jaafar Ahmad Ibn Muhammad At-Tahawi'},
+  marasil: {name:'Al-Marasil (Abu Dawud)',author:'Imam Abu Dawud Sulayman Ibn Al-Ashath As-Sijistani'},
 }; const HADITH_ALIASES: Record<string,string> = {
   riyad:'riyadussalihin', adab:'aladab_almufrad', shamail:'shamail_muhammadiyah', nawawi:'nawawi40',
   qudsi:'qudsi40', dehlawi:'shahwaliullah40', mishkat:'mishkat_almasabih',
@@ -33,7 +41,8 @@ const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'
   hakim:20, ibnhibban:21, ibnkhuzaymah:22, bazzar:23, daraqutni:24, abdalrazzaq:25, ibnabishaybah:26,
   'nasai-kubra':27, bayhaqi:28, tayalisi:29, abuyaala:30, matalib:31, 'tabarani-saghir':32,
   'tabarani-awsat':33, tabarani:34, suyuti:35, hisn:36, virtues:37, 'yawm-laylah':38, adhkar:39,
-  mujtaba:40, shuab:41,
+  mujtaba:40, shuab:41, humaydi:42, mukhtara:43, muntaqa:44, tahawi:45, 'abd-humayd':46,
+  'saeed-mansur':47, 'sharh-mushkil':48, marasil:49,
 };
 export function canonicalHadithCollectionId(id:string):string { return HADITH_ALIASES[id] ?? id; }
 export function hadithCollectionOrder(id:string):number { return HADITH_COLLECTION_ORDER[canonicalHadithCollectionId(id)] ?? 99; }
@@ -118,6 +127,14 @@ const HADITH_COLLECTION_ALIASES: Readonly<Record<string, readonly string[]>> = {
   adhkar: ['الأذكار', 'الاذكار', 'اذكار'],
   mujtaba: ['المجتبى', 'مجتبى'],
   shuab: ['shuab', 'shuabaliman', 'شعب الإيمان', 'شعب الايمان', 'شعب'],
+  humaydi: ['humaydi', 'musnad al humaydi', 'الحميدي', 'مسند الحميدي'],
+  mukhtara: ['mukhtara', 'al ahadith al mukhtarah', 'المختارة', 'الأحاديث المختارة'],
+  muntaqa: ['muntaqa', 'al muntaqa', 'المنتقى'],
+  tahawi: ['tahawi', 'sharh maani al athar', 'معاني الآثار', 'الطحاوي'],
+  'abd-humayd': ['abd humayd', 'abd ibn humayd', 'مسند عبد بن حميد', 'عبد بن حميد'],
+  'saeed-mansur': ['saeed mansur', 'said mansur', 'sunan said ibn mansur', 'سعيد بن منصور'],
+  'sharh-mushkil': ['sharh mushkil', 'sharh mushkil al athar', 'مشكل الآثار'],
+  marasil: ['marasil', 'al marasil', 'مراسيل', 'المراسيل'],
 };
 
 /** Normalized Arabic hadith-book abbreviations (ramz). `ح` is reserved for H-index references. */

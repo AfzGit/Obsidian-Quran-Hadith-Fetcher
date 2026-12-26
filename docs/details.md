@@ -47,10 +47,24 @@ number. Provider-specific behavior worth knowing:
 - While a fetch is in progress, each expanded number shows its own
   `> [!info] Fetching {book} {number} From {full URL}…` callout, so a range
   lists the exact resource for every number.
-- HadithJSON and Hadith Datasets (Hugging Face) are retired for now. Saved
-  selections migrate to hadith-api, and their catalog entries are hidden from
-  new offline downloads; previously installed copies can still be removed
-  from the offline manager.
+- The old HadithJSON and Hadith Datasets (Hugging Face) providers were
+  removed. Saved selections for them still migrate to hadith-api, and their
+  old catalog entries remain hidden from new offline downloads; previously
+  installed copies can still be removed from the offline manager.
+- Sunan.io offers 33 books with Arabic text, English and French translations
+  (when available), and separate sanad display when its source XML provides
+  one. Its **Use Harf (original) numbering** toggle switches from printed
+  numbering to Harf numbering for every book; Muwatta Malik always uses Harf
+  numbering because printed numbers cannot be searched on Sunan.io. Bare
+  Sahih Muslim numbers expand lettered narrations from printed results
+  (`204a`, `204b`, …), while Harf search returns the matching Harf entry.
+  Fetched hadiths are kept only in the bounded in-memory result cache and are
+  cleared when Obsidian reloads.
+- All Hadith Books reads 17 books from its static JSON API one page at a time,
+  or from a downloaded offline book first. Regular books use their sequential
+  in-book number. Canonical Sahih Muslim references such as `204a` are mapped
+  through a crosswalk before the page is fetched; the downloaded Sahih Muslim
+  book includes that crosswalk for offline use.
 - Sunnah.com (1st Dec 2026 snapshot) accepts combined and lettered Sunnah.com
   references, including numbers covered by numeric or lettered ranges,
   slash-separated alternatives, introduction-prefixed numbers, and
@@ -77,7 +91,8 @@ number. Provider-specific behavior worth knowing:
   them. With hadith-api, canonical Muslim references use Sunnah.com by
   default, or Hadith Hub when it is selected as the Hadith link destination.
   It can also use its internal Muslim numbering through **Use in-book
-  reference** in the reference modal.
+  reference** in the reference modal. With Sunan.io, **Use Harf (original)
+  numbering** selects Harf numbering instead of printed numbering.
 - The Fetch Hadith book list uses stable two-digit prefixes — such as `01`
   Bukhari and `02` Muslim — so a collection keeps the same position across
   providers that offer it.
@@ -208,6 +223,10 @@ The available downloads are:
   fails, the older download prompt offers just that book or all books.
   Choosing **No** only postpones the decision until another missing book is
   requested.
+- **All Hadith Books:** all 17 collections with Arabic and English text; the
+  Sahih Muslim dataset also includes the canonical reference crosswalk.
+  Downloaded books are used before the network. Sunan.io has no offline
+  downloads and no disk cache.
 
 Where a provider has a relevant installed database, it checks local data
 before its runtime cache or network source. Offline coverage depends on
@@ -229,7 +248,8 @@ online requests.
 Most provider result caches are bounded, in-memory caches and can be
 disabled in settings. A single shared cache holds at most 512 results across
 providers, with a 64-entry share for each provider so one provider cannot
-evict the rest. Sunnah.com is book-oriented: its first lookup for a book uses
+evict the rest. Sunan.io uses this same in-memory cache and writes no fetched
+results to disk. Sunnah.com is book-oriented: its first lookup for a book uses
 Smart Download, keeps a bounded set in memory, and serves the installed book
 locally. Installing that book as an offline database avoids the online
 download.

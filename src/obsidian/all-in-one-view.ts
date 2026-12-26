@@ -18,7 +18,10 @@ import { markdownToPlainText, type CopyBehavior } from '../core/copy';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
 export const ALL_IN_ONE_VIEW_TYPE='quran-hadith-fetcher-all-in-one';
 export interface AllInOneViewState { tab:'quran'|'hadith'; surah:number; ayah:string; book:string; reference:string; }
-export interface AllInOneHadithCapabilities { arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean; }
+export interface AllInOneHadithCapabilities {
+  arabic:boolean; grading:boolean; providerReference:boolean; providerReferenceDefault:boolean;
+  providerReferenceAllCollections?:boolean; providerReferenceLabel?:string; providerReferenceDescription?:string;
+}
 export interface AllInOneViewHost {
   getState():AllInOneViewState; saveState(state:AllInOneViewState):Promise<void>; quranOptions():OutputOptions; hadithOptions():OutputOptions;
   saveQuranOptions(options:OutputOptions):Promise<void>; saveHadithOptions(options:OutputOptions):Promise<void>;

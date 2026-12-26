@@ -81,7 +81,7 @@ test('spa5k tafsir reports per-ayah online and cache sources',async()=>{
 test('spa5k tafsir fallback failures suggest next steps',async()=>{
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>()=>{ throw new AppError('HTTP Code 503 from GitHub.','http',503); },
+    getJson:async()=>{ throw new AppError('HTTP Code 503 from GitHub.','http',503); },
   };
   const provider=new Spa5kTafsirProvider(http,()=>false);
   await assert.rejects(

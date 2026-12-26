@@ -44,7 +44,7 @@ The manager places the four type filters directly below the catalog section, fol
 
 `smartDownloadDatabases` (default `true`) prevents book-oriented providers from downloading a whole book over the network for one Hadith when a published dataset exists:
 
-- `SunnahComProvider.loadBook()` calls the Smart Download handler after the installed check and before the memory/persistent caches. A successful install is served locally and the older current-book/all-books prompt is skipped.
+- `SunnahComProvider.loadBook()` calls the Smart Download handler after the installed check and before the memory cache. A successful install is served locally and the older current-book/all-books prompt is skipped.
 - `QuranHadithFetcherPlugin.smartDownloadDatabase()` reads the saved `offline-catalog.json` through `loadOfflineCatalog()` and uses `shouldSmartDownloadDatabases()` from `src/core/smart-download.ts`. The decision requires the setting to be on, the database to be absent from `InstalledOfflineDatabase`, and the catalog entry to pass `isPublishedOfflineDataset()`.
 - If no catalog has ever been saved, the handler makes one manifest request, saves it, and retries the lookup. A failed manifest request is retried at most every five minutes so offline fetches stay fast; the provider's online path still runs.
 - A qualifying entry is installed through `installOfflineDatabase()` with the normal progress notice and cancellation signal. The provider then re-reads the installed part and serves the request locally. The installed index is warmed again after installation so a picker opened later shows the badge synchronously.
@@ -125,7 +125,7 @@ On any failure, the temporary directory is removed best-effort and the backup is
 Providers decide between three sources in this order:
 
 1. Installed offline data through `OfflineDatabaseStore.getJson()`.
-2. The provider's runtime cache (`MemoryCacheStore` or a persistent JSON store).
+2. The provider's bounded in-memory runtime result cache (`MemoryCacheStore` or the shared `ProviderFairCacheStore`).
 3. The network.
 
 Examples:
@@ -136,7 +136,7 @@ Examples:
 - `src/providers/tanzil/provider.ts` reads the selected installed `tanzil:quran-*` Arabic text (falling back to another installed Tanzil text if the selected one is missing) and the selected installed `tanzil:<translationId>` translation, fetching missing files from tanzil.net. The Provider settings choose the preferred Arabic text; Uthmani is the default and recommended.
 - `src/providers/quranpedia/provider.ts` reads the installed mushaf and the selected translation-book JSON independently. A complete installed translation is used even when the Arabic database is absent; when the translation is missing, the online translation completes the result and installed Arabic text is preserved. Installed translations are also merged into the translation catalog when the online catalog is unavailable.
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
-- `src/providers/hadith-api/provider.ts`, `hadith-unlocked`, and `sunnahcom` read installed edition/book data first.
+- `src/providers/hadith-api/provider.ts`, `hadith-unlocked`, `all-hadith-books`, and `sunnahcom` read installed edition/book data first.
 
 `src/core/offline-cache.ts` `OfflineDatabaseMemoryCache` caches parsed manifests and parts in memory, keyed by a manifest revision (`installedAt:sizeBytes`). Part cost is `JSON bytes × 2` (estimated heap); desktop keeps 64 MB / 12 parts and mobile 24 MB / 6 parts. A part above the budget is served but not retained. Parts idle beyond the configured TTL and above a small size threshold are dropped lazily on access and by the 15-second sweep; providers can also release one part explicitly after building their own index. The published catalog is cached separately in `offline-catalog.json` for 30 days; `src/main.ts` never blocks on it when opening the manager.
 
@@ -153,7 +153,7 @@ When a Quran or Tafsir request would exceed the configured fetch limit because p
 - `idleUnloadMinutes` (default `5`; `0` disables idle unloading)
 - `tanzilQuranText` (default `quran-uthmani`; invalid saved values migrate to Uthmani)
 
-`DEFAULT_SETTINGS.schemaVersion` is `20`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`; provider result caches use `ObsidianPersistentJsonStore` in `src/obsidian/persistent-json-store.ts`, which delegates to the core cache and writes the v2 format. Offline database installation does not use either provider cache.
+`DEFAULT_SETTINGS.schemaVersion` is `20`. `migrateSettings()` validates and fills every field; it never touches the filesystem or network. Installed databases and their metadata are not stored in plugin settings. The catalog is stored next to the plugin in `offline-catalog.json`. Offline database installation does not use the provider result cache.
 
 ## 8. Manifest implementation summary
 
@@ -161,6 +161,7 @@ The runtime now uses the existing storage, download, verification, caching, and 
 
 - Static `manifest.json` at the fixed `data` release tag plus the optional `data-tanzil` companion manifest; no REST discovery.
 - `publish-data.mjs --tag data-tanzil` publishes the Tanzil Quran and translation datasets to the companion release; `scripts/build-tanzil-data.mjs` converts raw Tanzil `surah|ayah|text` files into plugin bundles.
+- `scripts/fetch-all-hadith-books.mjs` stages the 17 All Hadith Books books (including the Sahih Muslim canonical crosswalk) for `scripts/publish-data.mjs`.
 - Runtime manifest validation and update-state calculation in `src/core/data-manifest.ts`.
 - Dataset-level version, hash, size, and update time stored in definitions and installed manifests.
 - Gzipped JSON bundle assets installed through `encoding: 'gzip'` plus `bundle: true`.

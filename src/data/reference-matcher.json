@@ -1957,6 +1957,121 @@
       "regexAliases": [
         "v[aeiouy]*r[aeiouy]*th?[aeiouy]*s[aeiouy]*"
       ]
+    },
+    {
+      "id": "humaydi",
+      "name": "Musnad Al-Humaydi",
+      "aliases": [
+        "humaydi",
+        "musnadalhumaydi",
+        "humayd",
+        "مسندالحميدي",
+        "الحميدي",
+        "حميدي"
+      ],
+      "regexAliases": [
+        "[aeiouy]*h[aeiouy]*m[aeiouy]*y[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "mukhtara",
+      "name": "Al-Ahadith Al-Mukhtarah",
+      "aliases": [
+        "mukhtara",
+        "alahadithalmukhtarah",
+        "ahadithmukhtarah",
+        "الأحاديثالمختارة",
+        "المختارة",
+        "مختارة"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*kh?[aeiouy]*t[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "muntaqa",
+      "name": "Al-Muntaqa",
+      "aliases": [
+        "muntaqa",
+        "almuntaqa",
+        "المنتقى",
+        "منتقى"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*nt[aeiouy]*q[aeiouy]*"
+      ]
+    },
+    {
+      "id": "tahawi",
+      "name": "Sharh Ma'ani Al-Athar",
+      "aliases": [
+        "tahawi",
+        "sharhmaanialathar",
+        "maanialathar",
+        "شرحمعانيالآثار",
+        "معانيالآثار",
+        "الطحاوي",
+        "طحاوي"
+      ],
+      "regexAliases": [
+        "t[aeiouy]*h[aeiouy]*w[aeiouy]*"
+      ]
+    },
+    {
+      "id": "abd-humayd",
+      "name": "Musnad Abd Ibn Humayd",
+      "aliases": [
+        "abdhumayd",
+        "musnadabdibnhumayd",
+        "عبدبنحميد",
+        "مسندعبدبنحميد",
+        "ابنحميد"
+      ],
+      "regexAliases": [
+        "[aeiouy]*b[aeiouy]*d[aeiouy]*h[aeiouy]*m[aeiouy]*y[aeiouy]*d[aeiouy]*"
+      ]
+    },
+    {
+      "id": "saeed-mansur",
+      "name": "Sunan Sa'id Ibn Mansur",
+      "aliases": [
+        "saeedmansur",
+        "saidmansur",
+        "sunanisaidibnmansur",
+        "سننسعيدبنمنصور",
+        "سعيدبنمنصور"
+      ],
+      "regexAliases": [
+        "s[aeiouy]*d[aeiouy]*m[aeiouy]*ns[aeiouy]*r[aeiouy]*"
+      ]
+    },
+    {
+      "id": "sharh-mushkil",
+      "name": "Sharh Mushkil Al-Athar",
+      "aliases": [
+        "sharhmushkil",
+        "sharhmushkilalathar",
+        "mushkilalathar",
+        "شرحمشكلالآثار",
+        "مشكلالآثار"
+      ],
+      "regexAliases": [
+        "sh[aeiouy]*rh?[aeiouy]*m[aeiouy]*sh?[aeiouy]*k[aeiouy]*l[aeiouy]*"
+      ]
+    },
+    {
+      "id": "marasil",
+      "name": "Al-Marasil (Abu Dawud)",
+      "aliases": [
+        "marasil",
+        "almarasil",
+        "marasiliabidawud",
+        "المراسيل",
+        "مراسيل"
+      ],
+      "regexAliases": [
+        "m[aeiouy]*r[aeiouy]*s[aeiouy]*l[aeiouy]*"
+      ]
     }
   ]
 }

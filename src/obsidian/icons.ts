@@ -3,7 +3,6 @@ import { setIcon, type IconName, type Setting } from 'obsidian';
 export const OUTPUT_OPTION_ICONS = {
   arabic:'type', english:'languages', grading:'award', link:'link', quranFootnotes:'file-text', tafsir:'book-open', debugText:'bug',
 } as const;
-export type OutputOptionIconKey = keyof typeof OUTPUT_OPTION_ICONS;
 /** Replace a button's label with a leading icon and the same text. */
 export function setButtonIcon(button:HTMLButtonElement, icon:IconName, text?:string):void {
   const previousAria=button.getAttribute('aria-label'), previousText=(button.textContent ?? '').trim();

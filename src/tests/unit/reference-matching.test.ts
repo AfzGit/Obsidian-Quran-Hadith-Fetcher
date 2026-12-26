@@ -195,8 +195,8 @@ test('alias input formatting handles comma-separated values and empty entries', 
 test('default JSON matcher config is valid and custom aliases change matching', () => {
   const config = getDefaultReferenceMatcherConfig();
   assert.equal(config.surahs.length, 114);
-  assert.equal(config.hadith.length, 41);
-  assert.equal(referenceMatcherEntries(config).length, 155);
+  assert.equal(config.hadith.length, 49);
+  assert.equal(referenceMatcherEntries(config).length, 163);
   assert.equal(JSON.parse(serializeReferenceMatcherJson(config)).version, 1);
   const custom = withReferenceEntryAliases(config, 'surah', 1, 'zzz, custom-baqarah');
   assert.deepEqual(soleRef('zzz:1', TEST_COLLECTIONS, custom), q(2, 1));
@@ -285,7 +285,6 @@ test('Al-Mulk regex does not match Malik and the Mulk/Malik regex conflict is go
   const config = getDefaultReferenceMatcherConfig();
   const mulk = config.surahs.find(entry => entry.number === 67)!;
   for (const pattern of mulk.regexAliases) {
-    const regex = compileAliasRegex(pattern)!;
     assert.equal(aliasMatchesTestWord('surah', pattern, true, 'malik', config), false);
     assert.equal(aliasMatchesTestWord('surah', pattern, true, 'mulk', config), true);
     assert.equal(aliasMatchesTestWord('surah', pattern, true, 'mlk', config), true);
@@ -294,7 +293,7 @@ test('Al-Mulk regex does not match Malik and the Mulk/Malik regex conflict is go
   assert.deepEqual(soleRef('mlk:1'), q(67, 1));
   assert.deepEqual(soleRef('malik:1'), h('malik', 1));
   assert.ok(mulk.regexAliases.every(pattern => !/[ai]/.test(pattern)));
-  assert.equal(config.surahs.every(entry => !/[ai]/u.test(entry.regexAliases.find(pattern => entry.number === 67) ?? '')), true);
+  assert.equal(config.surahs.every(entry => entry.number !== 67 || !/[ai]/u.test(entry.regexAliases.join(''))), true);
 });
 
 test('regex priority selects Surah first, then the six books, then the first ten Hadith books', () => {

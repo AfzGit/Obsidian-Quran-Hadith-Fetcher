@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryCacheStore, PersistentJsonCache, SingleFlight, setCacheBestEffort, makeCacheKey, ProviderFairCacheStore, type CacheStore, type JsonFileAdapter } from '../../core/cache.js';
+import { MemoryCacheStore, SingleFlight, setCacheBestEffort, makeCacheKey, ProviderFairCacheStore, type CacheStore } from '../../core/cache.js';
 import type { CacheEntry } from '../../domain/models.js';
 
 function entry(key:string,value:string):CacheEntry<string>{
@@ -72,53 +72,6 @@ test('cache write failures can be isolated without changing CacheStore semantics
   // The helper swallows the storage failure, allowing the already-fetched value
   // to be returned to the user. The underlying CacheStore contract remains strict.
   assert.equal(typeof cache.set,'function');
-});
-
-test('PersistentJsonCache treats storage read errors as cache misses',async()=>{
-  const failingExists:JsonFileAdapter={
-    exists:async()=>{throw new Error('storage unavailable');},
-    mkdir:async()=>{},read:async()=>'',write:async()=>{},remove:async()=>{},
-  };
-  assert.equal(await new PersistentJsonCache(failingExists,'cache').get('key'),null);
-
-  const failingRead:JsonFileAdapter={
-    exists:async()=>true,
-    mkdir:async()=>{},read:async()=>{throw new Error('file unavailable');},write:async()=>{},remove:async()=>{},
-  };
-  assert.equal(await new PersistentJsonCache(failingRead,'cache').get('key'),null);
-});
-
-test('PersistentJsonCache shares concurrent root initialization and recreates the root after clear',async()=>{
-  const folders=new Set<string>();
-  const files=new Map<string,string>();
-  let mkdirCalls=0;
-  const adapter:JsonFileAdapter={
-    exists:async path=>folders.has(path)||files.has(path),
-    mkdir:async path=>{mkdirCalls++;await Promise.resolve();folders.add(path);},
-    read:async path=>{const value=files.get(path);if(value===undefined)throw new Error('not found');return value;},
-    write:async(path,data)=>{files.set(path,data);},
-    remove:async(path,recursive=false)=>{
-      files.delete(path);
-      if(recursive){for(const file of files.keys())if(file.startsWith(`${path}/`))files.delete(file);for(const folder of folders)if(folder===path||folder.startsWith(`${path}/`))folders.delete(folder);}
-      else folders.delete(path);
-    },
-  };
-  const cache=new PersistentJsonCache(adapter,'cache/plugin');
-  await Promise.all([cache.set('one',1),cache.set('two',2)]);
-  assert.equal(mkdirCalls,2);
-  assert.equal(await cache.get<number>('one'),1);
-  // Legacy v1 payloads written by the previous Obsidian store remain readable,
-  // and a mismatched embedded key still becomes a miss.
-  const legacyPath=[...files.keys()].find(path=>files.get(path)?.includes('"key":"one"'));
-  assert.ok(legacyPath);
-  files.set(legacyPath!,JSON.stringify({version:1,key:'one',value:2}));
-  assert.equal(await cache.get<number>('one'),2);
-  files.set(legacyPath!,JSON.stringify({version:1,key:'other',value:3}));
-  assert.equal(await cache.get<number>('one'),null);
-  await cache.clear();
-  await cache.set('three',3);
-  assert.equal(await cache.get<number>('three'),3);
-  assert.equal(mkdirCalls,3);
 });
 
 test('shared provider cache keeps identical lookups isolated by provider',async()=>{

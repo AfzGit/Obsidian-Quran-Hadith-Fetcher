@@ -35,6 +35,8 @@ import { TanzilProvider } from './providers/tanzil/provider';
 import { TANZIL_QURAN_TEXT_IDS } from './providers/tanzil/catalog';
 import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from './providers/sunnahcom/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
+import { SunanIoProvider } from './providers/sunan-io/provider';
+import { AllHadithBooksProvider } from './providers/all-hadith-books/provider';
 import { Spa5kTafsirProvider } from './providers/tafsir-spa5k/provider';
 import { UmmahApiTafsirProvider } from './providers/tafsir-ummahapi/provider';
 import { ObsidianOfflineDatabaseStore } from './obsidian/offline-store';
@@ -217,7 +219,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       new UmmahApiQuranProvider(this.http,cacheEnabled,resultCache), new QuranpediaProvider(this.http,cacheEnabled,this.offlineStore,resultCache), new QuranEncProvider(this.http,cacheEnabled,this.offlineStore,resultCache) ];
     const hadithUnlocked=new HadithUnlockedProvider(this.http,cacheEnabled,this.offlineStore,resultCache,idleOptions), smart=(id:string,signal:AbortSignal)=>this.smartDownloadDatabase(id,signal);
     const sunnahCom=new SunnahComProvider(this.offlineStore,this.http,smart,idleOptions);
-    const hadithProviders=[ hadithUnlocked, new HadithApiProvider(this.http,cacheEnabled,this.offlineStore,resultCache), sunnahCom, new HadithPagesProvider(this.http,cacheEnabled,resultCache) ];
+    const hadithProviders=[ hadithUnlocked, new HadithApiProvider(this.http,cacheEnabled,this.offlineStore,resultCache), sunnahCom, new HadithPagesProvider(this.http,cacheEnabled,resultCache), new SunanIoProvider(this.http,cacheEnabled,resultCache), new AllHadithBooksProvider(this.http,cacheEnabled,this.offlineStore,resultCache) ];
     const tafsirProviders=[ new Spa5kTafsirProvider(this.http,cacheEnabled,this.offlineStore,resultCache), new UmmahApiTafsirProvider(this.http,cacheEnabled,resultCache) ];
     for(const provider of quranProviders) this.registry.registerQuran(provider);
     for(const provider of hadithProviders) this.registry.registerHadith(provider);
@@ -347,11 +349,22 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     await this.saveSettings();
   }
   quranFootnotesSupported():boolean { return this.registry.getQuran(this.pluginSettings.quranProvider).capabilities.quranFootnotes===true; }
-  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;providerReference:boolean;providerReferenceDefault:boolean} {
-    const provider=this.registry.getHadith(providerId), id=provider.metadata.id;
+  private hadithProviderReferenceInfo(providerId:string):{supported:boolean;allCollections:boolean;label?:string;description?:string} {
+    if(providerId==='hadith-api') return {supported:true,allCollections:false};
+    if(providerId==='sunan-io') return {
+      supported:true,allCollections:true,label:'Use Harf (original) numbering',
+      description:"Use Sunan.io's original Harf numbering instead of printed numbering. Muwatta Malik always uses Harf numbering because printed numbers are not searchable on Sunan.io.",
+    };
+    return {supported:false,allCollections:false};
+  }
+  private hadithUiCapabilities(collections:CollectionDefinition[],providerId=this.pluginSettings.hadithProvider):{arabic:boolean;grading:boolean;providerReference:boolean;providerReferenceDefault:boolean;providerReferenceAllCollections?:boolean;providerReferenceLabel?:string;providerReferenceDescription?:string} {
+    const provider=this.registry.getHadith(providerId), id=provider.metadata.id, reference=this.hadithProviderReferenceInfo(id);
     return {
       arabic:provider.capabilities.arabicText, grading:provider.capabilities.grading || collections.some(c=>['bukhari','muslim'].includes(c.id.toLowerCase())),
-      providerReference:id==='hadith-api', providerReferenceDefault:false,
+      providerReference:reference.supported, providerReferenceDefault:false,
+      ...(reference.allCollections?{providerReferenceAllCollections:true}:{}),
+      ...(reference.label?{providerReferenceLabel:reference.label}:{}),
+      ...(reference.description?{providerReferenceDescription:reference.description}:{}),
     };
   }
   openCommandPaletteSettings():void {
@@ -825,6 +838,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       quranOptions:s.lastQuranOptions, hadithOptions:s.lastHadithOptions, collections,
       hadithArabicAvailable:hadithCaps.arabic, hadithGradingAvailable:hadithCaps.grading,
       providerReferenceAvailable:hadithCaps.providerReference, providerReferenceDefault:hadithCaps.providerReferenceDefault,
+      providerReferenceAllCollections:hadithCaps.providerReferenceAllCollections, providerReferenceLabel:hadithCaps.providerReferenceLabel, providerReferenceDescription:hadithCaps.providerReferenceDescription,
       quranProviders:this.providerOptions('quran'), hadithProviders:this.providerOptions('hadith'), tafsirProviders:this.providerOptions('tafsir'),
       quranProvider:s.quranProvider, hadithProvider:s.hadithProvider, quranLanguage:s.quranLanguage, quranTranslation:s.quranTranslation, hadithLanguage:s.hadithLanguage, hadithTranslation:s.hadithTranslation,
       tafsirProvider:s.tafsirProvider, tafsirId:s.tafsirId, tafsirLanguage:s.tafsirLanguage,
@@ -840,7 +854,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
         let nextCollections:CollectionDefinition[]=[];
         try { nextCollections=await this.listHadithCollections(operation.signal); } catch(error){ new Notice(errorToNotice(error)); }
         collections=nextCollections; const caps=this.hadithUiCapabilities(nextCollections);
-        return { collections:nextCollections, hadithArabicAvailable:caps.arabic, hadithGradingAvailable:caps.grading, providerReferenceAvailable:caps.providerReference, providerReferenceDefault:caps.providerReferenceDefault, hadithLanguage:this.pluginSettings.hadithLanguage, hadithTranslation:this.pluginSettings.hadithTranslation };
+        return { collections:nextCollections, hadithArabicAvailable:caps.arabic, hadithGradingAvailable:caps.grading, providerReferenceAvailable:caps.providerReference, providerReferenceDefault:caps.providerReferenceDefault, providerReferenceAllCollections:caps.providerReferenceAllCollections, providerReferenceLabel:caps.providerReferenceLabel, providerReferenceDescription:caps.providerReferenceDescription, hadithLanguage:this.pluginSettings.hadithLanguage, hadithTranslation:this.pluginSettings.hadithTranslation };
       },
       onSaveState:async next=>{ this.storeAllInOneState(next); },
       onQuranTranslationChange:(language,translationId)=>this.setQuranTranslation(language,translationId),
@@ -1509,7 +1523,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   private chooseHadithReference(editor:Editor, collection:CollectionDefinition, collections:CollectionDefinition[], id:number, signal:AbortSignal, initialValue='', initialProviderReference=false):void {
     if(!this.operations.isCurrent(id)) return;
     const provider=this.registry.getHadith(this.pluginSettings.hadithProvider), providerId=provider.metadata.id, isMuslim=collection.id.toLowerCase()==='muslim';
-    const supportsProviderReferences=isMuslim && providerId==='hadith-api';
+    const providerReference=this.hadithProviderReferenceInfo(providerId);
+    const supportsProviderReferences=providerReference.supported && (providerReference.allCollections || isMuslim);
     const parseRefs=(value:string,useProviderReference?:boolean)=>{
       const normalized=value.replace(/\s*[-–—]\s*/u,'-').trim().toLowerCase();
       return parseHadithReferences(`${collection.id}:${normalized}`)?.map(ref=>useProviderReference ? {...ref,referenceSystem:'provider' as const} : ref);
@@ -1520,6 +1535,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       (value,useProviderReference)=>{ const refs=parseRefs(value,useProviderReference); return refs ? this.hadithValidationError(refs,collections) : 'Enter numbers, ranges, or comma-separated references (e.g. 1-5,10).'; },
       'text','text',{
         allowProviderReference:supportsProviderReferences, providerReferenceDefault:initialProviderReference,
+        ...(providerReference.label?{providerReferenceLabel:providerReference.label}:{}),
+        ...(providerReference.description?{providerReferenceDescription:providerReference.description}:{}),
         onBack:()=>{ void this.insertHadith(editor); },
       }));
   }

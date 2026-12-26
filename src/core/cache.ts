@@ -82,49 +82,7 @@ export async function setCacheBestEffort<T>(store: CacheStore, entry: CacheEntry
   try { await store.set(entry); }
   catch (error) { console.warn('[Quran Hadith Fetcher] Cache write failed; continuing without cache.', error); }
 }
-export interface PersistentJsonStore { get<T>(key: string): Promise<T | null>; set<T>(key: string, value: T): Promise<void>; delete(key: string): Promise<void>; clear(): Promise<void>; }
-export async function setPersistentCacheBestEffort<T>(store: PersistentJsonStore | undefined, key: string, value: T): Promise<void> {
-  if (!store) return; try { await store.set(key, value); }
-  catch (error) { console.warn('[Quran Hadith Fetcher] Persistent cache write failed; continuing without cache.', error); }
-}
+
 export function makeCacheKey(parts: Record<string, string | number | undefined>): string {
   return Object.keys(parts).sort().map(key => `${key}=${encodeURIComponent(String(parts[key] ?? ''))}`).join('&');
-} function hashKey(value: string): string { let hash = 2166136261;
-  for (let index = 0; index < value.length; index++) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
-export interface JsonFileAdapter { exists(path: string): Promise<boolean>; mkdir(path: string): Promise<void>; read(path: string): Promise<string>; write(path: string, data: string): Promise<void>; remove(path: string, recursive?: boolean): Promise<void>; }
-/** JSON-file cache keyed by a hashed filename; reads verify the stored key. */
-export class PersistentJsonCache implements PersistentJsonStore {
-  private rootReady = false; private rootPromise?: Promise<void>;
-  constructor(private readonly adapter: JsonFileAdapter, private readonly root: string) {}
-  private async ensureRoot(): Promise<void> { if (this.rootReady) return;
-    if (this.rootPromise) return this.rootPromise;
-    const pending = (async () => {
-      let current = this.root.startsWith('/') ? '/' : '';
-      for (const part of this.root.split('/').filter(Boolean)) {
-        current = current ? `${current}/${part}` : part;
-        if (!(await this.adapter.exists(current))) await this.adapter.mkdir(current);
-      } this.rootReady = true;
-    })(); this.rootPromise = pending; try { await pending; }
-    finally { if (this.rootPromise === pending) this.rootPromise = undefined; }
-  }
-  private path(key: string): string { return `${this.root}/${hashKey(key)}.json`; }
-  async get<T>(key: string): Promise<T | null> { try {
-      const path = this.path(key);
-      if (!(await this.adapter.exists(path))) return null;
-      const parsed = JSON.parse(await this.adapter.read(path)) as { version?: number; key?: string; value?: unknown };
-      if (parsed.version === 2) return parsed.key === key && 'value' in parsed ? parsed.value as T : null;
-      if (parsed.version === 1) return (parsed.key === undefined || parsed.key === key) && 'value' in parsed ? parsed.value as T : null;
-      return null;
-    } catch { return null; }
-  } async set<T>(key: string, value: T): Promise<void> {
-    await this.ensureRoot();
-    await this.adapter.write(this.path(key), JSON.stringify({ version: 2, key, storedAt: Date.now(), value }));
-  } async delete(key: string): Promise<void> { const path = this.path(key);
-    if (await this.adapter.exists(path)) await this.adapter.remove(path);
-  } async clear(): Promise<void> {
-    if (await this.adapter.exists(this.root)) await this.adapter.remove(this.root, true);
-    this.rootReady = false;
-  }
 }

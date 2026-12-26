@@ -4,9 +4,7 @@ import type { HttpClient } from '../../core/http.js';
 import { AlQuranCloudProvider } from '../../providers/alquran-cloud/provider.js';
 import { QuranApiProvider } from '../../providers/quran-api/provider.js';
 import { QuranProjectProvider } from '../../providers/quran-project/provider.js';
-import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
 import { shouldFetchWholeQuranSurah } from '../../core/fetch.js';
-import { FakeOfflineStore as FakeOffline, FakePersistentJsonStore as FakePersistent } from './fakes.js';
 
 function signal():AbortSignal{return new AbortController().signal;}
 
@@ -145,66 +143,4 @@ test('Quran Project uses a whole surah for a sufficiently large missing range an
   calls.length=0;
   await provider.fetchQuran({kind:'quran',surah:104,startAyah:5,endAyah:6},translation,{signal:signal()});
   assert.deepEqual(calls,[]);
-});
-
-
-test('Hadith JSON keeps only a bounded number of full books in memory',async()=>{
-  const persistent=new FakePersistent();
-  let calls=0;
-  const http:HttpClient={
-    getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>(url:string)=>{
-      calls++;
-      if(url.endsWith('/eng-muslim.min.json')) return {status:200,json:{hadiths:[{arabicnumber:'1',reference:{hadith:1}}]},headers:{}} as {status:number;json:T;headers:Record<string,string>};
-      const book=url.split('/').at(-1)?.replace('.json','') ?? 'book';
-      return {status:200,json:[{id:1,idInBook:1,arabic:book,english:{text:book}}],headers:{}} as {status:number;json:T;headers:Record<string,string>};
-    },
-  };
-  const provider=new HadithJsonProvider(http,()=>true,undefined,persistent);
-  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
-  for(const id of ['bukhari','muslim','abudawud','tirmidhi']) await provider.fetchHadith({kind:'hadith',collectionId:id,hadithNumber:1},translation,{signal:signal()});
-  assert.equal(calls,6);
-  await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
-  // Bukhari is the least-recently-used book after four distinct books, so it is read from
-  // the persistent cache rather than forcing another network download. The canonical
-  // crosswalk is already cached in memory.
-  assert.equal(calls,6);
-});
-
-test('Hadith JSON persistent book cache survives provider recreation',async()=>{
-  const persistent=new FakePersistent();
-  let calls=0;
-  const makeHttp=():HttpClient=>({
-    getText:async()=>({status:200,text:'',headers:{}}),
-    getJson:async<T>()=>{calls++;return{status:200,json:[{id:1,idInBook:1,arabic:'AR',english:{narrator:'N',text:'EN'}}],headers:{}} as {status:number;json:T;headers:Record<string,string>};},
-  });
-  const translation={id:'en',language:'en',name:'English',providerId:'hadith-json'};
-  const first=new HadithJsonProvider(makeHttp(),()=>true,undefined,persistent);
-  await first.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
-  assert.equal(calls,2);
-  const second=new HadithJsonProvider(makeHttp(),()=>true,undefined,persistent);
-  await second.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},translation,{signal:signal()});
-  // The book is reused from persistent storage; the new provider instance loads
-  // the canonical crosswalk once.
-  assert.equal(calls,3);
-});
-
-test('Hadith JSON uses installed database before persistent cache',async()=>{
-  const persistent=new FakePersistent();
-  await persistent.set('hadith-json:v1.2.0:bukhari:book',[{id:1,idInBook:1,arabic:'CACHED AR',english:{text:'CACHED EN'}}]);
-  const offline=new FakeOffline(new Map([['hadith-json:bukhari:book',[{id:1,idInBook:1,arabic:'OFFLINE AR',english:{text:'OFFLINE EN'}}]]]));
-  let calls=0;
-  const http:HttpClient={
-    getText:async()=>{throw new Error('network should not be used');},
-    getJson:async<T>()=>{
-      calls++;
-      return {status:200,json:[{id:1,idInBook:1,arabic:'ONLINE AR',english:{text:'ONLINE EN'}}] as unknown as T,headers:{}};
-    },
-  };
-  const provider=new HadithJsonProvider(http,()=>true,offline,persistent);
-  const result=await provider.fetchHadith({kind:'hadith',collectionId:'bukhari',hadithNumber:1},{id:'en',language:'en',name:'English',providerId:'hadith-json'},{signal:signal()});
-  assert.equal(result.arabic,'OFFLINE AR');
-  assert.equal(result.english,'OFFLINE EN');
-  // Only the optional canonical crosswalk may touch the network.
-  assert.equal(calls,1);
 });

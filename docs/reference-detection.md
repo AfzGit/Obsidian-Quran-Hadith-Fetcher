@@ -27,6 +27,7 @@ With Quick Lens enabled, holding the chosen modifier while hovering a highlighte
 | Arabic numerals | `٢:٢٥٥`, `H1:١` | `البقرة:٢٥٥`, `بخاري:١` |
 
 For Hadith Unlocked, a bare Muwatta Malik number selects the first Hadith of that chapter, matching the website (for example, `malik:1` shows `malik:1-1` and `malik:42` shows `malik:42-2`).
+For Sunan.io, printed wording is used by default and **Use Harf (original) numbering** switches to the Harf scheme; Muwatta Malik always uses Harf numbering. For All Hadith Books, canonical Sahih Muslim lettered references are resolved through its crosswalk.
 
 Matching order is: exact normalized names and aliases, then regex aliases. Normalization ignores case, punctuation, apostrophes, Arabic diacritics, and definite articles. Regex aliases are case-insensitive, match the complete clean word before `:`, and reject spaces or symbols such as `Bk"r`. When multiple regexes match, priority is: Surah first, then the six major Hadith collections (Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa'i, Ibn Majah), then the first ten Hadith index books, then the remaining books. Aliases are clean single words without spaces or symbols, and each entry includes its main name without its leading article (for example `Nisa`, `Anfal`, `Tawbah`, `Yunus`, `bukhari`).
 
@@ -196,3 +197,11 @@ Rows are sorted by **Hadith Index**—the same order used by `H1:1`, `h1:1`, `H0
 | 39 | `adhkar` | Book of Adhkar by Nawawi | adhkar, الأذكار, الاذكار, اذكار | `[aeiouy]*dh?[aeiouy]*k[aeiouy]*r[aeiouy]*` | H39:1, adhkar:1, Book of Adhkar by Nawawi:1, الأذكار:1 |
 | 40 | `mujtaba` | al-Mujtaba: Morning and Evening Daily Routines | mujtaba, المجتبى, مجتبى | `[aeiouy]*m[aeiouy]*j[aeiouy]*t[aeiouy]*b[aeiouy]*` | H40:1, mujtaba:1, al-Mujtaba: Morning and Evening Daily Routines:1, المجتبى:1 |
 | 41 | `shuab` | Shuab al-Iman | shuab, shuabaliman, شعبالإيمان, شعبالايمان, شعب | `sh?[aeiouy]*b[aeiouy]*m[aeiouy]*n[aeiouy]*` | H41:1, shuab:1, Shuab al-Iman:1, shuabaliman:1 |
+| 42 | `humaydi` | Musnad Al-Humaydi | humaydi, musnadalhumaydi, humayd, مسندالحميدي, الحميدي, حميدي | `[aeiouy]*h[aeiouy]*m[aeiouy]*y[aeiouy]*d[aeiouy]*` | H42:1, humaydi:1, Musnad Al-Humaydi:1, الحميدي:1 |
+| 43 | `mukhtara` | Al-Ahadith Al-Mukhtarah | mukhtara, alahadithalmukhtarah, ahadithmukhtarah, الأحاديثالمختارة, المختارة, مختارة | `m[aeiouy]*kh?[aeiouy]*t[aeiouy]*r[aeiouy]*` | H43:1, mukhtara:1, Al-Ahadith Al-Mukhtarah:1, المختارة:1 |
+| 44 | `muntaqa` | Al-Muntaqa | muntaqa, almuntaqa, المنتقى, منتقى | `m[aeiouy]*nt[aeiouy]*q[aeiouy]*` | H44:1, muntaqa:1, Al-Muntaqa:1, المنتقى:1 |
+| 45 | `tahawi` | Sharh Ma'ani Al-Athar | tahawi, sharhmaanialathar, maanialathar, شرحمعانيالآثار, معانيالآثار, الطحاوي, طحاوي | `t[aeiouy]*h[aeiouy]*w[aeiouy]*` | H45:1, tahawi:1, Sharh Ma'ani Al-Athar:1, الطحاوي:1 |
+| 46 | `abd-humayd` | Musnad Abd Ibn Humayd | abdhumayd, musnadabdibnhumayd, عبدبنحميد, مسندعبدبنحميد, ابنحميد | `[aeiouy]*b[aeiouy]*d[aeiouy]*h[aeiouy]*m[aeiouy]*y[aeiouy]*d[aeiouy]*` | H46:1, abd-humayd:1, Musnad Abd Ibn Humayd:1, عبدبنحميد:1 |
+| 47 | `saeed-mansur` | Sunan Sa'id Ibn Mansur | saeedmansur, saidmansur, sunanisaidibnmansur, سننسعيدبنمنصور, سعيدبنمنصور | `s[aeiouy]*d[aeiouy]*m[aeiouy]*ns[aeiouy]*r[aeiouy]*` | H47:1, saeed-mansur:1, Sunan Sa'id Ibn Mansur:1, سعيدبنمنصور:1 |
+| 48 | `sharh-mushkil` | Sharh Mushkil Al-Athar | sharhmushkil, sharhmushkilalathar, mushkilalathar, شرحمشكلالآثار, مشكلالآثار | `sh[aeiouy]*rh?[aeiouy]*m[aeiouy]*sh?[aeiouy]*k[aeiouy]*l[aeiouy]*` | H48:1, sharh-mushkil:1, Sharh Mushkil Al-Athar:1, شرحمشكلالآثار:1 |
+| 49 | `marasil` | Al-Marasil (Abu Dawud) | marasil, almarasil, marasiliabidawud, المراسيل, مراسيل | `m[aeiouy]*r[aeiouy]*s[aeiouy]*l[aeiouy]*` | H49:1, marasil:1, Al-Marasil (Abu Dawud):1, المراسيل:1 |

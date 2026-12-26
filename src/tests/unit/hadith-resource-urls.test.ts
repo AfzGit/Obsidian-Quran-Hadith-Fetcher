@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { HttpClient } from '../../core/http.js';
 import { HadithApiProvider } from '../../providers/hadith-api/provider.js';
-import { HadithDatasetsProvider } from '../../providers/hadith-datasets/provider.js';
-import { HadithJsonProvider } from '../../providers/hadith-json/provider.js';
 import { HadithPagesProvider } from '../../providers/hadith-pages/provider.js';
 import { HadithUnlockedProvider } from '../../providers/hadith-unlocked/provider.js';
 import { SunnahComProvider } from '../../providers/sunnahcom/provider.js';
@@ -20,22 +18,6 @@ test('hadith-api points at the selected translation edition', () => {
   assert.equal(
     provider.hadithResourceUrl({kind:'hadith',collectionId:'bukhari',hadithNumber:1}, 'eng'),
     'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-bukhari/1.min.json',
-  );
-});
-
-test('hadith-json points at the pinned whole-book JSON file', () => {
-  const provider = new HadithJsonProvider(http, () => false);
-  assert.equal(
-    provider.hadithResourceUrl({kind:'hadith',collectionId:'bukhari',hadithNumber:1}),
-    'https://raw.githubusercontent.com/AhmedBaset/hadith-json/v1.2.0/db/by_book/the_9_books/bukhari.json',
-  );
-});
-
-test('hadith-datasets points at the pinned dataset file', () => {
-  const provider = new HadithDatasetsProvider(http, () => false);
-  assert.equal(
-    provider.hadithResourceUrl({kind:'hadith',collectionId:'bukhari',hadithNumber:1}),
-    'https://huggingface.co/datasets/meeAtif/hadith_datasets/resolve/cd62605e4fef3c46968a5f9fdcccbbbffdf631b5/Sahih%20al-Bukhari.json',
   );
 });
 

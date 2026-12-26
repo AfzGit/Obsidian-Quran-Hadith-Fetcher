@@ -17,3 +17,5 @@ HU-DATA/
 # Local agent/tooling folders (not plugin source)
 .agents/
 .opencode/
+
+release-data/

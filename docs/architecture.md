@@ -47,7 +47,7 @@ Obsidian command / All-in-one view / Settings
 On load it:
 
 1. Migrates persisted settings with `migrateSettings()`.
-2. Creates the HTTP client, offline database store, and persistent provider caches.
+2. Creates the HTTP client, offline database store, and shared runtime result cache.
 3. Registers Quran, Hadith, and Tafsir providers in `ProviderRegistry`.
 4. Registers the All-in-one workspace view.
 5. Tracks the last active Markdown editor for tab-based insertion.
@@ -76,7 +76,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 | `http.ts` | Obsidian `requestUrl` adapter, retries/backoff, `Retry-After`, cancellation, provider throttling, JSON parsing, and bounded 403 response bodies for provider-specific fallbacks |
 | `timeout.ts` | `withAbort`/`withTimeout` promise helpers used by the HTTP layer |
 | `operation.ts` | Cancels the previous user operation when a new one starts; prevents stale results from updating the editor |
-| `cache.ts` | Shared provider-fair LRU cache, single-flight network de-duplication, persistent cache (single implementation, v2 writes with legacy v1 reads), cache-key generation |
+| `cache.ts` | Shared provider-fair LRU cache, single-flight network de-duplication, and cache-key generation |
 | `idle.ts` | Shared idle-unload policy: TTL reading, size threshold, and book-size estimate |
 | `fetch.ts` | Range compaction, bounded-concurrency workers, whole-surah fetch heuristic |
 | `zip.ts` | Gzip decompression through `DecompressionStream` with the bundled `fflate` fallback |
@@ -121,7 +121,7 @@ Providers must return these models. Formatting and UI code must not depend on pr
 
 - `references.ts` parses `surah:ayah`, Ayah ranges, Hadith numbers, letter suffixes, collection aliases, comma-separated references, and extended Sunnah.com-style numbers.
 - `selection-references.ts` scans selected text (or the current line) for mixed Qur'an/Hadith references, including Arabic numerals, Arabic book names/ramz, root-spelled book names, and `H`/`ح` book indexes; it reuses cached per-config/provider detection engines and scan results, and also plans replacement-vs-insert-below edits for direct insertion.
-- `src/data/reference-matcher.json` is the bundled default alias table for all 114 Surahs and 41 Hadith collections; edits replace the in-memory configuration, which invalidates matcher caches naturally.
+- `src/data/reference-matcher.json` is the bundled default alias table for all 114 Surahs and 49 Hadith collections; edits replace the in-memory configuration, which invalidates matcher caches naturally.
 - `validation.ts` checks Quran bounds, Hadith collection membership, reference syntax, alphabetic-range limits, and configured fetch limits.
 
 Parsing and validation are separate so modals can validate input and providers remain focused on retrieval.
@@ -157,8 +157,14 @@ downloaded from tanzil.net. Tanzil datasets are published in the companion
 - Hadith Unlocked
 - Sunnah.com (1st Dec 2026 snapshot)
 - Hadith API (pages.dev)
+- Sunan.io
+- All Hadith Books
 
-HadithJSON and Hadith Datasets (Hugging Face) are retired for now. Their settings migrate to hadith-api, and their catalog entries are filtered from new offline downloads while previously installed copies remain removable.
+The old HadithJSON and Hadith Datasets (Hugging Face) providers were removed. Saved settings for their legacy IDs still migrate to hadith-api, and their old catalog entries are filtered from new offline downloads while previously installed copies remain removable.
+
+Sunan.io queries `${baseUrl}/api/query` with `number_search` (printed or Harf numbering), `hadith`, and `content_translations` requests. It exposes 33 collections with English and French translations; Arabic text is split into sanad and matn from the entry's source XML when available. Muwatta Malik uses Harf numbering because its printed numbers are not searchable. Fetched results use the shared bounded in-memory result cache only.
+
+All Hadith Books reads 17 collections from the static GitHub Pages API using 50-item page endpoints and a bounded page cache. Regular references use sequential in-book numbering; canonical Sahih Muslim lettered references are mapped through a cached hadith-api crosswalk before locating the page entry. Published `all-hadith-books__<collection>` datasets install a complete book and are read before the network; the Sahih Muslim bundle includes its canonical crosswalk. `scripts/fetch-all-hadith-books.mjs` stages those datasets for publishing.
 
 Hadith Unlocked's online lookups use its MCP JSON-RPC `lookup_hadith_detail` tool through `HttpClient.postJson()`; the site's legacy `collection:number?json` route now returns the reader HTML page. Installed Hadith Unlocked books still use the local `book-v44` parser.
 
@@ -191,12 +197,11 @@ Provider implementations own:
 - API endpoint selection.
 - Response parsing and text cleanup.
 - In-memory book caches and single-flight guards; whole-book providers also keep a per-book lookup index.
-- Optional persistent book caches.
 - Collection/translation metadata.
 - Offline database definitions.
 - Health-check endpoint choice.
 
-Shared helpers keep common adapter behavior out of individual providers. `src/providers/shared.ts` holds object/string guards, health and result/source builders, cache checks, MCP envelope parsing, grade parsing, and Hadith range helpers. `src/providers/books.ts` holds the bounded whole-book cache with idle unloading and the shared offline → Smart Download → memory → persistent → network loading chain.
+Shared helpers keep common adapter behavior out of individual providers. `src/providers/shared.ts` holds object/string guards, health and result/source builders, cache checks, MCP envelope parsing, grade parsing, and Hadith range helpers. `src/providers/books.ts` holds the bounded whole-book cache with idle unloading.
 
 `main.ts` creates one `ProviderFairCacheStore` for every provider that caches results: 512 entries total with a 64-entry per-provider share. Single-flight guards stay per provider. Whole-book providers keep at most two books plus their indexes and accept an optional idle policy; `main.ts` runs a 15-second sweep that drops books unused past the setting and releases the matching parsed store part. `cacheEnabled=false` bypasses retention and clears the store’s parsed parts immediately.
 
@@ -204,9 +209,9 @@ Providers do not format Markdown, mutate settings, or access the editor.
 
 ### Offline-first providers
 
-Several Hadith providers can read a complete book from `OfflineDatabaseStore` before consulting memory, persistent cache, or the network.
+Several Hadith providers can read a complete book from `OfflineDatabaseStore` before consulting memory or the network.
 
-- Hadith Unlocked and hadith-api use the generic offline store.
+- Hadith Unlocked, hadith-api, and All Hadith Books use the generic offline store.
 - Sunnah.com (1st Dec 2026 snapshot) is always offline. Its first missing-book fetch first tries Smart Download; if no published dataset is installed, the provider raises `OfflineDatabaseRequiredError`, which the main orchestration turns into the older download prompt.
 - Sunnah.com resolves the newest published `sunnahcom-*` GitHub release for downloads, with a pinned fallback tag.
 - Sunnah.com discovers translation columns (`englishText`, `urduText`, …) from the installed books and exposes only the languages whose columns are actually present. English is always listed first and is the per-row fallback; Arabic remains the separate `arabic` field. Grading follows the same fallback chain: the selected language's grade, then English, then `arabicgrade1`, so a row with an empty translation grade still shows the Arabic grading.
@@ -268,7 +273,7 @@ Reads verify checksums lazily once per process. Corrupt or unreadable files rais
 
 Parsed parts are budgeted by estimated heap (`JSON bytes × 2`): 64 MB / 12 parts on desktop and 24 MB / 6 parts on mobile, with 1 MB / 512 KB idle thresholds. A part larger than the budget is returned for the current request but never retained. Idle parts are removed by a lazy check on access and by the 15-second sweep; `releaseCachedPart(databaseId, partId)` lets a provider drop one parsed part without removing the installed copy.
 
-Installed databases are authoritative over runtime and persistent caches. `ObsidianPersistentJsonStore` delegates to the core `PersistentJsonCache`, so new cache files use the v2 key-bearing format; legacy v1 files remain readable and their embedded key is verified when present.
+Installed databases are authoritative over runtime caches.
 
 Provider databases are delivered as one gzipped JSON bundle from the rolling `data` release:
 
@@ -289,10 +294,9 @@ Before display, `core/offline-catalog.ts` normalizes language labels to full nam
 There are several deliberately separate cache layers:
 
 1. **Offline databases** — user-installed complete datasets; durable and authoritative.
-2. **Provider memory caches** — bounded, process-local, often per-book, e.g. Sunnah.com.
-3. **Persistent provider caches** — optional vault files for expensive whole-book downloads.
-4. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
-5. **Single-flight guards** — prevent concurrent identical downloads.
+2. **Provider memory caches** — bounded, process-local, often per-book or per-page, e.g. Sunnah.com and All Hadith Books.
+3. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
+4. **Single-flight guards** — prevent concurrent identical downloads.
 
 Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded timeout; gzipped dataset downloads do not, because large assets may legitimately take longer.
 
@@ -328,7 +332,6 @@ Bounded process-local caches also back the catalog, text, and detection helpers:
 - `ui.ts` — shared settings/button/modal/progress helpers, `PluginModal`, and Ayah formatting controls.
 - `offline-store.ts` — vault adapter implementation of the offline database store.
 - `offline-catalog-store.ts` — vault-backed `offline-catalog.json` persistence.
-- `persistent-json-store.ts` — vault-backed persistent JSON cache.
 - `access-keys.ts` — Alt/Option access-key controller for modals and the All-in-one view.
 - `icons.ts` — shared Obsidian icon helpers and output-option icon map.
 
@@ -373,7 +376,7 @@ Unit tests live in `src/tests/unit/` and run with Node's built-in test runner af
 Tests are network-free:
 
 - Provider HTTP clients are replaced with fakes.
-- Offline stores and persistent caches use in-memory fixtures.
+- Offline stores use in-memory fixtures.
 - Formatters, parsers, migrations, navigation, normalization, and health reporting are tested directly.
 - Mobile guardrails reject Node/Electron imports and regex lookbehind in runtime code.
 

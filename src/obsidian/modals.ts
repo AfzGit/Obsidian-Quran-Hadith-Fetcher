@@ -58,13 +58,13 @@ export class InputModal extends PluginModal {
   private input!:HTMLInputElement;
   private errorEl!:HTMLElement;
   private useProviderReference=false;
-  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceDescription?:string;warning?:string;onBack?:()=>void}){ super(app); }
+  constructor(app:App, private readonly title:string, private readonly placeholder:string, private readonly initial:string, private readonly onSubmit:(value:string,useProviderReference?:boolean)=>void|Promise<void>, private readonly onCancel:()=>void, private readonly validateInput?:(value:string,useProviderReference?:boolean)=>string|null, private readonly inputMode:HTMLInputElement['inputMode']='numeric', private readonly inputType:HTMLInputElement['type']='text', private readonly options?:{allowProviderReference?:boolean;providerReferenceDefault?:boolean;providerReferenceLabel?:string;providerReferenceDescription?:string;warning?:string;onBack?:()=>void}){ super(app); }
   override onOpen():void {
     this.prepare(this.title);
     if(this.options?.warning) this.contentEl.createDiv({text:this.options.warning,cls:'qhf-input-warning mod-warning',attr:{role:'alert'}});
     if(this.options?.allowProviderReference){
       this.useProviderReference=this.options.providerReferenceDefault===true;
-      createSetting(this.contentEl,'Use in-book reference',{icon:'hash',desc:this.options.providerReferenceDescription ?? 'Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.'})
+      createSetting(this.contentEl,this.options.providerReferenceLabel ?? 'Use in-book reference',{icon:'hash',desc:this.options.providerReferenceDescription ?? 'Use this provider\'s internal Sahih Muslim numbering instead of the canonical reference system.'})
         .addToggle(t=>t.setValue(this.useProviderReference).onChange(v=>{this.useProviderReference=v;})); }
     const referenceSetting=createSetting(this.contentEl,'Reference',{icon:'hash'}); referenceSetting.settingEl.addClass('qhf-reference-input-setting');
     referenceSetting.addText(t=>{
@@ -209,12 +209,15 @@ export class OptionsModal extends PluginModal {
 export interface AllInOneProviderOption { id:string; name:string; }
 export interface AllInOneProviderState {
   collections?:CollectionDefinition[]; hadithArabicAvailable?:boolean; hadithGradingAvailable?:boolean;
-  providerReferenceAvailable?:boolean; providerReferenceDefault?:boolean; quranFootnotesAvailable?:boolean;
+  providerReferenceAvailable?:boolean; providerReferenceDefault?:boolean;
+  providerReferenceAllCollections?:boolean; providerReferenceLabel?:string; providerReferenceDescription?:string;
+  quranFootnotesAvailable?:boolean;
   quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; hadithTranslation?:string; }
 export interface AllInOneOptions {
   quranOptions:OutputOptions; hadithOptions:OutputOptions; collections:CollectionDefinition[];
   hadithArabicAvailable:boolean; hadithGradingAvailable:boolean; providerReferenceAvailable:boolean;
-  providerReferenceDefault:boolean; quranProviders:AllInOneProviderOption[]; hadithProviders:AllInOneProviderOption[];
+  providerReferenceDefault:boolean; providerReferenceAllCollections?:boolean; providerReferenceLabel?:string; providerReferenceDescription?:string;
+  quranProviders:AllInOneProviderOption[]; hadithProviders:AllInOneProviderOption[];
   tafsirProviders:AllInOneProviderOption[]; quranProvider:string; hadithProvider:string;
   quranLanguage?:string; quranTranslation?:string; hadithLanguage?:string; hadithTranslation?:string; tafsirProvider:string; tafsirId:string; tafsirLanguage:string;
   quranFootnotesAvailable:boolean; debugMode:boolean; initialTab:'quran'|'hadith'; initialSurah?:number; initialAyah?:string; initialBook?:string; initialReference?:string;
@@ -232,6 +235,7 @@ export class AllInOneModal extends PluginModal {
   private tab:'quran'|'hadith'; private readonly quranOptions:OutputOptions; private readonly hadithOptions:OutputOptions;
   private collections:CollectionDefinition[]; private hadithArabicAvailable:boolean; private hadithGradingAvailable:boolean;
   private providerReferenceAvailable:boolean; private providerReferenceDefault:boolean;
+  private providerReferenceAllCollections:boolean; private providerReferenceLabel:string|undefined; private providerReferenceDescription:string|undefined;
   private quranProvider:string; private quranLanguage:string; private quranTranslation:string; private hadithProvider:string; private hadithLanguage:string; private hadithTranslation:string; private tafsirProvider:string; private tafsirId:string; private tafsirLanguage:string;
   private tafsirLanguageToken=0; private quranLanguageToken=0; private hadithLanguageToken=0; private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
   private quranFootnotesAvailable:boolean; private debugMode:boolean;
@@ -242,6 +246,8 @@ export class AllInOneModal extends PluginModal {
     super(app); this.tab=config.initialTab; this.quranOptions={...config.quranOptions}; this.hadithOptions={...config.hadithOptions}; this.collections=config.collections;
     this.hadithArabicAvailable=config.hadithArabicAvailable; this.hadithGradingAvailable=config.hadithGradingAvailable;
     this.providerReferenceAvailable=config.providerReferenceAvailable; this.providerReferenceDefault=config.providerReferenceDefault;
+    this.providerReferenceAllCollections=config.providerReferenceAllCollections===true;
+    this.providerReferenceLabel=config.providerReferenceLabel; this.providerReferenceDescription=config.providerReferenceDescription;
     this.quranProvider=config.quranProvider; this.quranLanguage=config.quranLanguage ?? 'en'; this.quranTranslation=config.quranTranslation ?? ''; this.hadithProvider=config.hadithProvider;
     this.hadithLanguage=config.hadithLanguage ?? 'en'; this.hadithTranslation=config.hadithTranslation ?? '';
     this.tafsirProvider=config.tafsirProvider; this.tafsirId=config.tafsirId; this.tafsirLanguage=config.tafsirLanguage;
@@ -294,7 +300,10 @@ export class AllInOneModal extends PluginModal {
       pane:this.hadithPane, options:this.hadithOptions, providers:this.config.hadithProviders, providerId:this.hadithProvider, language:this.hadithLanguage,
       initialBook:this.collectionSelect?.value ?? this.config.initialBook, initialReference:this.referenceInput?.value ?? this.config.initialReference ?? '1',
       collections:this.collections,
-      capabilities:{arabic:this.hadithArabicAvailable,grading:this.hadithGradingAvailable,providerReference:this.providerReferenceAvailable,providerReferenceDefault:this.providerReferenceDefault},
+      capabilities:{arabic:this.hadithArabicAvailable,grading:this.hadithGradingAvailable,providerReference:this.providerReferenceAvailable,providerReferenceDefault:this.providerReferenceDefault,
+        providerReferenceAllCollections:this.providerReferenceAllCollections,
+        ...(this.providerReferenceLabel ? {providerReferenceLabel:this.providerReferenceLabel} : {}),
+        ...(this.providerReferenceDescription ? {providerReferenceDescription:this.providerReferenceDescription} : {})},
       providerReference:this.providerReference, resetProviderReferenceUserChanged:false, providerReferenceDefault:()=>this.providerReferenceDefault,
       debugMode:this.debugMode, persist:()=>{}, onProviderChange:value=>{void this.changeProvider('hadith',value);},
       loadHadithTranslations:(translationSelect,onSelect)=>{void this.loadHadithTranslations(translationSelect,onSelect);},
@@ -351,6 +360,8 @@ export class AllInOneModal extends PluginModal {
       if(typeof state?.hadithGradingAvailable==='boolean') this.hadithGradingAvailable=state.hadithGradingAvailable;
       if(typeof state?.providerReferenceAvailable==='boolean') this.providerReferenceAvailable=state.providerReferenceAvailable;
       if(typeof state?.providerReferenceDefault==='boolean') this.providerReferenceDefault=state.providerReferenceDefault;
+      if(typeof state?.providerReferenceAllCollections==='boolean') this.providerReferenceAllCollections=state.providerReferenceAllCollections;
+      this.providerReferenceLabel=state?.providerReferenceLabel; this.providerReferenceDescription=state?.providerReferenceDescription;
       if(typeof state?.quranFootnotesAvailable==='boolean') this.quranFootnotesAvailable=state.quranFootnotesAvailable;
       if(kind==='quran'){
         this.quranProvider=id;

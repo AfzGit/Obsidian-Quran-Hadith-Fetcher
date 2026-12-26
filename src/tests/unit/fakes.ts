@@ -1,5 +1,4 @@
 import type { HttpClient } from '../../core/http';
-import type { PersistentJsonStore } from '../../core/cache';
 import type {
   InstalledOfflineDatabase,
   OfflineDatabaseDefinition,
@@ -90,25 +89,4 @@ export class FakeOfflineStore implements OfflineDatabaseStore {
   }
 
   async remove(_databaseId: string): Promise<void> {}
-}
-
-/** In-memory persistent cache shared by provider tests. */
-export class FakePersistentJsonStore implements PersistentJsonStore {
-  readonly values = new Map<string, unknown>();
-
-  async get<T>(key: string): Promise<T | null> {
-    return this.values.has(key) ? this.values.get(key) as T : null;
-  }
-
-  async set<T>(key: string, value: T): Promise<void> {
-    this.values.set(key, value);
-  }
-
-  async delete(key: string): Promise<void> {
-    this.values.delete(key);
-  }
-
-  async clear(): Promise<void> {
-    this.values.clear();
-  }
 }
