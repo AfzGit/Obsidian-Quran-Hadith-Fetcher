@@ -51,9 +51,9 @@ number. Provider-specific behavior worth knowing:
   removed. Saved selections for them still migrate to hadith-api, and their
   old catalog entries remain hidden from new offline downloads; previously
   installed copies can still be removed from the offline manager.
-- Sunan.io offers 33 books with Arabic text, English and French translations
-  (when available), and separate sanad display when its source XML provides
-  one. Its **Use Harf (original) numbering** toggle switches from printed
+- Sunan.io (AI Translated) offers 33 books with Arabic text, AI-generated
+  English and French translations (when available), and separate sanad display
+  when its source XML provides one. Its **Use Harf (original) numbering** toggle switches from printed
   numbering to Harf numbering for every book; Muwatta Malik always uses Harf
   numbering because printed numbers cannot be searched on Sunan.io. Bare
   Sahih Muslim numbers expand lettered narrations from printed results

@@ -13,7 +13,12 @@ export const DEFAULT_FORMATTING: FormattingConfig = {
   quranAyahOpen: '{', quranAyahClose: '}', quranAyahStyle: 'curly',
   codeSyntaxMode: 'replace', traditionalHadithTerms: true,
 };
-function wrapLine(text: string, prefix: string, suffix: string): string { return `${prefix}${text}${suffix}`; }
+function wrapLine(text: string, prefix: string, suffix: string): string {
+  if (!text.includes('\n') && !text.includes('\r')) return `${prefix}${text}${suffix}`;
+  return text.replace(/\r\n?/gu, '\n').split('\n')
+    .map(line => `${line.trim() ? prefix : prefix.trimEnd()}${line}${line.trim() ? suffix : ''}`)
+    .join('\n');
+}
 function calloutType(style: CalloutStyle, customType: string): string {
   if (style === 'none') return '';
   const type = style === 'custom' ? customType.trim() : style;

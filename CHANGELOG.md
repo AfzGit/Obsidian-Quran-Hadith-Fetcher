@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.7.0
+
+### New
+
+- Added **Sunan.io (AI Translated)**: 33 books with Arabic text, sanad, AI-generated English and French translations, printed or Harf (original) numbering, and in-session caching.
+- Added **All Hadith Books**: 17 books with Arabic and English text, online page loading, and downloadable offline books including the Sahih Muslim canonical reference crosswalk.
+- Added aliases and reference-table entries for 8 additional Sunan.io collections, for 49 Hadith collections total.
+
+### Fix
+
+- Fixed selection and Quick Lens scanning for collection IDs ending in digits, such as `nawawi40:1`.
+- Fixed multiline Quran passages breaking out of quote callouts.
+- Improved reference alias normalization consistency for article-prefixed words.
+
+### Misc
+
+- Removed the retired HadithJSON and Hugging Face Hadith Datasets providers and other unused code; saved settings for them still migrate to hadith-api.
+- Updated provider documentation, reference tables, offline dataset publishing instructions, and automated contract/property tests.
+
 ## 2.6.0
 
 ### New

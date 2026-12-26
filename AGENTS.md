@@ -12,6 +12,8 @@ Node 22+ (CI uses 22), npm.
 - `npm test` — wipes `dist-test/`, compiles `tsconfig.test.json`, runs `node --test "dist-test/tests/**/*.test.js"` plus the `scripts/tools/*.test.mjs` suites.
 - `npm run build` — esbuild `src/main.ts` → `main.js` (CommonJS, `obsidian` external). `main.js` is gitignored and must be rebuilt after source changes.
 - `npm run release:check` — validates release metadata; `release:package` fills `release/`; `release:prepare` runs lint, check, test, build, check, package.
+- `npm run benchmark` — compile test sources and run deterministic hot-path microbenchmarks.
+- `node scripts/tools/agent-context-audit.mjs` — estimate token cost and contract coverage of agent-facing docs and project skills.
 - One test file: `npm run clean:test && npx tsc -p tsconfig.test.json && node --test dist-test/tests/unit/references.test.js` (compiled path).
 
 CI order: `lint` → `check` → `test` → `build` → `release:check`. Run that before handing off.
@@ -26,6 +28,7 @@ CI order: `lint` → `check` → `test` → `build` → `release:check`. Run tha
 - Version bumps touch four files: `manifest.json`, `package.json`, `package-lock.json` (both `version` and `packages[""].version`), and `versions.json` (`version` → `minAppVersion`). `release:check` enforces all of them, and a release tag must equal the version.
 - Persisted settings need a default, validation, and a `migrateSettings()` path when renamed or repurposed. Migration is a pure transform: no network, no filesystem.
 - Offline database installs are transactional; never write over an installed database or bypass `recoverInterruptedInstalls()`.
+- `src/tests/unit/agent-contracts.test.ts` turns documented commands, paths, provider registration/settings parity, provider collection counts, reference alias tables, CI/release order, and cache-budget claims into executable checks.
 
 ## Layout and flow
 

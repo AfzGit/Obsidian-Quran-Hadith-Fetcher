@@ -157,12 +157,12 @@ downloaded from tanzil.net. Tanzil datasets are published in the companion
 - Hadith Unlocked
 - Sunnah.com (1st Dec 2026 snapshot)
 - Hadith API (pages.dev)
-- Sunan.io
+- Sunan.io (AI Translated)
 - All Hadith Books
 
 The old HadithJSON and Hadith Datasets (Hugging Face) providers were removed. Saved settings for their legacy IDs still migrate to hadith-api, and their old catalog entries are filtered from new offline downloads while previously installed copies remain removable.
 
-Sunan.io queries `${baseUrl}/api/query` with `number_search` (printed or Harf numbering), `hadith`, and `content_translations` requests. It exposes 33 collections with English and French translations; Arabic text is split into sanad and matn from the entry's source XML when available. Muwatta Malik uses Harf numbering because its printed numbers are not searchable. Fetched results use the shared bounded in-memory result cache only.
+Sunan.io queries `${baseUrl}/api/query` with `number_search` (printed or Harf numbering), `hadith`, and `content_translations` requests. It exposes 33 collections with AI-generated English and French translations; Arabic text is split into sanad and matn from the entry's source XML when available. Muwatta Malik uses Harf numbering because its printed numbers are not searchable. Fetched results use the shared bounded in-memory result cache only.
 
 All Hadith Books reads 17 collections from the static GitHub Pages API using 50-item page endpoints and a bounded page cache. Regular references use sequential in-book numbering; canonical Sahih Muslim lettered references are mapped through a cached hadith-api crosswalk before locating the page entry. Published `all-hadith-books__<collection>` datasets install a complete book and are read before the network; the Sahih Muslim bundle includes its canonical crosswalk. `scripts/fetch-all-hadith-books.mjs` stages those datasets for publishing.
 
@@ -378,6 +378,8 @@ Tests are network-free:
 - Provider HTTP clients are replaced with fakes.
 - Offline stores use in-memory fixtures.
 - Formatters, parsers, migrations, navigation, normalization, and health reporting are tested directly.
+- Deterministic seeded property tests in `src/tests/unit/property-invariants.test.ts` cover round-trips, bounds, cache invariants, and historical regressions.
+- `src/tests/unit/agent-contracts.test.ts` enforces documented commands and paths, provider registration parity, reference alias tables, CI/release order, and architecture count/budget claims. `scripts/tools/agent-context-audit.mjs` estimates context cost and contract coverage; `npm run benchmark` measures hot-path microbenchmarks.
 - Mobile guardrails reject Node/Electron imports and regex lookbehind in runtime code.
 
 `npm test` compiles the test project, runs every unit `*.test.js` file, and runs the `scripts/tools/*.test.mjs` suites. CI runs the official Obsidian ESLint rules, type-checking, tests, build, and release metadata validation.

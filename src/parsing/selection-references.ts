@@ -60,8 +60,19 @@ interface DetectionEngine {
   matcher: ReturnType<typeof createHadithCollectionMatcher>;
   surahMatcher: ReturnType<typeof createSurahMatcher>;
   scanCache: Map<string, ScannedReferenceToken[]>;
+  maxBookLength: number;
 }
 const MAX_SCAN_CACHE_LINES = 2000;
+function maxBookTokenLength(config: ReferenceMatcherConfig): number {
+  let max = 0;
+  for (const entry of config.surahs) {
+    for (const value of [entry.name, entry.arabic, ...entry.aliases]) if (value) max = Math.max(max, value.length);
+  }
+  for (const entry of config.hadith) {
+    for (const value of [entry.id, entry.name, ...entry.aliases]) if (value) max = Math.max(max, value.length);
+  }
+  return Math.max(64, max * 2 + 32);
+}
 const engineCache = new WeakMap<ReferenceMatcherConfig, Map<string, DetectionEngine>>();
 const collectionsKeyCache = new WeakMap<readonly CollectionDefinition[], string>();
 
@@ -82,7 +93,7 @@ function getEngine(collections: readonly CollectionDefinition[], config: Referen
   let engine = byCollections.get(key);
   if (!engine) {
     if (byCollections.size >= 16) byCollections.clear();
-    engine = { matcher: createHadithCollectionMatcher(collections, config), surahMatcher: createSurahMatcher(config), scanCache: new Map() };
+    engine = { matcher: createHadithCollectionMatcher(collections, config), surahMatcher: createSurahMatcher(config), scanCache: new Map(), maxBookLength: maxBookTokenLength(config) };
     byCollections.set(key, engine);
   }
   return engine;
@@ -299,7 +310,7 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
   const cached = cache.get(text);
   if (cached) return cached;
   const digits = normalizeArabicDigits(text);
-  const { matcher, surahMatcher } = engine;
+  const { matcher, surahMatcher, maxBookLength } = engine;
   const tokens: ScannedReferenceToken[] = [];
   let index = 0;
   while (index < digits.length) {
@@ -337,7 +348,13 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
 
     if (!token) {
       let previousAfterMarks: string | undefined = previous;
-      if (previousAfterMarks !== undefined && !isLetterChar(previousAfterMarks) && isMarkChar(previousAfterMarks)) {
+      if (previousAfterMarks !== undefined && isDigitChar(previousAfterMarks)) {
+        let cursor = colon - 1;
+        while (cursor >= 0 && isDigitChar(digits[cursor])) cursor--;
+        while (cursor >= 0 && isMarkChar(digits[cursor])) cursor--;
+        const beforeDigits = cursor >= 0 ? digits[cursor] : undefined;
+        if (beforeDigits !== undefined && isLetterChar(beforeDigits)) previousAfterMarks = beforeDigits;
+      } else if (previousAfterMarks !== undefined && !isLetterChar(previousAfterMarks) && isMarkChar(previousAfterMarks)) {
         let cursor = colon - 1;
         while (cursor >= 0 && isMarkChar(digits[cursor])) cursor--;
         previousAfterMarks = cursor >= 0 ? digits[cursor] : undefined;
@@ -347,15 +364,31 @@ export function scanSelectedReferences(text: string, collections: readonly Colle
         if (numberSpec) {
           const quranRange = parseQuranRangeSpec(numberSpec.text);
           let candidateStart = colon;
-          while (candidateStart > 0) {
+          const minCandidateStart = Math.max(0, colon - maxBookLength);
+          while (candidateStart > minCandidateStart) {
             const character = digits[candidateStart - 1]!;
             if (isLetterChar(character) || isMarkChar(character) || isDigitChar(character) || character === ' ' || character === '\t'
               || character === "'" || character === '’' || character === 'ʼ' || character === '-' || character === '_') candidateStart--;
             else break;
           }
-          for (let position = candidateStart; position < colon; position++) {
+          let wordStart = colon;
+          while (wordStart > 0) {
+            const character = digits[wordStart - 1]!;
+            if (isLetterChar(character) || isMarkChar(character) || isDigitChar(character)
+              || character === "'" || character === '’' || character === 'ʼ' || character === '-' || character === '_') wordStart--;
+            else break;
+          }
+          const startFrom = Math.max(candidateStart, colon - maxBookLength);
+          const positions: number[] = [];
+          for (let position = startFrom; position < colon; position++) {
             const previousCharacter = digits[position - 1];
             if (position !== candidateStart && previousCharacter !== undefined && !isSpaceChar(previousCharacter)) continue;
+            positions.push(position);
+          }
+          if (wordStart < startFrom && (wordStart === candidateStart || isSpaceChar(digits[wordStart - 1]) || wordStart === 0)) {
+            positions.unshift(wordStart);
+          }
+          for (const position of positions) {
             const start = skipSpaces(digits, position, colon);
             if (start >= colon) continue;
             const firstCharacter = digits[start];

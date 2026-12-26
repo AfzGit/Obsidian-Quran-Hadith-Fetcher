@@ -24,6 +24,7 @@ function fakeHttp(handler: (body: Record<string, unknown>, url: string) => unkno
 
 test('Sunan.io exposes its collection catalog and English/French translations without network', async () => {
   const provider = new SunanIoProvider(fakeHttp(() => { throw new Error('network should not be used'); }), () => false);
+  assert.equal(provider.metadata.name, 'Sunan.io (AI Translated)');
   const collections = await provider.listCollections({ signal: signal() });
   assert.equal(collections.length, 33);
   assert.equal(collections.find(item => item.id === 'bukhari')?.name, 'Sahih Al-Bukhari');

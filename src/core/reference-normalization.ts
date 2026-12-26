@@ -40,13 +40,27 @@ function simpleAsciiWordKey(value: string): string | null {
   return lower.startsWith('al') && lower.length > 4 ? lower.slice(2) : lower;
 }
 
+function normalizeAliasKeyOnce(value: string): string {
+  const simple = simpleAsciiWordKey(value);
+  return simple !== null ? simple : stripReferenceArticles(value).replace(/\s+/gu, '');
+}
+
+function stableAliasKey(value: string): string {
+  let key = normalizeAliasKeyOnce(value);
+  for (let pass = 0; pass < 4 && key.length > 1; pass++) {
+    const next = simpleAsciiWordKey(key);
+    if (next === null || next === key) break;
+    key = next;
+  }
+  return key;
+}
+
 /** Case-, punctuation-, diacritic-, and article-insensitive alias key. */
 export function normalizeAliasKey(value: string): string {
-  if (value.length > ALIAS_KEY_CACHE_MAX_LENGTH) return stripReferenceArticles(value).replace(/\s+/gu, '');
+  if (value.length > ALIAS_KEY_CACHE_MAX_LENGTH) return stableAliasKey(value);
   const cached = aliasKeyCache.get(value);
   if (cached !== undefined) return cached;
-  const simple = simpleAsciiWordKey(value);
-  const key = simple !== null ? simple : stripReferenceArticles(value).replace(/\s+/gu, '');
+  const key = stableAliasKey(value);
   if (aliasKeyCache.size >= ALIAS_KEY_CACHE_LIMIT) {
     const oldest = aliasKeyCache.keys().next().value;
     if (oldest !== undefined) aliasKeyCache.delete(oldest);

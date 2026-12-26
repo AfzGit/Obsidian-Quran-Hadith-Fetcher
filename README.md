@@ -79,7 +79,7 @@ In settings you choose where Ayahs come from, where hadith come from, and where 
 | Hadith | [Hadith Unlocked](https://hadithunlocked.com) | 36 books with Arabic and English; every book can also be downloaded for offline use |
 | Hadith | [Sunnah.com (1st Dec 2026 snapshot)](https://sunnah.com) | 17 books with Arabic and English, grading, and direct links                         |
 | Hadith | [Hadith API (pages.dev)](https://hadithapi.pages.dev) | English text only                                                                   |
-| Hadith | [Sunan.io](https://sunan.io) | 33 books with Arabic text, sanad, and English or French translations; printed or Harf (original) numbering |
+| Hadith | [Sunan.io (AI Translated)](https://sunan.io) | 33 books with Arabic text, sanad, and English or French AI translations; printed or Harf (original) numbering |
 | Hadith | [All Hadith Books](https://github.com/uthumany/all-hadith-books) | 17 books with Arabic and English text from a static JSON API; every book can be downloaded for offline use |
 | Tafsir | [Tafsir API (spa5k)](https://github.com/spa5k/tafsir_api) | Many explanation books in many languages; every book can also be downloaded for offline use |
 | Tafsir | [UmmahAPI Tafsir](https://ummahapi.com/api/docs) | Explanation books listed by the provider, online                                      |

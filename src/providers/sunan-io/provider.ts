@@ -23,7 +23,7 @@ function notFound(reference: HadithReference, collection: Pick<CollectionDefinit
 
 export class SunanIoProvider implements HadithProvider {
   readonly metadata: ProviderMetadata = {
-    id: 'sunan-io', name: 'Sunan.io', kind: 'hadith', baseUrl: BASE, projectUrl: BASE,
+    id: 'sunan-io', name: 'Sunan.io (AI Translated)', kind: 'hadith', baseUrl: BASE, projectUrl: BASE,
   };
   readonly capabilities: ProviderCapabilities = {
     arabicText: true, englishTranslation: true, multipleTranslations: true, collectionListing: true,
