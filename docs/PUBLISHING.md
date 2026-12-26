@@ -174,6 +174,16 @@ npm run manifest:build -- --files data --metadata data/metadata.json --previous 
 
 Place your `.json.gz` datasets in `data/` and provide metadata manually before building the manifest.
 
+Stage the 17 All Hadith Books collections (including the Sahih Muslim canonical reference crosswalk) directly from the provider and publish them locally:
+
+```bash
+node scripts/fetch-all-hadith-books.mjs
+node scripts/publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json --dry-run
+node scripts/publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json
+```
+
+The generated `Databases/` folder and `release-data/` output are ignored by Git. Re-running the fetch script resumes by skipping already-valid `.json.gz` files unless `--force` is passed.
+
 Upload only changed dataset files and the manifest:
 
 ```bash
@@ -211,6 +221,7 @@ The workflow downloads the current manifest, validates all paths and IDs before 
 | Build and package locally            | `npm run release:prepare`; inspect the ignored `release/` directory.                                             |
 | Publish a GitHub Release             | Push a new tag exactly matching the committed manifest version.                                                  |
 | Publish a Sunnah.com snapshot        | Stage `SunnahCom-*` with `scripts/stage-sunnahcom.mjs` and publish a `sunnahcom-YYYY-MM-DD` GitHub release.      |
+| Refresh All Hadith Books datasets     | Run `node scripts/fetch-all-hadith-books.mjs`, then `publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json`. |
 | Publish the initial Obsidian listing | Submit the public GitHub repository through the Obsidian Community directory after preparing a matching release. |
 
 ## Official references
