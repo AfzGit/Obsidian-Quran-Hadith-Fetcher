@@ -81,20 +81,59 @@ test('Tanzil provider prefers the selected text when several are downloaded', as
   const selected = new TanzilProvider(networkHttp, () => false, offline, undefined, () => 'quran-simple-min');
   const selectedResult = await selected.fetchQuran({ kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 }, hilali, { signal: signal() });
   assert.equal(selectedResult.ayahs[0]?.arabic, 'SIMPLE-MIN');
-
-  const defaulted = new TanzilProvider(networkHttp, () => false, offline, undefined, () => 'quran-simple-plain');
-  const fallbackResult = await defaulted.fetchQuran({ kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 }, hilali, { signal: signal() });
-  assert.equal(fallbackResult.ayahs[0]?.arabic, 'UTHMANI');
 });
 
-test('Tanzil provider defaults to Uthmani and falls back to another downloaded text', async () => {
+test('Tanzil provider fetches the selected Arabic text online instead of using another downloaded text', async () => {
+  const urls: string[] = [];
+  const http: HttpClient = {
+    getText: async (url: string) => {
+      urls.push(url);
+      if (url.includes('/pub/download/')) return { status: 200, text: '1|1|ONLINE SELECTED\n', headers: {} };
+      throw new Error(`unexpected URL: ${url}`);
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const offline = new FakeOfflineStore(new Map<string, unknown>([
+    ['tanzil:quran-simple-min:text', quranDataset('quran-simple-min', ['SIMPLE-MIN'])],
+    ['tanzil:quran-simple-clean:text', quranDataset('quran-simple-clean', ['CLEAN'])],
+    ['tanzil:en.hilali:text', translationDataset('en.hilali', ['EN'])],
+  ]), { deriveInstalledIds: true });
+  const provider = new TanzilProvider(http, () => false, offline, undefined, () => 'quran-simple-plain');
+  assert.equal(await provider.isRangeCached({ kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 }, 'en.hilali'), false);
+  const events: Array<{ source: string; databaseId?: string }> = [];
+  const result = await provider.fetchQuran(
+    { kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 },
+    hilali,
+    {
+      signal: signal(), reportSource: event => events.push({ source: event.source, ...(event.databaseId ? { databaseId: event.databaseId } : {}) }),
+    },
+  );
+  assert.equal(result.ayahs[0]?.arabic, 'ONLINE SELECTED');
+  assert.equal(result.ayahs[0]?.translation?.text, 'EN');
+  assert.equal(urls.length, 1);
+  assert.match(urls[0] ?? '', /quranType=simple-plain/u);
+  assert.ok(events.every(event => event.source === 'online'));
+});
+
+test('Tanzil provider defaults to Uthmani and fetches it online instead of another downloaded text', async () => {
+  const urls: string[] = [];
+  const http: HttpClient = {
+    getText: async (url: string) => {
+      urls.push(url);
+      if (url.includes('/pub/download/')) return { status: 200, text: '1|1|ONLINE UTHMANI\n', headers: {} };
+      throw new Error(`unexpected URL: ${url}`);
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
   const offline = new FakeOfflineStore(new Map<string, unknown>([
     ['tanzil:quran-simple-clean:text', quranDataset('quran-simple-clean', ['CLEAN'])],
     ['tanzil:en.hilali:text', translationDataset('en.hilali', ['EN'])],
   ]), { deriveInstalledIds: true });
-  const provider = new TanzilProvider(networkHttp, () => false, offline, undefined, () => 'bogus');
+  const provider = new TanzilProvider(http, () => false, offline, undefined, () => 'bogus');
   const result = await provider.fetchQuran({ kind: 'quran', surah: 1, startAyah: 1, endAyah: 1 }, hilali, { signal: signal() });
-  assert.equal(result.ayahs[0]?.arabic, 'CLEAN');
+  assert.equal(result.ayahs[0]?.arabic, 'ONLINE UTHMANI');
+  assert.equal(urls.length, 1);
+  assert.match(urls[0] ?? '', /quranType=uthmani/u);
 });
 
 test('Tanzil provider tolerates empty translation entries and returns Arabic only', async () => {

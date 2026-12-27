@@ -109,11 +109,11 @@ number. Provider-specific behavior worth knowing:
   and Simple Plain — together with the translations listed at
   [tanzil.net/trans](https://tanzil.net/trans/). Choose the Arabic text under
   **Settings → Providers → Quran Style**. Each Arabic text and each
-  translation can be installed from **Manage offline databases**. When several
-  Tanzil Arabic texts are downloaded, the selected one is used; if the selected
-  one is not downloaded, another downloaded Tanzil Arabic text is used instead.
-  If neither the Arabic text nor the selected translation is downloaded, the
-  missing file is fetched from tanzil.net.
+  translation can be installed from **Manage offline databases**. The selected
+  Arabic text is used from its offline copy when downloaded; if the selected
+  Arabic text is not downloaded, it is fetched from tanzil.net instead of
+  substituting another downloaded Tanzil Arabic text. A missing selected
+  translation is also fetched from tanzil.net.
 
 Each provider section under **Settings → Providers** also has a download row
 for the current selection: download the selected Quran provider's Arabic text

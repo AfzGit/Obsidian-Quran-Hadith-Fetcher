@@ -144,12 +144,12 @@ Parsing and validation are separate so modals can validate input and providers r
 Tanzil serves the six Arabic Quran text types from tanzil.net (Uthmani is the
 default and recommended) and the translations listed on tanzil.net/trans,
 with Hilali & Khan (`en.hilali`) first among the English translations.
-Installed `tanzil:quran-*` datasets are used first, with a fallback to another
-installed Tanzil Arabic text when the selected one is missing; installed
-`tanzil:<translationId>` datasets supply translations. Missing files are
-downloaded from tanzil.net. Tanzil datasets are published in the companion
-`data-tanzil` release and merged into the offline catalog by
-`loadDataManifest()`.
+Installed `tanzil:quran-<selected style>` datasets supply the selected Arabic
+text, and installed `tanzil:<translationId>` datasets supply translations.
+Another installed Tanzil Arabic text is never substituted when the selected
+one is missing; missing files are downloaded from tanzil.net. Tanzil datasets
+are published in the companion `data-tanzil` release and merged into the
+offline catalog by `loadDataManifest()`.
 
 ### Hadith
 

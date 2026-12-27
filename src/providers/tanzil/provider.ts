@@ -9,7 +9,7 @@ import { sanitizeLanguageCode } from '../../core/languages';
 import { SURAH_NAMES } from '../../core/quran';
 import { makeAyah, providerHealth, quranResult, rangeNumbers, reportQuranAyahs, translationValue } from '../shared';
 import {
-  DEFAULT_TANZIL_QURAN_TEXT, TANZIL_QURAN_TEXTS, TANZIL_QURAN_TEXT_IDS, TANZIL_TRANSLATIONS,
+  DEFAULT_TANZIL_QURAN_TEXT, TANZIL_QURAN_TEXT_IDS, TANZIL_TRANSLATIONS,
   isTanzilQuranTextId, tanzilQuranTextDefinition, type TanzilQuranTextId,
 } from './catalog';
 import { parseTanzilDataset, parseTanzilRaw, type TanzilTextData } from './parser';
@@ -73,12 +73,7 @@ export class TanzilProvider implements QuranProvider {
   private resolveArabicVariant(installed: ReadonlySet<string>): { variant: TanzilQuranTextId; databaseId?: string } {
     const selected = this.selectedQuranText();
     const selectedId = `tanzil:${selected}`;
-    if (installed.has(selectedId)) return { variant: selected, databaseId: selectedId };
-    for (const definition of TANZIL_QURAN_TEXTS) {
-      const databaseId = `tanzil:${definition.id}`;
-      if (installed.has(databaseId)) return { variant: definition.id, databaseId };
-    }
-    return { variant: selected };
+    return installed.has(selectedId) ? { variant: selected, databaseId: selectedId } : { variant: selected };
   }
 
   private cacheKey(kind: 'quran-text' | 'translation-text', id: string): string {

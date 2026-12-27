@@ -9,7 +9,7 @@ Quran/Hadith ranges and direct source links.
 
 | Provider | Arabic text | Translations | Footnotes | Offline downloads | Notes |
 | --- | --- | --- | --- | --- | --- |
-| **Tanzil** (default) | Six Arabic text types (Uthmani default) | Provider catalog from tanzil.net/trans | — | Yes — Arabic text types and translations | Choose the Arabic text under **Quran Style**; falls back to another installed Tanzil text. |
+| **Tanzil** (default) | Six Arabic text types (Uthmani default) | Provider catalog from tanzil.net/trans | — | Yes — Arabic text types and translations | Choose the Arabic text under **Quran Style**; if it is not downloaded, it is fetched from tanzil.net instead of using another downloaded text. |
 | **Al Quran Cloud** | Yes | Provider catalog (many languages and editions) | — | — | Individual ayah or whole-surah requests, with per-ayah caching. |
 | **Quran Unlocked** | Yes | English translation catalog | Yes | — | Uses the Quran Unlocked JSON-RPC lookup service. |
 | **Quran API** | Yes | Provider catalog | — | Yes — Arabic edition and published translation editions | Editions are cached per ayah. |

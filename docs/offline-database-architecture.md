@@ -133,7 +133,7 @@ Examples:
 - `src/providers/quran-api/provider.ts` reads `quran-api:arabic` and `quran-api:<edition>` before cache/network.
 - `src/providers/quran-project/provider.ts` reads the installed complete database first.
 - `src/providers/quranenc/provider.ts` reads the installed JSON translation mirror and JSON Arabic mirror.
-- `src/providers/tanzil/provider.ts` reads the selected installed `tanzil:quran-*` Arabic text (falling back to another installed Tanzil text if the selected one is missing) and the selected installed `tanzil:<translationId>` translation, fetching missing files from tanzil.net. The Provider settings choose the preferred Arabic text; Uthmani is the default and recommended.
+- `src/providers/tanzil/provider.ts` reads the selected installed `tanzil:quran-<selected style>` Arabic text and the selected installed `tanzil:<translationId>` translation, fetching missing files from tanzil.net without substituting another installed Tanzil Arabic text. The Provider settings choose the Arabic text; Uthmani is the default and recommended.
 - `src/providers/quranpedia/provider.ts` reads the installed mushaf and the selected translation-book JSON independently. A complete installed translation is used even when the Arabic database is absent; when the translation is missing, the online translation completes the result and installed Arabic text is preserved. Installed translations are also merged into the translation catalog when the online catalog is unavailable.
 - `src/providers/tafsir-spa5k/provider.ts` reads the installed per-Surah part first.
 - `src/providers/hadith-api/provider.ts`, `hadith-unlocked`, `all-hadith-books`, and `sunnahcom` read installed edition/book data first.

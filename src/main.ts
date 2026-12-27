@@ -32,7 +32,6 @@ import { UmmahApiQuranProvider } from './providers/ummahapi/provider';
 import { QuranpediaProvider } from './providers/quranpedia/provider';
 import { QuranEncProvider } from './providers/quranenc/provider';
 import { TanzilProvider } from './providers/tanzil/provider';
-import { TANZIL_QURAN_TEXT_IDS } from './providers/tanzil/catalog';
 import { SunnahComProvider, SUNNAHCOM_DATASET_DATE } from './providers/sunnahcom/provider';
 import { HadithPagesProvider } from './providers/hadith-pages/provider';
 import { SunanIoProvider } from './providers/sunan-io/provider';
@@ -1566,7 +1565,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       case 'quran-api': return installed.has('quran-api:arabic') && installed.has(`quran-api:${translationId}`);
       case 'quranenc': return installed.has(`quranenc:${translationId}`);
       case 'quranpedia': return installed.has(`quranpedia:translation-${translationId}`);
-      case 'tanzil': return TANZIL_QURAN_TEXT_IDS.some(id=>installed.has(`tanzil:${id}`)) && installed.has(`tanzil:${translationId}`);
+      case 'tanzil': return installed.has(`tanzil:${this.pluginSettings.tanzilQuranText}`) && installed.has(`tanzil:${translationId}`);
       default: return false;
     }
   }
@@ -1574,7 +1573,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     return offlineFetchLimitMessage({ kind, limit, providerName, requirements, installed:await this.installedOfflineIds(), catalogLabels:await this.offlineCatalogLabels() });
   }
   private quranFetchLimitMessage(provider:import('./domain/provider').QuranProvider,translation:TranslationDefinition):Promise<string> {
-    return this.offlineLimitMessage('Quran',this.pluginSettings.quranFetchLimit,provider.metadata.name,quranOfflineRequirements(provider.metadata.id,translation));
+    return this.offlineLimitMessage('Quran',this.pluginSettings.quranFetchLimit,provider.metadata.name,quranOfflineRequirements(provider.metadata.id,translation,this.pluginSettings.tanzilQuranText));
   }
   private tafsirFetchLimitMessage(provider:import('./domain/provider').TafsirProvider,tafsir:TafsirDefinition):Promise<string> {
     const requirement=tafsirOfflineRequirement(provider.metadata.id,tafsir);
@@ -1630,7 +1629,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     if(providerId==='quranenc') return [`quranenc:${translationId}`,'quranenc:arabic'];
     if(providerId==='quranpedia') return [`quranpedia:translation-${translationId}`,'quranpedia:core','quranpedia:complete'];
     if(providerId==='tanzil') return [
-      ...TANZIL_QURAN_TEXT_IDS.map(id=>`tanzil:${id}`),
+      `tanzil:${this.pluginSettings.tanzilQuranText}`,
       `tanzil:${translationId}`,
     ];
     return [];
