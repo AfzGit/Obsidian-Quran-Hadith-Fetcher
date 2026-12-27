@@ -164,6 +164,16 @@ test('type filters still allow definitions that belong to several categories', (
   assert.equal(offlineTypeMatches(bundle, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: true, hadith: false, tafsir: false }), true);
   assert.equal(offlineTypeMatches(bundle, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: false, hadith: false, tafsir: false }), false);
   assert.equal(offlineDefinitionMatches(bundle, { language: 'ar' }), true);
+  const quranOnly = definition({
+    id: 'quran-api:arabic', providerId: 'quran-api', kind: 'quran', categories: ['quran'], label: 'Arabic',
+  });
+  assert.equal(offlineTypeMatches(quranOnly, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: true, hadith: false, tafsir: false }), false);
+  const mixed = definition({
+    id: 'mixed:hadith-tafsir', providerId: 'mixed', kind: 'hadith', categories: ['hadith', 'tafsir'], label: 'Mixed',
+  });
+  assert.equal(offlineTypeMatches(mixed, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: false, hadith: true, tafsir: false }), true);
+  assert.equal(offlineTypeMatches(mixed, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: false, hadith: false, tafsir: true }), true);
+  assert.equal(offlineTypeMatches(mixed, { ...ALL_OFFLINE_TYPES, quran: false, quranTranslation: false, hadith: false, tafsir: false }), false);
 });
 
 test('Hadith lookup only searches the supplied published catalog', () => {
@@ -174,9 +184,17 @@ test('Hadith lookup only searches the supplied published catalog', () => {
     categories: ['hadith'],
     label: 'Sahih Al-Bukhari — English',
   });
+  const notHadith = definition({
+    id: 'hadith-api:bukhari:eng-alt',
+    providerId: 'hadith-api',
+    kind: 'tafsir',
+    categories: ['tafsir'],
+    label: 'Not a hadith database',
+  });
   assert.equal(findHadithOfflineDefinition([collection], 'hadith-api', 'bukhari')?.id, 'hadith-api:bukhari:eng');
   assert.equal(findHadithOfflineDefinition([], 'hadith-api', 'bukhari'), undefined);
   assert.equal(findHadithOfflineDefinition([collection], 'hadith-json', 'bukhari'), undefined);
+  assert.equal(findHadithOfflineDefinition([notHadith], 'hadith-api', 'bukhari'), undefined);
   const removed = {
     ...collection,
     dataset: { key: 'hadith-api__bukhari__eng', version: 1, sha256: 'a'.repeat(64), size: 1, updatedAt: '2026-12-02T00:00:00Z', removed: true },

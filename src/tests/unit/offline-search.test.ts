@@ -168,3 +168,14 @@ test('offline search text excludes descriptions and includes provider kind', () 
   assert.equal(offlineProviderText('quran-api', 'quran'), 'quran-api (Quran)');
   assert.equal(offlineKindLabel('tafsir'), 'Tafsir');
 });
+
+test('offline search caches remain correct after heavy churn', () => {
+  const hot = offlineSearchText({ label: 'Sahih Al-Bukhari', providerId: 'sunnahcom', kind: 'hadith' });
+  assert.equal(offlineSearchMatches(hot, 'bukhari'), true);
+  for (let index = 0; index < 700; index++) {
+    const text = offlineSearchText({ label: `Catalog Volume ${index}`, providerId: `p${index}`, kind: 'hadith' });
+    assert.equal(offlineSearchMatches(text, `volume ${index}`), true);
+  }
+  assert.equal(offlineSearchMatches(hot, 'bukhri'), true);
+  assert.equal(offlineSearchMatches(hot, 'missing'), false);
+});

@@ -35,18 +35,24 @@ export interface AllInOneViewHost {
   listCollections(signal:AbortSignal):Promise<CollectionDefinition[]>; hadithCapabilities(collections:CollectionDefinition[]):AllInOneHadithCapabilities;
   fetchQuran(reference:QuranReference, options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
   fetchHadith(collection:CollectionDefinition, references:HadithReference[], collections:CollectionDefinition[], options:OutputOptions, target:PreviewTarget, back:()=>void):Promise<void>;
-  insertMarkdown(markdown:string):void; }
+  insertMarkdown(markdown:string):void;
+  /** Cancel in-flight work owned by the host when the view closes. */
+  cancelActiveOperation?():void; }
 /** Workspace-tab version of the all-in-one fetcher; fetching is delegated to the host. */
 export class AllInOneView extends ItemView {
   private readonly initialState:AllInOneViewState; private tab:'quran'|'hadith';
   private readonly quranOptions:OutputOptions; private readonly hadithOptions:OutputOptions;
   private collections:CollectionDefinition[]=[]; private collectionsLoaded=false; private collectionsAbort?:AbortController;
+  private quranTranslationsAbort?:AbortController; private hadithTranslationsAbort?:AbortController; private tafsirOptionsAbort?:AbortController;
   private quranPane?:HTMLElement; private hadithPane?:HTMLElement; private surahSelect?:HTMLSelectElement; private ayahInput?:HTMLInputElement;
   private collectionSelect?:HTMLSelectElement; private referenceInput?:HTMLInputElement; private errorEl?:HTMLElement; private fetchButton?:HTMLButtonElement;
   private readonly providerReference:ProviderReferenceState={toggle:false,userChanged:false}; private tafsirLanguageToken=0; private quranLanguageToken=0; private hadithLanguageToken=0;
+  private quranProviderToken=0; private hadithProviderToken=0; private tafsirProviderToken=0;
   private preview?:PreviewElements; private renderedView=true; private renderComponent=new Component();
-  private readonly renderQueue=new CoalescingRenderQueue(()=>this.renderRendered(),error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error));
+  private readonly renderQueue=new CoalescingRenderQueue(()=>this.renderRendered(),error=>{ if(!this.closed) console.warn('[Quran Hadith Fetcher] Preview render failed.',error); });
   private renderGeneration=0; private viewGeneration=0; private fetchGeneration=0; private closed=false; private markdown='';
+  private sectionsMode=false; private sectionsReady=false; private lastSectionsJoined=''; private sectionEpoch=0;
+  private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[]; private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[];
   private previewNavigation:PreviewNavigation={}; private pendingPreviewScroll:'top'|'bottom'|null=null; private destroyAccessKeys?:()=>void;
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.previewNavigation,
@@ -60,11 +66,24 @@ export class AllInOneView extends ItemView {
   protected override async onOpen():Promise<void>{
     this.closed=false; this.renderComponent.load(); this.contentEl.empty(); this.contentEl.addClass('qhf-aio-view');
     this.renderShell(); this.destroyAccessKeys=installViewAccessKeys(this.contentEl,{enabled:()=>this.host.accessKeysEnabled(),suppressOtherKeybinds:true});
+    (this.contentEl.ownerDocument.defaultView ?? window).addEventListener('focus',this.handleWindowFocus);
     await this.loadCollections(); }
   protected override async onClose():Promise<void>{
     // Invalidate in-flight fetches and renders before tearing down.
-    this.closed=true; this.fetchGeneration++; this.renderGeneration++; this.previewGestures.detach(); this.destroyAccessKeys?.(); this.destroyAccessKeys=undefined;
-    this.collectionsAbort?.abort(); this.renderComponent.unload(); this.contentEl.empty(); }
+    this.closed=true; this.fetchGeneration++; this.renderGeneration++; this.viewGeneration++;
+    this.quranProviderToken++; this.hadithProviderToken++; this.tafsirProviderToken++;
+    this.quranLanguageToken++; this.hadithLanguageToken++; this.tafsirLanguageToken++;
+    this.previewGestures.detach(); this.destroyAccessKeys?.(); this.destroyAccessKeys=undefined;
+    this.collectionsAbort?.abort(); this.collectionsAbort=undefined;
+    this.quranTranslationsAbort?.abort(); this.quranTranslationsAbort=undefined;
+    this.hadithTranslationsAbort?.abort(); this.hadithTranslationsAbort=undefined;
+    this.tafsirOptionsAbort?.abort(); this.tafsirOptionsAbort=undefined;
+    (this.contentEl.ownerDocument.defaultView ?? window).removeEventListener('focus',this.handleWindowFocus);
+    this.preview?.dispose?.();
+    this.clearSectionState(); this.preview=undefined;
+    try{ this.host.cancelActiveOperation?.(); }catch{ /* keep view teardown resilient */ }
+    this.renderComponent.unload(); this.contentEl.empty(); }
+  private readonly handleWindowFocus=():void=>{ if(!this.closed) this.syncPreviewCopyBehavior(); };
   private renderShell():void{
     const controls=this.contentEl.createDiv({cls:'qhf-aio-controls'}); const tabs=controls.createDiv({cls:'qhf-tabs'});
     const quranTab=createButton(tabs,'Quran','book-open',undefined,{cls:'qhf-tab'}); const hadithTab=createButton(tabs,'Hadith','library',undefined,{cls:'qhf-tab'});
@@ -76,10 +95,10 @@ export class AllInOneView extends ItemView {
       this.quranPane?.toggleClass('qhf-tab-pane-hidden',this.tab!=='quran'); this.hadithPane?.toggleClass('qhf-tab-pane-hidden',this.tab!=='hadith');
     };
     const selectTab=(next:'quran'|'hadith')=>{
-      if(this.tab===next)return; this.tab=next; this.fetchGeneration++; this.setBusy(false); syncTabs(); this.clearPreview(); void this.persistState();
+      if(this.closed || this.tab===next)return; this.tab=next; this.fetchGeneration++; this.setBusy(false); syncTabs(); this.clearPreview(); void this.persistState();
     }; quranTab.onclick=()=>selectTab('quran'); hadithTab.onclick=()=>selectTab('hadith'); syncTabs(); this.renderPreview(this.contentEl.createDiv({cls:'qhf-aio-preview'})); }
   private renderQuranPane():void{
-    if(!this.quranPane)return;
+    if(this.closed || !this.quranPane)return;
     const elements=buildQuranPane({
       pane:this.quranPane, options:this.quranOptions, providers:this.host.quranProviders(), providerId:this.host.quranProviderId(),
       tafsirProviders:this.host.tafsirProviders(), tafsirProviderId:this.host.tafsirProviderId(), language:this.host.quranLanguage(),
@@ -91,7 +110,7 @@ export class AllInOneView extends ItemView {
       onTranslationChange:translation=>{void this.changeQuranTranslation(translation);}, }); this.surahSelect=elements.surahSelect; this.ayahInput=elements.ayahInput;
   }
   private renderHadithPane():void{
-    if(!this.hadithPane)return;
+    if(this.closed || !this.hadithPane)return;
     const capabilities=this.collections.length ? this.host.hadithCapabilities(this.collections)
       : {arabic:false,grading:false,providerReference:false,providerReferenceDefault:false};
     const elements=buildHadithPane({
@@ -106,85 +125,111 @@ export class AllInOneView extends ItemView {
     if(elements.collectionSelect) this.collectionSelect=elements.collectionSelect;
     if(elements.referenceInput) this.referenceInput=elements.referenceInput; }
   private async changeTafsirProvider(id:string):Promise<void>{
-    this.errorEl?.empty();
-    try{ await this.host.setTafsirProvider(id); this.clearPreview(); this.renderQuranPane(); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Tafsir provider.')); }
+    if(this.closed) return; this.errorEl?.empty();
+    const token=++this.tafsirProviderToken;
+    try{
+      await this.host.setTafsirProvider(id);
+      if(this.closed || token!==this.tafsirProviderToken) return;
+      this.clearPreview(); this.renderQuranPane();
+    }catch(error){
+      if(this.closed || token!==this.tafsirProviderToken) return;
+      this.errorEl?.setText(errorText(error,'Could not change the Tafsir provider.')); }
   }
   private async loadQuranTranslations(
     languageSelect:HTMLSelectElement, translationSelect:HTMLSelectElement, onSelect:(translation:TranslationDefinition)=>void,
   ):Promise<void>{
+    this.quranTranslationsAbort?.abort(); const controller=new AbortController(); this.quranTranslationsAbort=controller;
     const providerId=this.host.quranProviderId(); const token=++this.quranLanguageToken;
     try{
-      const translations=await this.host.listQuranTranslations(providerId,new AbortController().signal);
-      if(token!==this.quranLanguageToken || !languageSelect.isConnected || !translationSelect.isConnected || providerId!==this.host.quranProviderId()) return;
+      const translations=await this.host.listQuranTranslations(providerId,controller.signal);
+      if(this.closed || controller.signal.aborted || token!==this.quranLanguageToken || !languageSelect.isConnected || !translationSelect.isConnected || providerId!==this.host.quranProviderId()) return;
       populateQuranTranslationOptions(languageSelect,translationSelect,translations,this.host.quranLanguage(),this.host.quranTranslationId(),onSelect);
     }catch{
-      if(token===this.quranLanguageToken && languageSelect.isConnected && translationSelect.isConnected){
-        setQuranTranslationSelectorsUnavailable(languageSelect,translationSelect); }
-    }
+      if(this.closed || controller.signal.aborted || token!==this.quranLanguageToken || !languageSelect.isConnected || !translationSelect.isConnected || providerId!==this.host.quranProviderId()) return;
+      setQuranTranslationSelectorsUnavailable(languageSelect,translationSelect);
+    } finally { if(this.quranTranslationsAbort===controller) this.quranTranslationsAbort=undefined; }
   }
   private async changeQuranTranslation(translation:TranslationDefinition):Promise<void>{
-    this.errorEl?.empty();
+    if(this.closed) return; this.errorEl?.empty();
     try{ await this.host.setQuranTranslation(translation.language,translation.id); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
+    catch(error){ if(!this.closed) this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
   }
   private async loadHadithTranslations(
     translationSelect:HTMLSelectElement, onSelect:(translation:TranslationDefinition)=>void,
   ):Promise<void>{
+    this.hadithTranslationsAbort?.abort(); const controller=new AbortController(); this.hadithTranslationsAbort=controller;
     const providerId=this.host.hadithProviderId(); const token=++this.hadithLanguageToken;
     try{
-      const translations=await this.host.listHadithTranslations(providerId,new AbortController().signal);
-      if(token!==this.hadithLanguageToken || !translationSelect.isConnected || providerId!==this.host.hadithProviderId()) return;
+      const translations=await this.host.listHadithTranslations(providerId,controller.signal);
+      if(this.closed || controller.signal.aborted || token!==this.hadithLanguageToken || !translationSelect.isConnected || providerId!==this.host.hadithProviderId()) return;
       populateHadithTranslationOptions(translationSelect,translations,this.host.hadithLanguage(),this.host.hadithTranslationId(),onSelect);
     }catch{
-      if(token===this.hadithLanguageToken && translationSelect.isConnected) setHadithTranslationSelectorsUnavailable(translationSelect);
-    }
+      if(this.closed || controller.signal.aborted || token!==this.hadithLanguageToken || !translationSelect.isConnected || providerId!==this.host.hadithProviderId()) return;
+      setHadithTranslationSelectorsUnavailable(translationSelect);
+    } finally { if(this.hadithTranslationsAbort===controller) this.hadithTranslationsAbort=undefined; }
   }
   private async changeHadithTranslation(translation:TranslationDefinition):Promise<void>{
-    this.errorEl?.empty();
+    if(this.closed) return; this.errorEl?.empty();
     try{ await this.host.setHadithTranslation(translation.language,translation.id); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Hadith translation.')); }
+    catch(error){ if(!this.closed) this.errorEl?.setText(errorText(error,'Could not change the Hadith translation.')); }
   }
   private async loadTafsirOptions(bookSelect:HTMLSelectElement,languageSelect:HTMLSelectElement):Promise<void>{
+    this.tafsirOptionsAbort?.abort(); const controller=new AbortController(); this.tafsirOptionsAbort=controller;
     const providerId=this.host.tafsirProviderId(); const token=++this.tafsirLanguageToken;
     try{
-      const tafsirs=await this.host.listTafsirs(providerId,new AbortController().signal);
-      if(token!==this.tafsirLanguageToken || !bookSelect.isConnected || !languageSelect.isConnected || providerId!==this.host.tafsirProviderId()) return;
+      const tafsirs=await this.host.listTafsirs(providerId,controller.signal);
+      if(this.closed || controller.signal.aborted || token!==this.tafsirLanguageToken || !bookSelect.isConnected || !languageSelect.isConnected || providerId!==this.host.tafsirProviderId()) return;
       populateTafsirOptions(bookSelect,languageSelect,tafsirs,this.host.tafsirId(),()=>this.host.tafsirLanguage(),(id,language)=>{
         void this.changeTafsirLanguage(id,language);
       });
     }catch{
-      if(token===this.tafsirLanguageToken && bookSelect.isConnected && languageSelect.isConnected){
-        setTafsirSelectorsUnavailable(bookSelect,languageSelect); }
-    }
+      if(this.closed || controller.signal.aborted || token!==this.tafsirLanguageToken || !bookSelect.isConnected || !languageSelect.isConnected || providerId!==this.host.tafsirProviderId()) return;
+      setTafsirSelectorsUnavailable(bookSelect,languageSelect);
+    } finally { if(this.tafsirOptionsAbort===controller) this.tafsirOptionsAbort=undefined; }
   }
   private async changeTafsirLanguage(id:string,language:string):Promise<void>{
-    this.errorEl?.empty();
+    if(this.closed) return; this.errorEl?.empty();
     try{ await this.host.setTafsirLanguage(id,language); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Tafsir language.')); }
+    catch(error){ if(!this.closed) this.errorEl?.setText(errorText(error,'Could not change the Tafsir language.')); }
   }
   private async changeProvider(kind:'quran'|'hadith',id:string):Promise<void>{
-    this.errorEl?.empty();
+    if(this.closed) return; this.errorEl?.empty();
+    const token=kind==='quran' ? ++this.quranProviderToken : ++this.hadithProviderToken;
+    const isCurrent=()=>!this.closed && token===(kind==='quran' ? this.quranProviderToken : this.hadithProviderToken);
     try{
       if(kind==='quran'){
         await this.host.setQuranProvider(id);
+        if(!isCurrent()) return;
         if(!this.host.quranFootnotesSupported()) this.quranOptions.quranFootnotes=false; this.clearPreview(); this.renderQuranPane();
       }else{
-        await this.host.setHadithProvider(id); this.clearPreview(); await this.loadCollections(); }
-    }catch(error){ this.errorEl?.setText(errorText(error,'Could not change the provider.')); }
+        await this.host.setHadithProvider(id);
+        if(!isCurrent()) return;
+        this.clearPreview(); await this.loadCollections(); }
+    }catch(error){ if(!isCurrent()) return; this.errorEl?.setText(errorText(error,'Could not change the provider.')); }
   }
-  private renderPreview(parent:HTMLElement):void{
-    const header=parent.createDiv({cls:'qhf-aio-preview-header'}); header.createEl('strong',{text:'Preview'});
-    createRenderedViewToggle(header,this.renderedView,value=>{void this.setRenderedView(value);});
-    const behavior=this.host.copyBehavior();
-    const copyTitle=behavior==='without-callout' ? 'Copy without callout. Right-click to copy without callout without closing anything.'
+  private previewCopyTitle(behavior:CopyBehavior=this.host.copyBehavior()):string{
+    return behavior==='without-callout' ? 'Copy without callout. Right-click to copy without callout without closing anything.'
       : behavior==='right-click-clean' ? 'Copy to clipboard. Right-click to copy without callout without closing anything.'
       : 'Copy to clipboard. Right-click to copy without closing anything.';
+  }
+  private syncPreviewCopyBehavior():void{
+    if(!this.preview) return;
+    if(this.preview.syncCopyControls) this.preview.syncCopyControls();
+    else syncPreviewCopyControls(this.preview,this.host.copyBehavior());
+  }
+  private renderPreview(parent:HTMLElement):void{
+    if(this.closed) return;
+    const header=parent.createDiv({cls:'qhf-aio-preview-header'}); header.createEl('strong',{text:'Preview'});
+    createRenderedViewToggle(header,this.renderedView,value=>{void this.setRenderedView(value);});
     const preview=createPreviewSection({
       parent, rows:24, value:this.markdown, placeholder:'Fetch a reference to see the preview.', actionsClass:'qhf-modal-actions qhf-aio-preview-actions',
       onInput:textarea=>{
         this.markdown=textarea.value; this.updatePreviewActions();
-        if(this.renderedView) void this.renderQueue.request();
+        if(this.renderedView){
+          this.sectionsReady=false;
+          const value=this.markdown;
+          void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===value) this.sectionsReady=true; });
+        }
       }, handlers:{
         onGoTo:value=>{ if(!this.previewNavigation.onGoTo) return; this.pendingPreviewScroll='top'; this.previewNavigation.onGoTo(value); },
         onPrevious:()=>{ if(!this.previewNavigation.onPrevious) return; this.pendingPreviewScroll='bottom'; this.previewNavigation.onPrevious(); },
@@ -196,15 +241,74 @@ export class AllInOneView extends ItemView {
         getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5 ? ()=>{this.previewNavigation.onIncreaseRangeBy5?.();} : undefined,
         onBack:()=>{this.previewNavigation.onBack?.();}, onCopy:action=>{void this.copyMarkdown(action.clean);},
         onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
-        copyTitle, getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
+        copyTitle:this.previewCopyTitle(), getCopyTitle:()=>this.previewCopyTitle(), getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
       }, }); this.preview=preview; this.previewGestures.attach(preview.textarea,preview.renderedEl);
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
-    this.syncNavigation(); syncPreviewCopyControls(preview,behavior); this.updatePreviewActions();
+    const syncCopyOnInteraction=():void=>{ if(!this.closed) this.syncPreviewCopyBehavior(); };
+    preview.copyButton.addEventListener('pointerenter',syncCopyOnInteraction); preview.copyButton.addEventListener('focus',syncCopyOnInteraction);
+    this.syncNavigation(); this.syncPreviewCopyBehavior(); this.updatePreviewActions();
     if(this.renderedView) void this.setRenderedView(true); }
   private applyMarkdown(markdown:string):void{
-    if(this.closed || markdown===this.markdown) return; this.markdown=markdown;
+    if(this.closed || markdown===this.markdown) return;
+    this.clearSectionState(); this.lastSectionsJoined=markdown; this.sectionsReady=false; this.markdown=markdown;
     if(this.preview){ this.preview.textarea.value=markdown; this.preview.textarea.scrollTop=0; }
-    if(this.renderedView) void this.renderQueue.request(); else this.applyPendingPreviewScroll(); this.updatePreviewActions(); }
+    if(this.renderedView){
+      void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===markdown) this.sectionsReady=true; });
+    } else this.applyPendingPreviewScroll();
+    this.updatePreviewActions(); }
+  private applySections(sections:readonly string[]):void{
+    if(this.closed || !this.preview) return;
+    const parts=[...sections]; const joined=parts.filter(Boolean).join('\n\n');
+    const edited=this.lastSectionsJoined!==this.markdown;
+    this.markdown=joined; this.lastSectionsJoined=joined;
+    this.preview.textarea.value=joined; this.updatePreviewActions();
+    if(edited || !this.renderedView || !this.preview.renderedEl || !this.sectionsReady){
+      this.clearSectionState(); this.sectionsReady=false;
+      if(this.renderedView){
+        void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===joined) this.sectionsReady=true; });
+      } else this.applyPendingPreviewScroll();
+      return;
+    }
+    if(!this.sectionsMode){ clearPreviewRendered(this.preview.renderedEl); this.sectionsMode=true; }
+    this.syncSections(parts);
+  }
+  private clearSectionState():void{
+    this.sectionEpoch++;
+    for(const component of this.sectionComponents) component.unload();
+    this.sectionEls=[]; this.sectionValues=[]; this.sectionComponents=[]; this.sectionChains=[]; this.sectionsMode=false;
+  }
+  private syncSections(parts:readonly string[]):void{
+    const root=this.preview?.renderedEl; if(!root || this.closed) return;
+    while(this.sectionEls.length<parts.length){
+      this.sectionEls.push(root.createDiv({cls:'qhf-preview-section'})); this.sectionValues.push('\u0000'); this.sectionChains.push(Promise.resolve());
+    }
+    while(this.sectionEls.length>parts.length){
+      const element=this.sectionEls.pop(); this.sectionComponents.pop()?.unload(); void this.sectionChains.pop(); this.sectionValues.pop(); element?.remove();
+    }
+    parts.forEach((markdown,index)=>{ if(this.sectionValues[index]!==markdown) this.queueSection(index,markdown); });
+  }
+  private queueSection(index:number,markdown:string):void{
+    this.sectionValues[index]=markdown;
+    const epoch=this.sectionEpoch;
+    const run=async():Promise<void>=>{
+      if(this.closed || epoch!==this.sectionEpoch || this.sectionValues[index]!==markdown) return;
+      const element=this.sectionEls[index]; if(!element) return;
+      element.empty(); const previous=this.sectionComponents[index];
+      if(!markdown){ previous?.unload(); this.sectionComponents[index]=new Component(); return; }
+      const component=new Component(); component.load(); this.sectionComponents[index]=component;
+      try{ await MarkdownRenderer.render(this.app,markdown,element,'',component); }
+      catch(error){
+        if(!this.closed && epoch===this.sectionEpoch && this.sectionComponents[index]===component){
+          this.sectionComponents[index]=previous ?? new Component(); component.unload();
+        }
+        throw error;
+      }
+      if(this.closed || epoch!==this.sectionEpoch) return;
+      if(this.sectionComponents[index]!==component) return;
+      previous?.unload(); updatePreviewCalloutTooltips(element,markdown,this.previewNavigation);
+    };
+    this.sectionChains[index]=(this.sectionChains[index]??Promise.resolve()).then(run)
+      .catch(error=>{ if(!this.closed) console.warn('[Quran Hadith Fetcher] Preview section render failed.',error); }); }
   private applyNavigation(navigation:PreviewNavigation):void{
     if(this.closed) return; this.previewNavigation=navigation;
     if(this.preview){
@@ -216,15 +320,22 @@ export class AllInOneView extends ItemView {
   private updatePreviewActions():void{
     if(!this.preview) return; const enabled=this.markdown.length>0; this.preview.insertButton.disabled=!enabled; this.preview.copyButton.disabled=!enabled; this.preview.copyCleanButton.disabled=!enabled; }
   private clearPreview():void{
+    if(this.closed) return;
     // Any render already in flight belongs to the cleared content.
-    this.renderGeneration++; this.markdown=''; this.pendingPreviewScroll=null;
+    this.renderGeneration++; this.clearSectionState(); this.sectionsReady=false; this.lastSectionsJoined='';
+    this.markdown=''; this.pendingPreviewScroll=null;
     if(this.preview){ this.preview.textarea.value=''; this.preview.textarea.scrollTop=0; this.preview.goToInput.value=''; clearPreviewRendered(this.preview.renderedEl); this.preview.renderedEl.scrollTop=0; }
     this.previewNavigation={}; this.syncNavigation(); this.updatePreviewActions();
-    if(this.tab==='quran') this.ayahInput?.focus(); else this.referenceInput?.focus(); }
+    if(this.tab==='quran'){ if(this.ayahInput?.isConnected) this.ayahInput.focus(); } else if(this.referenceInput?.isConnected) this.referenceInput.focus(); }
   private async setRenderedView(value:boolean):Promise<void>{
+    if(this.closed) return;
     const ratio=this.capturePreviewRatio(), generation=++this.viewGeneration;
     this.renderedView=value; this.preview?.textarea.toggleClass('qhf-hidden',value); this.preview?.renderedEl.toggleClass('qhf-hidden',!value);
-    if(value) await this.renderQueue.request();
+    if(value){
+      this.sectionsReady=false; const markdown=this.markdown;
+      await this.renderQueue.request();
+      if(!this.closed && generation===this.viewGeneration && this.markdown===markdown) this.sectionsReady=true;
+    }else{ this.sectionsReady=false; this.clearSectionState(); }
     this.restorePreviewRatio(ratio,generation); }
   private currentScrollElement():HTMLTextAreaElement|HTMLElement|undefined{
     return this.renderedView ? this.preview?.renderedEl : this.preview?.textarea; }
@@ -241,11 +352,13 @@ export class AllInOneView extends ItemView {
     // After close the queue may still drain; never touch detached DOM.
     if(this.closed || !this.preview) return;
     if(this.preview.textarea) this.markdown=this.preview.textarea.value; const markdown=this.markdown;
-    const generation=++this.renderGeneration; const container=this.preview.renderedEl; clearPreviewRendered(container);
+    const generation=++this.renderGeneration; const container=this.preview.renderedEl;
+    this.clearSectionState(); clearPreviewRendered(container);
     // Rotate the component so repeated previews do not accumulate Markdown children.
     const previous=this.renderComponent; const component=new Component(); this.renderComponent=component; component.load();
     try{ await MarkdownRenderer.render(this.app,markdown,container,'',component); }
     finally{ previous.unload(); }
+    if(this.closed) return;
     if(generation!==this.renderGeneration){ if(this.renderComponent===component) clearPreviewRendered(container); }
     else { this.applyPendingPreviewScroll(); updatePreviewCalloutTooltips(container,markdown,this.previewNavigation); }
   }
@@ -260,11 +373,11 @@ export class AllInOneView extends ItemView {
   private async copyText(text:string,message:string):Promise<void>{
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
-      await navigator.clipboard.writeText(text); new Notice(message);
-    }catch{ new Notice('Could not copy to clipboard.'); }
+      await navigator.clipboard.writeText(text); if(!this.closed) new Notice(message);
+    }catch{ if(!this.closed) new Notice('Could not copy to clipboard.'); }
   }
   private readonly handlePreviewContextMenu=(event:MouseEvent):void=>{
-    const preview=this.preview; if(!preview) return;
+    const preview=this.preview; if(!preview || this.closed) return;
     showPreviewContextMenu({
       event, markdown:preview.textarea.value, renderedView:this.renderedView,
       textarea:preview.textarea, renderedEl:preview.renderedEl, navigation:this.previewNavigation,
@@ -277,8 +390,8 @@ export class AllInOneView extends ItemView {
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
       const source=this.preview?.textarea.value ?? this.markdown;
       await navigator.clipboard.writeText(clean ? markdownToPlainText(source) : source);
-      new Notice(clean ? 'Copied without callout.' : 'Copied to clipboard.');
-    }catch{ new Notice('Could not copy to clipboard.'); }
+      if(!this.closed) new Notice(clean ? 'Copied without callout.' : 'Copied to clipboard.');
+    }catch{ if(!this.closed) new Notice('Could not copy to clipboard.'); }
   }
   private async fetchCurrent():Promise<void>{
     if(this.closed || !this.errorEl) return; this.errorEl.empty();
@@ -291,7 +404,8 @@ export class AllInOneView extends ItemView {
       try{
         await this.persistState();
         if(!isCurrent()) return; await this.host.fetchQuran(reference,{...this.quranOptions},this.fetchTarget(generation),()=>{if(isCurrent()) this.clearPreview();});
-      }finally{ if(isCurrent()) this.setBusy(false); }
+      }catch(error){ if(isCurrent()) this.errorEl?.setText(errorText(error,'Could not fetch the selected reference.')); }
+      finally{ if(isCurrent()) this.setBusy(false); }
       return; }
     if(!this.collectionSelect||!this.referenceInput) return; const collection=this.collections.find(item=>item.id===this.collectionSelect?.value);
     if(!collection){this.errorEl.setText('Select a Hadith book.');return;}
@@ -303,15 +417,18 @@ export class AllInOneView extends ItemView {
     try{
       await this.persistState();
       if(!isCurrent()) return; await this.host.fetchHadith(collection,references,this.collections,options,this.fetchTarget(generation),()=>{if(isCurrent()) this.clearPreview();});
-    }finally{ if(isCurrent()) this.setBusy(false); }
+    }catch(error){ if(isCurrent()) this.errorEl?.setText(errorText(error,'Could not fetch the selected reference.')); }
+    finally{ if(isCurrent()) this.setBusy(false); }
   }
   private fetchTarget(generation:number):PreviewTarget{
     const isCurrent=()=>!this.closed && generation===this.fetchGeneration;
     return {
-      setMarkdown:markdown=>{if(isCurrent()) this.applyMarkdown(markdown);}, setNavigation:navigation=>{if(isCurrent()) this.applyNavigation(navigation);},
+      setMarkdown:markdown=>{if(isCurrent()) this.applyMarkdown(markdown);},
+      setSections:sections=>{if(isCurrent()) this.applySections(sections);},
+      setNavigation:navigation=>{if(isCurrent()) this.applyNavigation(navigation);},
     }; }
   private setBusy(busy:boolean):void{
-    if(!this.fetchButton) return; this.fetchButton.disabled=busy; setButtonIcon(this.fetchButton,busy?'loader-circle':'download',busy?'Fetching…':'Fetch');
+    if(this.closed || !this.fetchButton) return; this.fetchButton.disabled=busy; setButtonIcon(this.fetchButton,busy?'loader-circle':'download',busy?'Fetching…':'Fetch');
     if(busy) this.fetchButton.querySelector('svg')?.addClass('qhf-loading-icon'); }
   private currentState():AllInOneViewState{
     return {
@@ -326,9 +443,10 @@ export class AllInOneView extends ItemView {
     this.collectionsAbort?.abort(); const controller=new AbortController(); this.collectionsAbort=controller;
     try{
       const collections=await this.host.listCollections(controller.signal);
-      if(controller.signal.aborted) return; this.collections=collections; this.collectionsLoaded=true; this.renderHadithPane();
+      if(controller.signal.aborted || this.closed) return; this.collections=collections; this.collectionsLoaded=true; this.renderHadithPane();
     }catch(error){
-      if(controller.signal.aborted) return; this.collectionsLoaded=true; this.collections=[]; this.renderHadithPane();
-      this.errorEl?.setText(errorText(error,'Could not load Hadith books.')); }
+      if(controller.signal.aborted || this.closed) return; this.collectionsLoaded=true; this.collections=[]; this.renderHadithPane();
+      if(!this.closed) this.errorEl?.setText(errorText(error,'Could not load Hadith books.')); }
+    finally{ if(this.collectionsAbort===controller) this.collectionsAbort=undefined; }
   }
 }

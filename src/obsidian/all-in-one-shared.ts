@@ -61,7 +61,8 @@ export function populateHadithTranslationOptions(
     const item=translations.find(translation=>translation.id===id && translation.language.toLowerCase()===language);
     if(item){ translationSelect.title=fullLabel(item); onSelect(item); }
   };
-  if(chosen.id!==currentTranslationId || chosen.language.toLowerCase()!==currentLower) onSelect(chosen);
+  // Show a sensible fallback when the stored translation is unavailable, but do
+  // not overwrite the stored selection until the user chooses one explicitly.
 }
 /** Fill the Quran translation dropdowns and wire their change events. */
 export function populateQuranTranslationOptions(
@@ -127,7 +128,7 @@ export function populateQuranTranslationOptions(
     return chosen;
   };
   languageSelect.value=initialCode;
-  const initial=renderTranslations(initialCode,storedTranslation?.id ?? '');
+  renderTranslations(initialCode,storedTranslation?.id ?? '');
   languageSelect.onchange=()=>{
     const chosen=renderTranslations(languageSelect.value);
     if(chosen) onSelect(chosen);
@@ -136,7 +137,9 @@ export function populateQuranTranslationOptions(
     const chosen=matchesFor(languageSelect.value).find(translation=>translation.id===translationSelect.value);
     if(chosen){ translationSelect.title=fullOptionLabel(chosen); onSelect(chosen); }
   };
-  if(initial && (initial.id!==currentTranslationId || sanitizeLanguageCode(initial.language)!==sanitizeLanguageCode(currentLanguage))) onSelect(initial);
+  // Initial rendering may show a sensible fallback when the stored language or
+  // translation is missing from a partial catalog; only explicit user choices
+  // are saved back to settings.
 }
 /** Fill both Tafsir dropdowns and wire their change events. */
 export function populateTafsirOptions(

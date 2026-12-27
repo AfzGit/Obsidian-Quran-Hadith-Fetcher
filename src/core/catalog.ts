@@ -44,13 +44,18 @@ const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'
   mujtaba:40, shuab:41, humaydi:42, mukhtara:43, muntaqa:44, tahawi:45, 'abd-humayd':46,
   'saeed-mansur':47, 'sharh-mushkil':48, marasil:49,
 };
-export function canonicalHadithCollectionId(id:string):string { return HADITH_ALIASES[id] ?? id; }
-export function hadithCollectionOrder(id:string):number { return HADITH_COLLECTION_ORDER[canonicalHadithCollectionId(id)] ?? 99; }
+const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
+export function canonicalHadithCollectionId(id:string):string { return hasOwn(HADITH_ALIASES,id) ? HADITH_ALIASES[id]! : id; }
+export function hadithCollectionOrder(id:string):number {
+  const canonical = canonicalHadithCollectionId(id);
+  return hasOwn(HADITH_COLLECTION_ORDER,canonical) ? HADITH_COLLECTION_ORDER[canonical]! : 99;
+}
 export function formatHadithCollectionLabel(collection:CollectionDefinition):string {
   return `${String(hadithCollectionOrder(collection.id)).padStart(2,'0')} ${normalizeHadithCollectionMetadata(collection).name}`;
 }
 export function normalizeHadithCollectionMetadata(collection: CollectionDefinition): CollectionDefinition {
-  const canonical = HADITH_CANONICAL[canonicalHadithCollectionId(collection.id)];
+  const canonicalId = canonicalHadithCollectionId(collection.id);
+  const canonical = hasOwn(HADITH_CANONICAL,canonicalId) ? HADITH_CANONICAL[canonicalId] : undefined;
   return canonical ? { ...collection, name: canonical.name, author: canonical.author } : { ...collection };
 }
 const QURAN_TRANSLATION_PATTERNS: readonly {match:RegExp;name:string;author:string}[] = [
@@ -163,8 +168,8 @@ function collectionAliasNames(collection: CollectionDefinition): string[] {
   for (const [alias, target] of Object.entries(HADITH_ALIASES)) {
     if (target === canonical || target === collection.id) add(alias);
   }
-  for (const alias of HADITH_COLLECTION_ALIASES[canonical] ?? []) add(alias);
-  for (const alias of HADITH_COLLECTION_ALIASES[collection.id] ?? []) add(alias);
+  for (const alias of hasOwn(HADITH_COLLECTION_ALIASES,canonical) ? HADITH_COLLECTION_ALIASES[canonical]! : []) add(alias);
+  for (const alias of hasOwn(HADITH_COLLECTION_ALIASES,collection.id) ? HADITH_COLLECTION_ALIASES[collection.id]! : []) add(alias);
   return [...aliases];
 }
 
@@ -268,7 +273,7 @@ export function createHadithCollectionMatcher(
         let ramz: string | readonly string[] | undefined;
         if (!isAsciiText(token)) {
           const ramzKey = normalizeArabicText(token).trim().replace(/\s+/gu, '');
-          ramz = HADITH_ARABIC_RAMZ[ramzKey];
+          ramz = hasOwn(HADITH_ARABIC_RAMZ,ramzKey) ? HADITH_ARABIC_RAMZ[ramzKey] : undefined;
         }
         if (ramz !== undefined) {
           const targets = typeof ramz === 'string' ? [ramz] : ramz;
@@ -326,7 +331,7 @@ export function resolveArabicHadithAlias(token: string): string | null {
   const normalized = normalizeArabicDigits(token).trim();
   if (!normalized) return null;
   const ramzKey = normalizeArabicText(normalized).trim().replace(/\s+/gu, '');
-  const ramz = HADITH_ARABIC_RAMZ[ramzKey];
+  const ramz = hasOwn(HADITH_ARABIC_RAMZ,ramzKey) ? HADITH_ARABIC_RAMZ[ramzKey] : undefined;
   if (typeof ramz === 'string') return ramz;
   if (Array.isArray(ramz)) return null;
   const key = normalizeAliasKey(normalized);
@@ -336,7 +341,10 @@ export function resolveArabicHadithAlias(token: string): string | null {
   ]);
   for (const id of canonicalIds) {
     const metadata = normalizeHadithCollectionMetadata({ id, name: id, providerId: '' });
-    const names = [id, canonicalHadithCollectionId(id), metadata.name, ...(HADITH_COLLECTION_ALIASES[canonicalHadithCollectionId(id)] ?? []), ...(HADITH_COLLECTION_ALIASES[id] ?? [])];
+    const canonicalId = canonicalHadithCollectionId(id);
+    const names = [id, canonicalId, metadata.name,
+      ...(hasOwn(HADITH_COLLECTION_ALIASES,canonicalId) ? HADITH_COLLECTION_ALIASES[canonicalId]! : []),
+      ...(hasOwn(HADITH_COLLECTION_ALIASES,id) ? HADITH_COLLECTION_ALIASES[id]! : [])];
     if (names.some(name => normalizeAliasKey(name) === key)) return id;
   }
   return null;

@@ -4,6 +4,7 @@ import type { InstalledOfflineDatabase, OfflineDatabaseDefinition } from '../dom
 import { normalizeOfflineLabel, offlineDefinitionLanguages, prepareOfflineDefinitions } from './offline-catalog';
 export const OFFLINE_CATALOG_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const OFFLINE_CATALOG_SCHEMA_VERSION = 1;
+export const OFFLINE_CATALOG_CLOCK_SKEW_MS = 5 * 60 * 1000;
 export interface CachedOfflineCatalog { fetchedAt: number; pluginVersion?: string; manifest: DataManifest; }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -12,6 +13,7 @@ export function parseCachedOfflineCatalog(raw: unknown): CachedOfflineCatalog | 
   if (!isRecord(raw) || raw.schemaVersion !== OFFLINE_CATALOG_SCHEMA_VERSION) return null;
   const fetchedAt = raw.fetchedAt;
   if (typeof fetchedAt !== 'number' || !Number.isFinite(fetchedAt) || fetchedAt <= 0) return null;
+  if (fetchedAt > Date.now() + OFFLINE_CATALOG_CLOCK_SKEW_MS) return null;
   const pluginVersion = typeof raw.pluginVersion === 'string' && raw.pluginVersion.trim() ? raw.pluginVersion.trim() : undefined;
   try { return { fetchedAt, ...(pluginVersion ? { pluginVersion } : {}), manifest: parseDataManifest(raw.manifest) }; }
   catch { return null; }
@@ -20,6 +22,8 @@ export function serializeCachedOfflineCatalog(catalog: CachedOfflineCatalog): st
   return JSON.stringify({ schemaVersion: OFFLINE_CATALOG_SCHEMA_VERSION, fetchedAt: catalog.fetchedAt, ...(catalog.pluginVersion ? { pluginVersion: catalog.pluginVersion } : {}), manifest: catalog.manifest });
 }
 export function isCachedOfflineCatalogFresh(fetchedAt: number, now = Date.now()): boolean {
+  if (!Number.isFinite(fetchedAt) || !Number.isFinite(now)) return false;
+  if (fetchedAt > now + OFFLINE_CATALOG_CLOCK_SKEW_MS) return false;
   return now - fetchedAt < OFFLINE_CATALOG_MAX_AGE_MS;
 }
 export type OfflineCatalogRefreshReason = 'age' | 'plugin-update';

@@ -87,3 +87,47 @@ test('copy behavior validation accepts only known modes', () => {
     'clean-button': 'Add new Copy (clean) button to copy without callout',
   });
 });
+
+test('clean copy recognizes single-column table separators and short hyphens', () => {
+  const markdown = [
+    '> [!Quote] Title',
+    '> | Column |',
+    '> | :--- |',
+    '> | Value |',
+  ].join('\n');
+  assert.equal(markdownToPlainText(markdown), 'Title\n\nColumn\nValue');
+  assert.equal(markdownToPlainText(['| A |', '| - |', '| 1 |'].join('\n')), 'A\n1');
+});
+
+test('clean copy preserves adjacent numeric footnote markers', () => {
+  assert.equal(markdownToPlainText('word[1][2]'), 'word[1][2]');
+  assert.equal(markdownToPlainText('word[1](commentary)'), 'word[1](commentary)');
+  assert.equal(markdownToPlainText('[link](https://example.com) word[1][2]'), 'link word[1][2]');
+  assert.equal(markdownToPlainText('> {Text[1][2]} and [3](note)'), '{Text[1][2]} and [3](note)');
+  assert.equal(markdownToPlainText('![1](image.png)'), '1');
+});
+
+test('clean copy preserves fenced code content including literal quote lines and blank lines', () => {
+  assert.equal(markdownToPlainText(['```', '> literal', 'line two', '```'].join('\n')), '> literal\nline two');
+  assert.equal(markdownToPlainText(['```', 'line one', '', '', 'line two', '```'].join('\n')), 'line one\n\n\nline two');
+  const wrapped = [
+    '> [!Quote] Title',
+    '> ```',
+    '> line one',
+    '>',
+    '> > literal',
+    '> ```',
+  ].join('\n');
+  assert.equal(markdownToPlainText(wrapped), 'Title\n\nline one\n\n> literal');
+  const nested = [
+    '> [!Quote] Title',
+    '>',
+    '>> [!Abstract] Tafsir',
+    '>> ```',
+    '>> > literal',
+    '>>',
+    '>> text',
+    '>> ```',
+  ].join('\n');
+  assert.equal(markdownToPlainText(nested), 'Title\n\nTafsir\n\n> literal\n\ntext');
+});

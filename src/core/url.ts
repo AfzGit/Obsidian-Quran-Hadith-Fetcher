@@ -15,6 +15,8 @@ export function makeQuranUrl(website: QuranWebsite, template:string, surah:numbe
   } const raw = website === 'custom' ? template : QURAN_WEBSITES[website];
   const invalid = validateTemplate(raw);
   if (invalid.length) throw new Error(`Unknown URL placeholders: ${invalid.join(', ')}`);
+  const tokens: string[] = raw.match(/\$[A-Za-z]+/g) ?? [];
+  if (!tokens.includes('$surah')) throw new Error('URL template must contain $surah.');
   return raw.replaceAll('$surah', encodeURIComponent(String(surah)))
     .replaceAll('$ayahlast', encodeURIComponent(String(ayahLast)))
     .replaceAll('$ayah', encodeURIComponent(String(ayah)));

@@ -20,6 +20,15 @@ test('Quran Unlocked range URL matches the public site route exactly',()=>{
   assert.equal(makeQuranUrl('quran-unlocked','',2,75,80,'hilali-khan'),'https://quran.islamunlocked.com/quran/en-hilali-khan/quran:2:75-80');
 });
 
+test('custom Quran URL templates require $surah and reject unknown placeholders',()=>{
+  assert.equal(
+    makeQuranUrl('custom','https://example.com/$surah/$ayah-$ayahlast',2,255,257),
+    'https://example.com/2/255-257',
+  );
+  assert.throws(() => makeQuranUrl('custom','https://example.com/$ayah',2,255,255),/URL template must contain \$surah/u);
+  assert.throws(() => makeQuranUrl('custom','https://example.com/$surah/$unknown',2,255,255),/Unknown URL placeholders: \$unknown/u);
+});
+
 test('provider picker labels show domains for sites and paths for repositories',()=>{
   assert.equal(providerDisplayLabel('hadith-api','https://github.com/fawazahmed0/hadith-api'),'hadith-api (github.com/fawazahmed0/hadith-api)');
   assert.equal(providerDisplayLabel('Al Quran Cloud','https://alquran.cloud'),'Al Quran Cloud (alquran.cloud)');

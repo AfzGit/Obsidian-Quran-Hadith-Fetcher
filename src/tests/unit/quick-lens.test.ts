@@ -117,6 +117,15 @@ test('Quick Lens does not decorate references inside Markdown links', () => {
   assert.equal('[1:1] (whatever goes here)'.slice(spaced[0]!.start, spaced[0]!.end), '[1:1] ');
 });
 
+test('Quick Lens does not decorate references inside bare URLs or autolinks', () => {
+  assert.deepEqual(quickLensSpansForLine('see https://example.com/2:2 now', collections), []);
+  assert.deepEqual(quickLensSpansForLine('see <https://quran.com/2:255> now', collections), []);
+  assert.deepEqual(
+    quickLensSpansForLine('see https://example.com/2:2 and bkr:1', collections).map(span => span.token.raw),
+    ['bkr:1'],
+  );
+});
+
 test('Quick Lens extends at most two surrounding spaces and never underlines text', () => {
   const text = 'before   [1:1]   after';
   const spans = quickLensSpansForLine(text, collections);

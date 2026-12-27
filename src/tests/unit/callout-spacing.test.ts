@@ -22,3 +22,22 @@ test('callout spacing preserves non-callout text and handles blocks followed by 
   assert.equal(ensureBlankLineAfterCallouts('Plain text'), 'Plain text');
   assert.equal(ensureBlankLineAfterCallouts('> [!Note]\n> One\nAfter'), '> [!Note]\n> One\n\nAfter');
 });
+
+test('callout spacing recognizes custom types with spaces and non-ASCII characters', () => {
+  assert.equal(
+    ensureBlankLineAfterCallouts('> [!My Type]\n> Ayah\nNext line'),
+    '> [!My Type]\n> Ayah\n\nNext line',
+  );
+  assert.equal(
+    ensureBlankLineAfterCallouts('> [!ملاحظة]\n> آية\nNext line'),
+    '> [!ملاحظة]\n> آية\n\nNext line',
+  );
+  assert.equal(
+    ensureBlankLineAfterCallouts('> [!My Type]\n> One\n> [!Another Type]\n> Two'),
+    '> [!My Type]\n> One\n\n> [!Another Type]\n> Two\n',
+  );
+  assert.equal(
+    calloutMarkdownForLineInsertion('> [!My Type]\n> Ayah', true),
+    '> [!My Type]\n> Ayah',
+  );
+});

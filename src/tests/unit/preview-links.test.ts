@@ -46,3 +46,19 @@ test('raw preview links are found at the caret offset', () => {
   assert.equal(findPreviewLinkAt(markdown, bareOffset)?.url, 'https://example.com/x');
   assert.equal(findPreviewLinkAt(markdown, 0), undefined);
 });
+
+test('preview link hit testing uses a half-open endpoint', () => {
+  const markdown = 'Read [Sunnah](https://sunnah.com/muslim:346) or https://example.com/x.';
+  const linkEnd = markdown.indexOf(')') + 1;
+  const bareEnd = markdown.indexOf('x.') + 1;
+  assert.equal(findPreviewLinkAt(markdown, linkEnd - 1)?.url, 'https://sunnah.com/muslim:346');
+  assert.equal(findPreviewLinkAt(markdown, linkEnd), undefined);
+  assert.equal(findPreviewLinkAt(markdown, bareEnd - 1)?.url, 'https://example.com/x');
+  assert.equal(findPreviewLinkAt(markdown, bareEnd), undefined);
+});
+
+test('preview links ignore bare URLs inside Markdown images', () => {
+  const markdown = '![alt](https://example.com/image.png) and [link](https://example.com/page)';
+  assert.deepEqual(collectPreviewLinks(markdown), [{ label: 'link', url: 'https://example.com/page' }]);
+  assert.equal(findPreviewLinkAt(markdown, markdown.indexOf('image.png')), undefined);
+});

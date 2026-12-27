@@ -220,12 +220,14 @@ The available downloads are:
   chapter metadata, not individual Hadith records.
 - **Tafsir API (spa5k):** every available Tafsir edition, with one JSON file
   per Surah.
-- **Sunnah.com (1st Dec 2026 snapshot):** 17 books from the newest published
-  Sunnah.com snapshot. Smart Download installs a book automatically when it
+- **Sunnah.com (1st Dec 2026 snapshot):** 17 books converted from a published
+  Sunnah.com snapshot as prebuilt offline datasets distributed through the
+  data release manifest. Smart Download installs a book automatically when it
   is fetched for the first time; if Smart Download is off, unavailable, or
   fails, the older download prompt offers just that book or all books.
   Choosing **No** only postpones the decision until another missing book is
-  requested.
+  requested. The newest `sunnahcom-*` snapshot release supplies snapshot
+  metadata for health checks and prompts; it is not the offline install source.
 - **All Hadith Books:** all 17 collections with Arabic and English text; the
   Sahih Muslim dataset also includes the canonical reference crosswalk.
   Downloaded books are used before the network. Sunan.io has no offline
@@ -550,30 +552,52 @@ The optional `data/metadata.json` maps dataset IDs to display metadata:
 }
 ```
 
-Build the manifest and upload only changed files manually:
+Build the manifest and upload only changed files manually. The npm script
+compiles `dist-test/` first; running the underlying script directly requires
+that compiled output and prints a reminder if it is missing. Omit `--previous`
+on the first publish and omit `--metadata` if you do not have a metadata file;
+any optional path that is supplied must exist:
 
 ```bash
+# First publish
+npm run manifest:build -- --files data --out data/manifest.json
+
+# Later update (include only optional paths that exist)
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
-gh release upload data data/hadith-api__bukhari__eng.json.gz data/manifest.json --clobber
+
+# Upload dataset assets first, then manifest.json last
+gh release upload data data/hadith-api__bukhari__eng.json.gz --clobber
+gh release upload data data/manifest.json --clobber
 ```
 
 Large catalogs can spill into companion release tags such as `data-tanzil`
 when the rolling `data` release approaches GitHub's 1000-asset limit. The
 plugin reads the extra release manifest automatically for new datasets while
 older plugin versions keep seeing only the main `data` catalog. To publish
-there with the CLI, add `--tag data-tanzil`; the workflow input remains the
-same.
+there with the CLI, add `--tag data-tanzil` (`scripts/publish-data.mjs` accepts
+only `data` and `data-tanzil`), or choose `data-tanzil` in the workflow's
+`tag` input.
 
 Tanzil raw `surah|ayah|text` files can be converted into plugin offline
 bundles and their metadata with:
 
 ```bash
 node scripts/build-tanzil-data.mjs --quran-dir <folder> --translations-dir <folder> --out tmp/tanzil-data
-node scripts/publish-data.mjs --tag data-tanzil --files tmp/tanzil-data --metadata tmp/tanzil-data/metadata.json --dry-run
+npm run data:publish -- --tag data-tanzil --files tmp/tanzil-data --metadata tmp/tanzil-data/metadata.json --dry-run
+```
+
+The Sunnah.com snapshot export can be converted into installable offline
+bundles after staging it under stable asset names:
+
+```bash
+node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
+node scripts/build-sunnahcom-data.mjs --source release-sunnahcom --out tmp/sunnahcom-data
+npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data/metadata.json --dry-run
 ```
 
 Use the **Publish offline data** workflow with these input examples:
 
+- Tag: `data` (default), or `data-tanzil` for Tanzil companion datasets
 - One new dataset: `files = data/hadith-api__bukhari__eng.json.gz`
 - Several updated datasets: `files = data/a__book.json.gz,data/b__book.json.gz`
 - A whole directory: `files = data`
@@ -584,9 +608,11 @@ Use the **Publish offline data** workflow with these input examples:
 
 The workflow downloads the current manifest, validates every path and
 dataset ID, computes hashes, uploads only added or changed assets plus the
-manifest, and prints a summary of added, updated, unchanged, and removed
-datasets. Removed datasets stay in the manifest as tombstones so clients can
-see that the dataset was withdrawn; the historical asset is not deleted.
+manifest (dataset assets first, manifest last), and prints a summary of added,
+updated, unchanged, and removed datasets. Removed datasets stay in the manifest
+as tombstones so clients can see that the dataset was withdrawn; the historical
+asset is not deleted. `publish-data.mjs` refuses to replace a missing manifest
+in an existing release unless `--allow-new-manifest` is passed.
 
 ## Project layout
 
@@ -600,8 +626,8 @@ src/
               all-in-one-shared.ts, and preview-ui.ts
   settings/   Defaults and persisted-settings migration
   tests/      Network-free unit tests
-scripts/      Release metadata, packaging, publishing, and Sunnah.com snapshot staging
-scripts/tools/ Publishing manifest builder and input validation
+scripts/      Release metadata, packaging, publishing, Tanzil conversion, and Sunnah.com snapshot staging/conversion
+scripts/tools/ Publishing manifest builder, input validation, CLI helpers, and atomic output helpers
 ```
 
 The plugin uses Obsidian's APIs for HTTP and vault storage.

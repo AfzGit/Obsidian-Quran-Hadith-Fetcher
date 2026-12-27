@@ -137,6 +137,26 @@ test('the fetch limit guard rejects an oversized range without expanding it',()=
   );
 });
 
+test('descending and non-numeric Hadith ranges are rejected consistently',async()=>{
+  const descending:HadithReference={kind:'hadith',collectionId:'bukhari',hadithNumber:5,endHadithNumber:4};
+  const lettered:HadithReference={kind:'hadith',collectionId:'muslim',hadithNumber:'204a',endHadithNumber:'204c'};
+  for(const reference of [descending,lettered]){
+    assert.throws(()=>countHadithReferences([reference]),error=>error instanceof AppError && error.kind==='validation');
+    assert.throws(()=>expandHadithReferenceNumbers(reference),error=>error instanceof AppError && error.kind==='validation');
+    assert.throws(()=>expandHadithReferences([reference]),error=>error instanceof AppError && error.kind==='validation');
+    assert.throws(()=>assertHadithFetchLimit([reference],100),error=>error instanceof AppError && error.kind==='validation');
+  }
+  assert.throws(()=>countHadithReferences([descending]),/end must not be before its start/u);
+  assert.throws(()=>expandHadithReferenceNumbers(lettered),/Alphabetic Hadith ranges are not supported/u);
+  const provider=fakeProvider();
+  await assert.rejects(
+    () => fetchHadithReferences(provider,[descending],translation,ctx(),100),
+    error=>error instanceof AppError && error.kind==='validation' && /end must not be before its start/u.test(error.message),
+  );
+  assert.equal(provider.rangeCalls.length,0);
+  assert.equal(provider.singleCalls.length,0);
+});
+
 test('reference numbers expand for cache checks',()=>{
   assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3}),[3]);
   assert.deepEqual(expandHadithReferenceNumbers({kind:'hadith',collectionId:'bukhari',hadithNumber:3,endHadithNumber:5}),[3,4,5]);

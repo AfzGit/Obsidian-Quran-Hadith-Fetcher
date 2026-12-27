@@ -1,5 +1,6 @@
 import { Platform, type Modal } from 'obsidian';
-import { accessKeyLetter, isAccessKeyModifier, selectAccessKey } from '../core/access-keys'; interface AccessKeyEntry { key:string; label:HTMLElement; target:HTMLElement; }
+import { ACCESS_KEY_RESERVED, accessKeyLetter, isAccessKeyModifier, selectAccessKey } from '../core/access-keys';
+interface AccessKeyEntry { key:string; label:HTMLElement; target:HTMLElement; previousAriaShortcuts:string|null; }
 interface AccessKeyControllerOptions {
   enabled?:()=>boolean; suppressOtherKeybinds?:boolean; captureWindow?:boolean; }
 let accessKeysEnabled:()=>boolean=()=>true;
@@ -37,12 +38,17 @@ class AccessKeyController {
     return this.options.captureWindow ? this.root.ownerDocument.defaultView ?? window : this.root; }
   private get ownerWindow():Window { return this.root.ownerDocument.defaultView ?? window; }
   private isEnabled():boolean { return this.options.enabled?.() ?? true; }
+  private isReservedLetter(event:KeyboardEvent):boolean {
+    const codeLetter=/^Key([A-Z])$/u.exec(event.code ?? '')?.[1];
+    return ACCESS_KEY_RESERVED.has((codeLetter ?? event.key).toLocaleLowerCase('en-US'));
+  }
   private shouldSuppress(event:KeyboardEvent):boolean {
-    return this.options.suppressOtherKeybinds===true && this.visible && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing;
+    return this.options.suppressOtherKeybinds===true && this.visible && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && !this.isReservedLetter(event);
   }
   private suppress(event:KeyboardEvent):void {
     event.preventDefault(); event.stopImmediatePropagation(); event.stopPropagation(); }
   private readonly keydown=(event:KeyboardEvent):void=>{
+    if(event.repeat) return;
     if(!this.isEnabled()){ this.clear(); return; }
     if(this.options.captureWindow && !event.composedPath().includes(this.root)) return;
     if(isAccessKeyModifier(event)){
@@ -86,11 +92,15 @@ class AccessKeyController {
     if(this.showTimer===undefined) return; this.ownerWindow.clearTimeout(this.showTimer); this.showTimer=undefined; }
   private clear():void {
     this.cancelShowTimer();
+    const entries=this.entries; this.entries=[];
+    for(const entry of entries){
+      if(entry.previousAriaShortcuts===null) entry.target.removeAttribute('aria-keyshortcuts');
+      else entry.target.setAttribute('aria-keyshortcuts',entry.previousAriaShortcuts); }
     if(!this.visible) return; this.visible=false; this.root.removeClass('qhf-access-keys-visible'); const doc=this.root.ownerDocument;
     for(const decoration of this.decorations){
       const parent=decoration.parentNode;
       if(!parent) continue; parent.replaceChild(doc.createTextNode(decoration.textContent ?? ''), decoration); parent.normalize(); }
-    this.decorations.clear(); this.entries=[]; }
+    this.decorations.clear(); }
   private buildEntries():AccessKeyEntry[] {
     const used=new Set<string>(); const labels=new Set<string>();
     const entries:AccessKeyEntry[]=[]; const candidates=Array.from(this.root.querySelectorAll<HTMLElement>('button,input,select'));
@@ -98,13 +108,19 @@ class AccessKeyController {
     const ordered=[
       ...candidates.filter(target=>target.instanceOf(HTMLButtonElement)), ...candidates.filter(target=>!target.instanceOf(HTMLButtonElement)),
     ];
+    // Read eligibility/layout and labels first, then write decorations and ARIA
+    // attributes, so the loop does not force a reflow after every decoration.
+    const eligible:Array<{target:HTMLElement;label:HTMLElement;text:string;normalized:string}>=[];
     for(const target of ordered){
       if(!this.isEligible(target)) continue; const label=this.labelFor(target);
       if(!label) continue; const text=(label.textContent ?? '').replace(/\s+/gu,' ').trim();
-      if(!text) continue; const normalized=text.toLocaleLowerCase('en-US');
+      if(!text) continue; eligible.push({target,label,text,normalized:text.toLocaleLowerCase('en-US')}); }
+    for(const {target,label,text,normalized} of eligible){
       if(labels.has(normalized)) continue; const key=selectAccessKey(text, used);
       if(!key || !this.decorate(label, key)) continue; used.add(key); labels.add(normalized);
-      target.setAttribute('aria-keyshortcuts',`Alt+${key.toUpperCase()}`); entries.push({key,label,target}); }
+      const previousAriaShortcuts=target.getAttribute('aria-keyshortcuts');
+      target.setAttribute('aria-keyshortcuts',`Alt+${key.toUpperCase()}`);
+      entries.push({key,label,target,previousAriaShortcuts}); }
     return entries; }
   private isEligible(target:HTMLElement):boolean {
     if(target.hasAttribute('disabled') || target.getAttribute('aria-disabled')==='true' || target.getAttribute('aria-hidden')==='true') return false;

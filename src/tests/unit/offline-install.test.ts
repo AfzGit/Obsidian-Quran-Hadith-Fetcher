@@ -450,7 +450,7 @@ test('a second concurrent install can cancel without cancelling the first', asyn
   assert.deepEqual(await service.getJson(ID, 'book'), { v: 1 });
 });
 
-test('aborting the initiating install rejects every concurrent waiter', async () => {
+test('aborting the initiating install rejects only its waiter and lets concurrent waiters finish', async () => {
   const adapter = new FakeAdapter();
   const service = store(adapter);
   const controlled = controlledTextHttp('{"v":1}');
@@ -464,8 +464,32 @@ test('aborting the initiating install rejects every concurrent waiter', async ()
   // abort. The real client rejects as soon as the signal fires.
   controlled.release();
   await assert.rejects(() => first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  const installed = await second;
+  assert.deepEqual(installed.parts, ['book']);
+  assert.equal((await service.listInstalled()).length, 1);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 1 });
+});
+
+test('aborting every concurrent waiter cancels the shared install before a replacement starts', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  const controlled = controlledTextHttp('{"v":1}');
+  const firstController = new AbortController();
+  const secondController = new AbortController();
+  const first = service.install(definition('{"v":1}'), controlled.http, firstController.signal);
+  await waitForStart(controlled.started);
+  const second = service.install(definition('{"v":1}'), textHttp('{"v":2}'), secondController.signal);
+
+  firstController.abort();
+  secondController.abort();
+  const replacement = service.install(definition('{"v":2}'), textHttp('{"v":2}'), new AbortController().signal);
+  controlled.release();
+  await assert.rejects(() => first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
   await assert.rejects(() => second, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
-  assert.deepEqual(await service.listInstalled(), []);
+  const installed = await replacement;
+  assert.deepEqual(installed.parts, ['book']);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 2 });
+  assert.equal((await service.listInstalled()).length, 1);
 });
 
 test('a warm listInstalled reuses the cached index without rereading manifests', async () => {
@@ -664,6 +688,99 @@ test('a bundle update clears remembered checksum verifications', async () => {
     () => service.getJson(ID, 'book'),
     (error: unknown) => error instanceof AppError && /corrupted/iu.test(error.message),
   );
+});
+
+test('checksum verification runs again after cached parts are dropped', async () => {
+  for (const drop of [
+    (service: ObsidianOfflineDatabaseStore) => service.releaseCachedPart(ID, 'book'),
+    (service: ObsidianOfflineDatabaseStore) => service.clearMemory(),
+  ]) {
+    const adapter = new FakeAdapter();
+    const service = store(adapter);
+    await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+    assert.deepEqual(await service.getJson(ID, 'book'), { v: 1 });
+    adapter.files.set(`${ROOT}/${ENCODED}/book.json`, JSON.stringify({ v: 'tampered' }));
+    drop(service);
+    await assert.rejects(
+      () => service.getJson(ID, 'book'),
+      (error: unknown) => error instanceof AppError && /corrupted/iu.test(error.message),
+    );
+  }
+});
+
+test('manifests with unsafe part file names are rejected', async () => {
+  for (const fileName of ['../escape.json', 'sub/book.json', '..\\escape.json', '..', 'book.json\0']) {
+    const adapter = new FakeAdapter();
+    void adapter.mkdir(ROOT);
+    void adapter.mkdir(`${ROOT}/${ENCODED}`);
+    const manifest = {
+      version: 1, id: ID, providerId: 'test', kind: 'hadith', label: 'Test Book', description: '',
+      installedAt: 1, sizeBytes: 2, parts: { book: { fileName, bytes: 2 } },
+    };
+    adapter.files.set(`${ROOT}/${ENCODED}/manifest.json`, JSON.stringify(manifest));
+    adapter.files.set(`${ROOT}/${ENCODED}/book.json`, '{}');
+    const service = store(adapter);
+    await assert.rejects(
+      () => service.getJson(ID, 'book'),
+      (error: unknown) => error instanceof AppError && /corrupted/iu.test(error.message),
+      fileName,
+    );
+    assert.deepEqual(await service.listInstalled(), [], fileName);
+    assert.deepEqual([...service.corruptManifestIds()], [ID], fileName);
+  }
+});
+
+test('a listing that started before a removal does not overwrite the invalidated cache', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  let releaseRead!: () => void;
+  let reached = false;
+  const gate = new Promise<void>(resolve => { releaseRead = resolve; });
+  const originalRead = adapter.read.bind(adapter);
+  adapter.read = async (path: string) => {
+    if (!reached && path.endsWith('/manifest.json')) {
+      reached = true;
+      const value = await originalRead(path);
+      await gate;
+      return value;
+    }
+    return originalRead(path);
+  };
+  const listing = service.listInstalled();
+  await waitForStart(() => reached);
+  await service.remove(ID);
+  releaseRead();
+  const listed = await listing;
+  assert.equal(listed.length, 1);
+  assert.equal(service.cachedInstalled(), null);
+  assert.deepEqual(await service.listInstalled(), []);
+});
+
+test('a removal holds the per-database lock while a new install waits', async () => {
+  const adapter = new FakeAdapter();
+  const service = store(adapter);
+  await service.install(definition('{"v":1}'), textHttp('{"v":1}'), new AbortController().signal);
+  const originalRename = adapter.rename.bind(adapter);
+  let releaseRename!: () => void;
+  let reached = false;
+  const gate = new Promise<void>(resolve => { releaseRename = resolve; });
+  adapter.rename = async (oldPath: string, newPath: string) => {
+    if (!reached && oldPath === `${ROOT}/${ENCODED}` && newPath.includes('.removing-')) {
+      reached = true;
+      await gate;
+    }
+    return originalRename(oldPath, newPath);
+  };
+  const removing = service.remove(ID);
+  await waitForStart(() => reached);
+  const installing = service.install(definition('{"v":2}'), textHttp('{"v":2}'), new AbortController().signal);
+  releaseRename();
+  await removing;
+  const installed = await installing;
+  assert.deepEqual(installed.parts, ['book']);
+  assert.deepEqual(await service.getJson(ID, 'book'), { v: 2 });
+  assert.equal((await service.listInstalled()).length, 1);
 });
 
 

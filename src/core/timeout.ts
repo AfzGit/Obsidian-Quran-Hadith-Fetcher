@@ -2,7 +2,12 @@ import { AppError } from './errors'; export class TimeoutError extends Error {
   constructor(message: string) { super(message); this.name = 'TimeoutError'; }
 }
 export function withAbort<T>(promise: Promise<T>, signal: AbortSignal, message = 'Operation cancelled.'): Promise<T> {
-  if (signal.aborted) return Promise.reject(new AppError(message, 'cancelled'));
+  if (signal.aborted) {
+    // The caller already gave up; still observe the input promise so a later
+    // rejection cannot surface as an unhandled rejection.
+    void promise.catch(() => undefined);
+    return Promise.reject(new AppError(message, 'cancelled'));
+  }
   return new Promise<T>((resolve, reject) => { let settled = false;
     const finish = (fn: () => void): void => { if (settled) return;
       settled = true; signal.removeEventListener('abort', onAbort); fn();

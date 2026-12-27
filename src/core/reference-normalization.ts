@@ -1,7 +1,7 @@
 import { normalizeArabicText } from './arabic';
 
 const LATIN_ARTICLE_WORDS: ReadonlySet<string> = new Set([
-  'ad', 'adh', 'al', 'an', 'ar', 'as', 'ash', 'ass', 'at', 'ath', 'az',
+  'ad', 'adh', 'al', 'ali', 'an', 'ar', 'as', 'ash', 'ass', 'at', 'ath', 'az',
 ]);
 
 const APOSTROPHES = /[‘’ʼʹʿʾ']/gu;

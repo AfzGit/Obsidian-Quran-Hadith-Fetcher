@@ -160,8 +160,9 @@ When a Quran or Tafsir request would exceed the configured fetch limit because p
 The runtime now uses the existing storage, download, verification, caching, and transactional replacement primitives with these adaptations:
 
 - Static `manifest.json` at the fixed `data` release tag plus the optional `data-tanzil` companion manifest; no REST discovery.
-- `publish-data.mjs --tag data-tanzil` publishes the Tanzil Quran and translation datasets to the companion release; `scripts/build-tanzil-data.mjs` converts raw Tanzil `surah|ayah|text` files into plugin bundles.
+- `publish-data.mjs --tag data-tanzil` publishes the Tanzil Quran and translation datasets to the companion release; `scripts/build-tanzil-data.mjs` converts raw Tanzil `surah|ayah|text` files into plugin bundles (validated against canonical per-Surah ayah counts, with validated download caching and atomic output replacement).
 - `scripts/fetch-all-hadith-books.mjs` stages the 17 All Hadith Books books (including the Sahih Muslim canonical crosswalk) for `scripts/publish-data.mjs`.
+- `scripts/build-sunnahcom-data.mjs` converts a staged Sunnah.com snapshot into the 17 `sunnahcom__<collection>.json.gz` bundles and metadata published through the data manifest.
 - Runtime manifest validation and update-state calculation in `src/core/data-manifest.ts`.
 - Dataset-level version, hash, size, and update time stored in definitions and installed manifests.
 - Gzipped JSON bundle assets installed through `encoding: 'gzip'` plus `bundle: true`.
@@ -201,5 +202,5 @@ The runtime now uses the existing storage, download, verification, caching, and 
 - **Downloaded Quranpedia Tafsir datasets are not consumed by a Tafsir provider.** Users can install them, but the Tafsir selector still uses spa5k. This is wasted storage and a confusing UI until a Tafsir provider is wired to them.
 - **Hadith Unlocked still has transient 503/429 failures.** Those books may fail to install until upstream recovers; there is no automatic provider fallback.
 - **Long database IDs become long encoded directory names.** `safeDatabaseName()` uses `encodeURIComponent`, and some provider IDs are already long. Windows path-length limits and OneDrive synchronization can become a problem for deeply nested vaults.
-- **A single mutable `data` release needs publish discipline.** Two concurrent workflow runs can overwrite each other. The publishing workflow should use a concurrency group and upload the manifest last.
+- **A single mutable `data` release needs publish discipline.** The publishing workflow serializes runs with a concurrency group (`cancel-in-progress: false`), and `publish-data.mjs` uploads dataset assets before replacing `manifest.json` last so clients never see a manifest before its assets exist.
 

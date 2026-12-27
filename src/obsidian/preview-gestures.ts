@@ -1,5 +1,4 @@
-import { previewScrollAction, previewScrollAllowed, type PreviewScrollDirection } from '../core/preview-scroll';
-import type { PreviewNavigation } from './modals';
+import { previewScrollAction, previewScrollAllowed, type PreviewScrollDirection, type PreviewScrollNavigationLike } from '../core/preview-scroll';
 type PreviewScrollable = HTMLTextAreaElement | HTMLElement;
 interface PreviewTouchGesture {
   identifier: number; startX: number; startY: number; lastY: number;
@@ -11,7 +10,7 @@ function previewScrollAtBottom(element: PreviewScrollable): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 4;
 }
 export interface PreviewGestureControllerOptions {
-  navigation: () => PreviewNavigation;
+  navigation: () => PreviewScrollNavigationLike;
   /** Called before a gesture navigation action so the host can jump to top/bottom. */
   onNavigate?: (direction: PreviewScrollDirection) => void;
 }
@@ -25,6 +24,7 @@ export class PreviewGestureController {
   private wheelBurstTimer: number | null = null;
   private wheelBurstActive = false;
   private wheelBurstAllowed: PreviewScrollDirection | null = null;
+  private wheelBurstDirection: PreviewScrollDirection | null = null;
   private touchGesture: PreviewTouchGesture | null = null;
   constructor(private readonly options: PreviewGestureControllerOptions) {}
   attach(textarea: HTMLTextAreaElement, renderedEl: HTMLElement): void {
@@ -69,6 +69,7 @@ export class PreviewGestureController {
     }
     this.wheelBurstActive = false;
     this.wheelBurstAllowed = null;
+    this.wheelBurstDirection = null;
   }
   private scheduleWheelBurstEnd(): void {
     if (this.wheelBurstTimer !== null) window.clearTimeout(this.wheelBurstTimer);
@@ -76,6 +77,7 @@ export class PreviewGestureController {
       this.wheelBurstTimer = null;
       this.wheelBurstActive = false;
       this.wheelBurstAllowed = null;
+      this.wheelBurstDirection = null;
     }, PREVIEW_WHEEL_BURST_MS);
   }
   private readonly handleWheel = (event: WheelEvent): void => {
@@ -87,15 +89,26 @@ export class PreviewGestureController {
     const action = previewScrollAllowed(navigation, direction) && Boolean(previewScrollAction(navigation, direction));
     if (!this.wheelBurstActive) {
       this.wheelBurstActive = true;
+      this.wheelBurstDirection = direction;
       // Only a wheel burst that begins at the edge may fetch. A burst that starts
       // before the edge and continues into it must pause first so reaching 100%
       // during ordinary scrolling cannot immediately fetch the next item.
+      this.wheelBurstAllowed = atEdge && action ? direction : null;
+    } else if (this.wheelBurstDirection !== direction) {
+      // Reversing direction is a fresh gesture, not a continuation of the burst
+      // that already consumed its single fetch.
+      this.wheelBurstDirection = direction;
       this.wheelBurstAllowed = atEdge && action ? direction : null;
     }
     this.scheduleWheelBurstEnd();
     if (!atEdge || !action) return;
     event.preventDefault();
-    if (this.wheelBurstAllowed === direction) this.runScrollNavigation(direction);
+    if (this.wheelBurstAllowed === direction) {
+      // One wheel burst may fire at most one fetch. Consume the allowance before
+      // navigating so the remaining events in the same burst are ignored.
+      this.wheelBurstAllowed = null;
+      this.runScrollNavigation(direction);
+    }
   };
   private readonly handleTouchStart = (event: TouchEvent): void => {
     const enabled = this.options.navigation().scrollGestures?.();

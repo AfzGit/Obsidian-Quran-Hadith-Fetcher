@@ -45,7 +45,7 @@ export interface TafsirOfflineTargetSelection {
   readonly tafsirLabel: string;
 }
 
-interface RequiredItem { readonly id: string; readonly fallbackLabel: string; }
+interface RequiredItem { readonly id: string; readonly fallbackLabel: string; readonly alternativeIds?: readonly string[]; }
 
 function buildTarget(
   kind: ProviderKind, providerId: string, selectionLabel: string, required: readonly RequiredItem[],
@@ -60,13 +60,18 @@ function buildTarget(
   const seen = new Set<string>();
   const items: ProviderOfflineItem[] = [];
   for (const requirement of required) {
-    if (seen.has(requirement.id)) continue;
-    seen.add(requirement.id);
-    const definition = definitions.get(requirement.id);
-    const installedRecord = installedMap.get(requirement.id);
+    const ids = [requirement.id, ...(requirement.alternativeIds ?? [])]
+      .filter((id, index, all) => Boolean(id) && all.indexOf(id) === index);
+    const installedRecord = ids.map(id => installedMap.get(id)).find((item): item is InstalledOfflineDatabase => item !== undefined);
+    const definition = installedRecord
+      ? definitions.get(installedRecord.id)
+      : ids.map(id => definitions.get(id)).find((item): item is OfflineDatabaseDefinition => item !== undefined);
+    const itemId = installedRecord?.id ?? definition?.id ?? requirement.id;
+    if (seen.has(itemId)) continue;
+    seen.add(itemId);
     const downloadable = definition && definition.parts.length > 0 ? definition : undefined;
     items.push({
-      id: requirement.id,
+      id: itemId,
       label: definition?.label ?? installedRecord?.label ?? requirement.fallbackLabel,
       installed: Boolean(installedRecord),
       ...(downloadable ? { definition: downloadable } : {}),
@@ -102,7 +107,10 @@ export function buildQuranProviderOfflineTarget(
       required = [{ ...translation, id: `quranenc:${selection.translationId}` }, { id: 'quranenc:arabic', fallbackLabel: 'Quran Arabic database' }];
       break;
     case 'quranpedia':
-      required = [{ ...translation, id: `quranpedia:translation-${selection.translationId}` }, { id: 'quranpedia:core', fallbackLabel: 'Quranpedia — Core Database' }];
+      required = [
+        { ...translation, id: `quranpedia:translation-${selection.translationId}` },
+        { id: 'quranpedia:core', alternativeIds: ['quranpedia:complete'], fallbackLabel: 'Quranpedia — Core Database' },
+      ];
       break;
     case 'tanzil': {
       const style = isTanzilQuranTextId(selection.tanzilQuranText) ? selection.tanzilQuranText : DEFAULT_TANZIL_QURAN_TEXT;

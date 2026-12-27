@@ -1,19 +1,17 @@
 import { isAsciiText } from './arabic';
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ':'ا', 'أ':'ا', 'إ':'ا', 'آ':'ا', '\u0649':'\u064A', '\u06CC':'\u064A', '\u06C1':'\u0647' };
-const SALUTATION_PROBE_MARKS = /[\u064B-\u065F\u0670\u0640]/g;
-const SALUTATION_PROBE_FOLDS = /[\u0649\u06CC\u06C1]/g;
 const SALUTATION_TRIGGER = /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|ﷺ|QHFBLESSINGTOKEN/iu;
-const SALUTATION_WORK_TRIGGER = /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|QHFBLESSINGTOKEN/iu;
+const SALUTATION_WORK_TRIGGER = /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|ﷺ|QHFBLESSINGTOKEN/iu;
 const ASCII_EXCEPT_BLESSING = /^[^\u0080-\ufdf9\ufdfb-\uFFFF]*$/;
 const isAsciiExceptBlessing = (text: string): boolean => ASCII_EXCEPT_BLESSING.test(text);
-function probeSalutationText(text: string): string {
-  return text.replace(SALUTATION_PROBE_MARKS, '').replace(SALUTATION_PROBE_FOLDS, character => ARABIC_CANONICAL_MAP[character] ?? character);
-}
 const ARABIC_TOKEN_FOLD: Record<string, string> = { ...ARABIC_CANONICAL_MAP, 'ـ': '' };
 for (const [from, to] of [[0x064b, 0x065f], [0x0670, 0x0670], [0x06d6, 0x06ed], [0x08d4, 0x08ff]]) {
   for (let code = from!; code <= to!; code++) ARABIC_TOKEN_FOLD[String.fromCharCode(code)] = '';
 }
 const ARABIC_TOKEN_STRIP = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FFـ\u0649\u06CC\u06C1ٱأإآ]/gu;
+function probeSalutationText(text: string): string {
+  return text.replace(ARABIC_TOKEN_STRIP, character => ARABIC_TOKEN_FOLD[character] ?? '');
+}
 const ARABIC_TOKEN_EDGE_TRIM = /^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu;
 const arabicTokenCache = new Map<string, string>();
 const ARABIC_TOKEN_CACHE_LIMIT = 4096;
@@ -83,15 +81,20 @@ export function normalizeBlessing(text: string): string {
   out = out.replace(/\(\s*ﷺ\s*\)/gu, '(ﷺ)');
   return restoreBlessings(out, protectedValue.tokens);
 } const BARE_ENGLISH_PATTERNS: Array<[RegExp, 'BARE' | 'SPACE']> = [
-  [/\bmay\s+peace\s+and\s+blessings\s+be\s+upon\s+him\b/giu, 'BARE'], [/[,]\s*may\s+peace\s+and\s+blessing\s+be\s+upon\s+him\s*,?/giu, 'SPACE'],
-  [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him\b/giu, 'BARE'], [/,\s*peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*,/giu, 'SPACE'],
-  [/,\s*may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*,/giu, 'SPACE'], [/^,\s*may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
-  [/(?:,\s+|\s+)may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/giu, 'SPACE'],
+  [/\bmay\s+peace\s+and\s+blessings\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'], [/[,]\s*may\s+peace\s+and\s+blessing\s+be\s+upon\s+him\s*,?/giu, 'SPACE'],
+  [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'],
+  [/^may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+  [/^peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+  [/,\s*peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
+  [/,\s*may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
+  [/^,\s*may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
+  [/^may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+  [/(?:,\s+|\s+)may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
 ]; const PARENTHESIZED_ENGLISH_PATTERNS: RegExp[] = [
   /\(\s*(?:may\s+)?peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*\)/giu, /\(\s*(?:may\s+)?(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace\s*\)/giu,
 ]; const ENGLISH_PATTERNS: RegExp[] = [
-  /\b(?:S\.\s*A\.\s*W\.\s*S\.?|S\.\s*A\.\s*W\.?|P\.\s*B\.\s*U\.\s*H\.?|may\s+peace\s+be\s+upon\s+him|peace\s+and\s+blessings\s+be\s+upon\s+him|peace\s+be\s+upon\s+him)(?=$|[^\p{L}])/giu,
-  /\b(?:S\s+A\s+W(?:\s+S)?|SAWS|SAW|P\s+B\s+U\s+H|PBUH)(?=$|[^\p{L}])/gu,
+  /\b(?:S\.\s*A\.\s*W\.\s*S\.?|S\.\s*A\.\s*W\.?|P\.\s*B\.\s*U\.\s*H\.?|may\s+peace\s+be\s+upon\s+him|peace\s+and\s+blessings\s+be\s+upon\s+him|peace\s+be\s+upon\s+him)(?=$|[^\p{L}\p{M}])/giu,
+  /\b(?:S\s+A\s+W(?:\s+S)?|SAWS|SAW|P\s+B\s+U\s+H|PBUH)(?=$|[^\p{L}\p{M}])/gu,
 ];
 export interface ReplacementRule { id: string; language: 'en'; title: string; description: string; from: string; to: string; enabled: boolean; caseSensitive: boolean; }
 export const DEFAULT_REPLACEMENT_RULES: ReplacementRule[] = [
@@ -139,7 +142,7 @@ export function parseCustomReplacementRulesJson(raw: string): ReplacementRule[] 
   if (!rules.length) throw new Error('No valid custom conversions were found in the JSON file.');
   return rules;
 } function isWordCharacter(value: string | undefined): boolean {
-  return value !== undefined && /[\p{L}\p{N}_]/u.test(value);
+  return value !== undefined && /[\p{L}\p{M}\p{N}_]/u.test(value);
 }
 function lowercaseSearchCharacter(character: string): string {
   const simple = character.toLowerCase();
@@ -242,7 +245,7 @@ export function convertToRomanEnglish(text: string): string {
     runStart = index;
   }
   return output + normalized.slice(runStart);
-} const STANDALONE_RA_PATTERN = /(^|[^A-Za-z0-9])R\.?A\.?(?![.\p{L}\p{N}])/giu;
+} const STANDALONE_RA_PATTERN = /(^|[^\p{L}\p{M}\p{N}])R\.?A\.?(?![.\p{L}\p{M}\p{N}])/giu;
 const RA_ENGLISH_PATTERNS: readonly [RegExp,string][] = [
   [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him(?:\s*,)?/giu, ' رضي اللّه عنه'],
   [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her(?:\s*,)?/giu, ' رضي اللّه عنها'],
@@ -358,7 +361,7 @@ export function applyEnglishReplacements(text: string, rules: readonly Replaceme
   for (const entry of plan.entries) {
     const { rule } = entry;
     if (entry.special) {
-      const next = out.replace(/(^|[^\p{L}\p{N}_])Ay(?:a|â)t(?=$|[^\p{L}\p{N}_])/giu, (_match, prefix: string) => `${prefix}${rule.to}`);
+      const next = out.replace(/(^|[^\p{L}\p{M}\p{N}_])Ay(?:a|â)t(?=$|[^\p{L}\p{M}\p{N}_])/giu, (_match, prefix: string) => `${prefix}${rule.to}`);
       if (next !== out) { out = next; resetLower(); }
       continue;
     }

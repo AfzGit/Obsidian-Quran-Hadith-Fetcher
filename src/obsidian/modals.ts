@@ -158,14 +158,19 @@ const FETCH_PHASE_DETAILS:Readonly<Record<FetchPhase,string>>={
   fetching:'Requesting the selected source.',downloading:'This provider downloads the whole book the first time.',
   installing:'Saving the published dataset for offline use.',formatting:'Preparing the preview.', };
 export class OptionsModal extends PluginModal {
+  private fetching=false;
+  private cancelOnClose=true;
   constructor(
     app:App, private readonly initial:OutputOptions, private readonly capabilities:{
       arabic:boolean;english:boolean;grading:boolean;quran?:boolean;quranFootnotes?:boolean;tafsir?:boolean;
       traditionalHadithTerms?:boolean;translationLanguage?:string;debugMode?:boolean; selectedTranslation?:()=>string|undefined|Promise<string|undefined>;
       selectedTafsir?:()=>string|undefined|Promise<string|undefined>;
     }, private readonly onSubmit:(options:OutputOptions,onProgress:FetchProgressReporter)=>void|Promise<void>,
-    private readonly onBack?:()=>void, ){super(app);}
+    private readonly onBack?:()=>void, private readonly onCancel?:()=>void, ){super(app);}
+  /** Suppress the close-time cancel hook when the plugin replaces this modal with a preview. */
+  suppressCancel():void { this.cancelOnClose=false; }
   override onOpen(){
+    this.fetching=false; this.cancelOnClose=true;
     this.prepare('Output options'); const opts:OutputOptions={...this.initial};
     const make=(name:'arabic'|'english'|'grading'|'link'|'quranFootnotes'|'tafsir'|'debugText',label:string,enabled:boolean,description?:string)=>{
       const setting=createSetting(this.contentEl,label,{icon:OUTPUT_OPTION_ICONS[name],...(description ? {desc:description} : {})});
@@ -195,9 +200,11 @@ export class OptionsModal extends PluginModal {
       submit.createSpan({text:` ${FETCH_PHASE_LABELS[phase]}`}).addClass('qhf-fetching-label'); status.setText(detail ?? FETCH_PHASE_DETAILS[phase]);
     };
     const submitOptions=async()=>{
-      if(fetching)return; fetching=true; submit.disabled=true; submit.setAttribute('aria-busy','true'); setPhase('fetching');
-      try{ await this.onSubmit(opts,setPhase); }
+      if(fetching)return; fetching=true; this.fetching=true; submit.disabled=true; submit.setAttribute('aria-busy','true'); setPhase('fetching');
+      const snapshot={...opts};
+      try{ await this.onSubmit(snapshot,setPhase); }
       finally{
+        this.fetching=false;
         if(submit.isConnected){
           submit.disabled=false; submit.removeAttribute('aria-busy'); submit.empty(); setButtonIcon(submit,'download'); submit.createSpan({text:'Fetch'}); status.empty(); this.close(); }
       }
@@ -205,6 +212,12 @@ export class OptionsModal extends PluginModal {
     this.contentEl.addEventListener('keydown',e=>{
       if(e.key==='Enter'&&isEnterSubmitTarget(e)){ e.preventDefault(); e.stopPropagation(); void submitOptions(); }
     },true); window.setTimeout(()=>submit.focus(),0); }
+  override onClose():void{
+    const cancel=this.cancelOnClose && this.fetching;
+    this.fetching=false;
+    super.onClose();
+    if(cancel) this.onCancel?.();
+  }
 }
 export interface AllInOneProviderOption { id:string; name:string; }
 export interface AllInOneProviderState {
@@ -242,6 +255,7 @@ export class AllInOneModal extends PluginModal {
   private quranPane!:HTMLElement; private hadithPane!:HTMLElement; private surahSelect!:HTMLSelectElement; private ayahInput!:HTMLInputElement;
   private collectionSelect!:HTMLSelectElement; private referenceInput!:HTMLInputElement;
   private readonly providerReference:ProviderReferenceState={toggle:false,userChanged:false}; private errorEl!:HTMLElement;
+  private submitting=false; private closed=false; private cancelOnClose=true;
   constructor(app:App,private readonly config:AllInOneOptions){
     super(app); this.tab=config.initialTab; this.quranOptions={...config.quranOptions}; this.hadithOptions={...config.hadithOptions}; this.collections=config.collections;
     this.hadithArabicAvailable=config.hadithArabicAvailable; this.hadithGradingAvailable=config.hadithGradingAvailable;
@@ -252,7 +266,10 @@ export class AllInOneModal extends PluginModal {
     this.hadithLanguage=config.hadithLanguage ?? 'en'; this.hadithTranslation=config.hadithTranslation ?? '';
     this.tafsirProvider=config.tafsirProvider; this.tafsirId=config.tafsirId; this.tafsirLanguage=config.tafsirLanguage;
     this.quranFootnotesAvailable=config.quranFootnotesAvailable; this.debugMode=config.debugMode; }
+  /** Suppress the close-time cancel hook when the plugin replaces this modal. */
+  suppressCancel():void { this.cancelOnClose=false; }
   override onOpen():void{
+    this.closed=false; this.submitting=false; this.cancelOnClose=true;
     this.prepare('All-in-one fetcher'); this.modalEl.addClass('qhf-all-in-one-modal');
     const tabs=this.contentEl.createDiv({cls:'qhf-tabs'}); const quranTab=createButton(tabs,'Quran','book-open',undefined,{cls:'qhf-tab'});
     const hadithTab=createButton(tabs,'Hadith','library',undefined,{cls:'qhf-tab'}); this.quranPane=this.contentEl.createDiv({cls:'qhf-tab-pane'});
@@ -260,9 +277,9 @@ export class AllInOneModal extends PluginModal {
     const syncTabs=()=>{
       quranTab.toggleClass('qhf-tab-active',this.tab==='quran'); hadithTab.toggleClass('qhf-tab-active',this.tab==='hadith');
       this.quranPane.toggleClass('qhf-tab-pane-hidden',this.tab!=='quran'); this.hadithPane.toggleClass('qhf-tab-pane-hidden',this.tab!=='hadith');
-    }; quranTab.onclick=()=>{this.tab='quran';syncTabs();}; hadithTab.onclick=()=>{this.tab='hadith';syncTabs();}; syncTabs();
+    }; quranTab.onclick=()=>{if(this.submitting)return;this.tab='quran';syncTabs();}; hadithTab.onclick=()=>{if(this.submitting)return;this.tab='hadith';syncTabs();}; syncTabs();
     this.errorEl=this.contentEl.createDiv({cls:'qhf-input-error'}); const row=modalActions(this.contentEl);
-    createButton(row,'Cancel','x',()=>{this.close();this.config.onCancel();}); const submit=createButton(row,'Fetch','download',undefined,{cta:true});
+    createButton(row,'Cancel','x',()=>{this.close();}); const submit=createButton(row,'Fetch','download',undefined,{cta:true});
     submit.onclick=()=>{void this.submit(submit);};
     this.contentEl.addEventListener('keydown',event=>{
       if(event.key==='Enter'&&isEnterSubmitTarget(event)){event.preventDefault();event.stopPropagation();void this.submit(submit);}
@@ -291,9 +308,10 @@ export class AllInOneModal extends PluginModal {
     }
   }
   private async changeQuranTranslation(translation:TranslationDefinition):Promise<void>{
+    if(this.submitting || this.closed) return;
     this.errorEl?.empty(); this.quranLanguage=translation.language; this.quranTranslation=translation.id;
     try{ await this.config.onQuranTranslationChange?.(translation.language,translation.id); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
+    catch(error){ if(!this.closed) this.errorEl?.setText(errorText(error,'Could not change the Quran translation.')); }
   }
   private renderHadithPane():void{
     const elements=buildHadithPane({
@@ -322,19 +340,21 @@ export class AllInOneModal extends PluginModal {
     }
   }
   private async changeHadithTranslation(translation:TranslationDefinition):Promise<void>{
+    if(this.submitting || this.closed) return;
     this.errorEl?.empty(); this.hadithLanguage=translation.language; this.hadithTranslation=translation.id;
     try{ await this.config.onHadithTranslationChange?.(translation.language,translation.id); }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Hadith translation.')); }
+    catch(error){ if(!this.closed) this.errorEl?.setText(errorText(error,'Could not change the Hadith translation.')); }
   }
   private async changeTafsirProvider(id:string):Promise<void>{
+    if(this.submitting || this.closed) return;
     const token=++this.tafsirProviderToken; this.errorEl?.empty();
     try{
       const selection=await this.config.onTafsirProviderChange?.(id);
-      if(token!==this.tafsirProviderToken) return; this.tafsirProvider=id;
+      if(token!==this.tafsirProviderToken || this.closed || this.submitting) return; this.tafsirProvider=id;
       if(selection){ this.tafsirId=selection.tafsirId; this.tafsirLanguage=selection.tafsirLanguage; }
       this.renderQuranPane();
     }catch(error){
-      if(token!==this.tafsirProviderToken) return; this.errorEl?.setText(errorText(error,'Could not change the Tafsir provider.')); }
+      if(token!==this.tafsirProviderToken || this.closed || this.submitting) return; this.errorEl?.setText(errorText(error,'Could not change the Tafsir provider.')); }
   }
   private async loadTafsirOptions(bookSelect:HTMLSelectElement,languageSelect:HTMLSelectElement):Promise<void>{
     const providerId=this.tafsirProvider; const token=++this.tafsirLanguageToken;
@@ -346,15 +366,17 @@ export class AllInOneModal extends PluginModal {
       if(token===this.tafsirLanguageToken && bookSelect.isConnected && languageSelect.isConnected) setTafsirSelectorsUnavailable(bookSelect,languageSelect); }
   }
   private async changeTafsirLanguage(id:string,language:string):Promise<void>{
+    if(this.submitting || this.closed) return;
     this.errorEl?.empty();
-    try{ await this.config.onTafsirChange?.(id,language); this.tafsirId=id; this.tafsirLanguage=language; }
-    catch(error){ this.errorEl?.setText(errorText(error,'Could not change the Tafsir language.')); }
+    try{ await this.config.onTafsirChange?.(id,language); if(this.submitting || this.closed) return; this.tafsirId=id; this.tafsirLanguage=language; }
+    catch(error){ if(!this.closed && !this.submitting) this.errorEl?.setText(errorText(error,'Could not change the Tafsir language.')); }
   }
   private async changeProvider(kind:'quran'|'hadith',id:string):Promise<void>{
+    if(this.submitting || this.closed) return;
     const token=kind==='quran' ? ++this.quranProviderToken : ++this.hadithProviderToken; const current=()=>kind==='quran' ? this.quranProviderToken : this.hadithProviderToken;
     try{
       const state=await this.config.onProviderChange?.(kind,id);
-      if(token!==current()) return;
+      if(token!==current() || this.closed || this.submitting) return;
       if(state?.collections) this.collections=state.collections;
       if(typeof state?.hadithArabicAvailable==='boolean') this.hadithArabicAvailable=state.hadithArabicAvailable;
       if(typeof state?.hadithGradingAvailable==='boolean') this.hadithGradingAvailable=state.hadithGradingAvailable;
@@ -374,28 +396,38 @@ export class AllInOneModal extends PluginModal {
         if(typeof state?.hadithTranslation==='string') this.hadithTranslation=state.hadithTranslation;
         this.renderHadithPane(); }
     }catch(error){
-      if(token!==current()) return; this.errorEl?.setText(errorText(error,'Could not change the provider.')); }
+      if(token!==current() || this.closed || this.submitting) return; this.errorEl?.setText(errorText(error,'Could not change the provider.')); }
   }
   private async submit(button:HTMLButtonElement):Promise<void>{
-    this.errorEl.empty(); button.disabled=true;
+    if(this.submitting || this.closed) return;
+    this.submitting=true; this.errorEl.empty(); button.disabled=true;
     try{
       if(this.tab==='quran'){
         const reference=parseQuranReference(`${this.surahSelect.value}:${normalizeRangeInput(this.ayahInput.value)}`);
         if(!reference){this.errorEl.setText('Enter a valid Ayah number or range.');return;}
         await this.config.onSaveState?.({tab:'quran',surah:Number(this.surahSelect.value),ayah:this.ayahInput.value,book:this.collectionSelect?.value ?? '',reference:this.referenceInput?.value ?? '1'});
-        await this.config.onFetchQuran(reference,this.quranOptions);
+        if(this.closed) return;
+        await this.config.onFetchQuran(reference,{...this.quranOptions});
       }else{
         const collection=this.collections.find(item=>item.id===this.collectionSelect.value);
         if(!collection){this.errorEl.setText('Select a Hadith book.');return;}
         const references=parseHadithReferences(`${collection.id}:${normalizeRangeInput(this.referenceInput.value).toLowerCase()}`)?.map(reference=>this.providerReference.toggle ? {...reference,referenceSystem:'provider' as const} : reference);
         if(!references){this.errorEl.setText('Enter a valid Hadith reference or range.');return;}
         await this.config.onSaveState?.({tab:'hadith',surah:Number(this.surahSelect?.value ?? 1),ayah:this.ayahInput?.value ?? '1',book:collection.id,reference:this.referenceInput.value});
-        await this.config.onFetchHadith(collection,references,this.hadithOptions,this.providerReference.toggle); }
-      this.close();
-    }catch(error){ this.errorEl.setText(errorText(error,'Could not fetch the selected reference.')); }
-    finally{ button.disabled=false; }
+        if(this.closed) return;
+        await this.config.onFetchHadith(collection,references,{...this.hadithOptions},this.providerReference.toggle); }
+      if(this.closed) return;
+      this.cancelOnClose=false; this.close();
+    }catch(error){ if(!this.closed) this.errorEl.setText(errorText(error,'Could not fetch the selected reference.')); }
+    finally{ this.submitting=false; if(!this.closed) button.disabled=false; }
   }
-  override onClose():void{ this.modalEl.removeClass('qhf-all-in-one-modal'); super.onClose(); }
+  override onClose():void{
+    const cancel=this.cancelOnClose;
+    this.closed=true; this.cancelOnClose=false;
+    this.modalEl.removeClass('qhf-all-in-one-modal');
+    super.onClose();
+    if(cancel) this.config.onCancel();
+  }
 }
 export class ReplacementRuleModal extends PluginModal {
   constructor(
@@ -444,6 +476,8 @@ export interface PreviewNavigation {
   rawCallouts?:ReadonlyMap<string,string>;
   /** When true, rendered callouts show their raw provider-text tooltip and raw-copy option. */
   debugMode?:boolean;
+  /** Called when the preview modal closes so in-flight navigation fetches can be cancelled. */
+  onCancel?:()=>void;
 }
 /** A destination that can display fetched Markdown and update its navigation. */
 export interface PreviewTarget {
@@ -455,35 +489,45 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   private renderComponent=new Component(); private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[];
   private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[]; private sectionsMode=false;
   private sectionsReady=false; private lastSectionJoined=''; private renderGeneration=0; private markdown:string;
+  private closed=false; private cancelOnClose=true;
   private navigation:PreviewNavigation={}; private currentReference='';
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.navigation,
     onNavigate:direction=>{ this.pendingScroll=direction==='previous'?'top':'bottom'; },
   });
   private readonly renderQueue=new CoalescingRenderQueue(
-    ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()), error=>console.warn('[Quran Hadith Fetcher] Preview render failed.',error),150);
-  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly copyBehavior:CopyBehavior='default', onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void){
+    ()=>this.renderMarkdown().then(()=>this.applyPendingScroll()), error=>{ if(!this.closed) console.warn('[Quran Hadith Fetcher] Preview render failed.',error); },150);
+  constructor(app:App, markdown:string, private readonly onInsert:(markdown:string)=>void, private readonly copyBehavior:CopyBehavior='default', onBack?:()=>void, onPrevious?:()=>void, onNext?:()=>void, onDecreaseRange?:()=>void, onIncreaseRange?:()=>void, onGoTo?:(reference:string)=>void, private readonly onCancel?:()=>void){
     super(app); this.markdown=markdown; this.navigation={onBack,onPrevious,onNext,onDecreaseRange,onIncreaseRange,onGoTo}; }
+  /** Suppress the close-time cancel hook when the plugin replaces this modal. */
+  suppressCancel():void{ this.cancelOnClose=false; }
   setMarkdown(markdown:string):void{
+    if(this.closed) return;
     if(markdown===this.markdown){ if(this.preview) this.preview.textarea.value=markdown; return; }
     this.markdown=markdown; this.lastSectionJoined=markdown; this.clearSectionState();
     if(this.preview) this.preview.textarea.value=markdown;
     if(this.renderedView){
-      this.sectionsReady=false; void this.renderQueue.request().then(()=>{ if(this.markdown===markdown) this.sectionsReady=true; });
+      this.sectionsReady=false; const value=markdown;
+      void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===value) this.sectionsReady=true; });
     }else this.applyPendingScroll(); }
   /** Incremental path for streamed results: render only sections whose text changed. */
   setSections(sections:readonly string[]):void{
-    if(!this.preview) return; const parts=[...sections]; const joined=parts.filter(Boolean).join('\n\n'); const edited=this.lastSectionJoined!==this.markdown;
+    if(this.closed || !this.preview) return; const parts=[...sections]; const joined=parts.filter(Boolean).join('\n\n'); const edited=this.lastSectionJoined!==this.markdown;
     this.markdown=joined; this.preview.textarea.value=joined; this.lastSectionJoined=joined;
     if(edited||!this.renderedView||!this.preview.renderedEl||!this.sectionsReady){
       this.clearSectionState(); this.sectionsReady=false;
-      if(this.renderedView) void this.renderQueue.request().then(()=>{ if(this.markdown===joined) this.sectionsReady=true; }); return; }
+      if(this.renderedView){
+        const value=joined;
+        void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===value) this.sectionsReady=true; });
+      }
+      return; }
     if(!this.sectionsMode){ clearPreviewRendered(this.preview.renderedEl); this.sectionsMode=true; }
     this.syncSections(parts); }
   private clearSectionState():void{
     for(const component of this.sectionComponents) component.unload();
     this.sectionEls=[]; this.sectionValues=[]; this.sectionComponents=[]; this.sectionChains=[]; this.sectionsMode=false; }
   private syncSections(parts:readonly string[]):void{
+    if(this.closed) return;
     const root=this.preview?.renderedEl;
     if(!root) return;
     while(this.sectionEls.length<parts.length){
@@ -494,36 +538,49 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   private queueSection(index:number,markdown:string):void{
     this.sectionValues[index]=markdown;
     const run=async():Promise<void>=>{
-      if(this.sectionValues[index]!==markdown) return; const element=this.sectionEls[index];
+      if(this.closed || this.sectionValues[index]!==markdown) return; const element=this.sectionEls[index];
       if(!element) return; element.empty(); const previous=this.sectionComponents[index];
       if(!markdown){ previous?.unload(); this.sectionComponents[index]=new Component(); return; }
-      const component=new Component(); component.load(); this.sectionComponents[index]=component; await MarkdownRenderer.render(this.app,markdown,element,'',component);
-      if(this.sectionComponents[index]!==component) component.unload();
-      else { previous?.unload(); updatePreviewCalloutTooltips(element,markdown,this.navigation); }
+      previous?.unload();
+      const component=new Component(); component.load(); this.sectionComponents[index]=component;
+      try{
+        await MarkdownRenderer.render(this.app,markdown,element,'',component);
+        if(this.closed || this.sectionComponents[index]!==component || this.sectionValues[index]!==markdown || this.sectionEls[index]!==element) return;
+        updatePreviewCalloutTooltips(element,markdown,this.navigation);
+      }finally{
+        if(this.closed || this.sectionComponents[index]!==component || this.sectionValues[index]!==markdown || this.sectionEls[index]!==element){
+          component.unload();
+          if(!this.closed && this.sectionComponents[index]===component) this.sectionComponents[index]=new Component();
+        }
+      }
     };
     this.sectionChains[index]=(this.sectionChains[index]??Promise.resolve()).then(run)
-      .catch(error=>console.warn('[Quran Hadith Fetcher] Preview section render failed.',error)); }
+      .catch(error=>{ if(!this.closed) console.warn('[Quran Hadith Fetcher] Preview section render failed.',error); }); }
   private async renderMarkdown():Promise<void>{
-    if(!this.preview || !this.renderedView) return;
+    if(this.closed || !this.preview || !this.renderedView) return;
     // The textarea is the editable source of truth; read it at render time.
     if(this.preview.textarea) this.markdown=this.preview.textarea.value; const markdown=this.markdown;
     const generation=++this.renderGeneration; this.clearSectionState(); clearPreviewRendered(this.preview.renderedEl);
     // Rotate the component so repeated renders do not accumulate Markdown children.
-    const previous=this.renderComponent; this.renderComponent=new Component(); this.renderComponent.load();
-    await MarkdownRenderer.render(this.app,markdown,this.preview.renderedEl,'',this.renderComponent); previous.unload();
-    if(generation!==this.renderGeneration) return;
+    const previous=this.renderComponent; const component=new Component(); this.renderComponent=component; component.load();
+    try{ await MarkdownRenderer.render(this.app,markdown,this.preview.renderedEl,'',component); }
+    finally{ previous.unload(); }
+    if(this.closed || generation!==this.renderGeneration || !this.preview) return;
     updatePreviewCalloutTooltips(this.preview.renderedEl,markdown,this.navigation); }
   private async setRenderedView(value:boolean):Promise<void>{
+    if(this.closed) return;
     const ratio=this.capturePreviewRatio(); const generation=++this.viewGeneration; this.renderedView=value; this.preview?.textarea.toggleClass('qhf-hidden',value);
     this.preview?.renderedEl.toggleClass('qhf-hidden',!value);
     if(value){
       this.sectionsReady=false; const markdown=this.markdown; await this.renderQueue.request();
-      if(this.markdown===markdown) this.sectionsReady=true;
-    }else this.sectionsReady=false; this.restorePreviewRatio(ratio,generation); }
+      if(!this.closed && this.markdown===markdown) this.sectionsReady=true;
+    }else this.sectionsReady=false; if(!this.closed) this.restorePreviewRatio(ratio,generation); }
   private applyPendingScroll():void{
+    if(this.closed) return;
     const position=this.pendingScroll;
     if(!position) return; this.pendingScroll=null;
     window.requestAnimationFrame(()=>{
+      if(this.closed) return;
       const target=this.currentScrollElement();
       if(target) target.scrollTop=position==='top' ? 0 : target.scrollHeight;
     }); }
@@ -534,10 +591,11 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   private restorePreviewRatio(ratio:number|undefined,generation:number):void{
     if(ratio===undefined) return;
     window.requestAnimationFrame(()=>{
-      if(generation!==this.viewGeneration) return; const target=this.currentScrollElement();
+      if(this.closed || generation!==this.viewGeneration) return; const target=this.currentScrollElement();
       if(target) target.scrollTop=scrollTopForRatio(ratio,target.scrollHeight,target.clientHeight);
     }); }
   setNavigation(navigation:PreviewNavigation):void{
+    if(this.closed) return;
     this.navigation={...navigation}; this.currentReference=navigation.currentReference ?? '';
     if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation();
     if(this.preview && this.renderedView) updatePreviewCalloutTooltips(this.preview.renderedEl,this.preview.textarea.value,this.navigation); }
@@ -558,6 +616,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   };
   private syncNavigation():void{ if(this.preview) syncPreviewNavigation(this.preview,this.navigation,false); }
   override onOpen():void{
+    this.closed=false; this.cancelOnClose=true;
     this.prepare('Preview'); this.renderComponent.load(); this.modalEl.addClass('qhf-preview-modal'); const toggleRow=this.contentEl.createDiv({cls:'qhf-preview-toggle-row'});
     createRenderedViewToggle(toggleRow,this.renderedView,value=>{void this.setRenderedView(value);});
     const copyText=async(clean:boolean,closeAfterCopy:boolean):Promise<void>=>{
@@ -574,9 +633,10 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
       : 'Copy and close. Right-click to copy without closing the preview.';
     const preview=createPreviewSection({
       parent:this.contentEl, rows:30, value:this.markdown, goToValue:this.currentReference, onInput:textarea=>{
+        if(this.closed) return;
         this.markdown=textarea.value; this.sectionsReady=false;
         if(this.renderedView){
-          const value=this.markdown; void this.renderQueue.request().then(()=>{ if(this.markdown===value) this.sectionsReady=true; }); }
+          const value=this.markdown; void this.renderQueue.request().then(()=>{ if(!this.closed && this.markdown===value) this.sectionsReady=true; }); }
       }, handlers:{
         onGoTo:value=>{ if(!this.navigation.onGoTo) return; this.pendingScroll='top'; this.navigation.onGoTo(value); },
         onPrevious:()=>{ if(!this.navigation.onPrevious) return; this.pendingScroll='bottom'; this.navigation.onPrevious(); },
@@ -586,21 +646,29 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
         getDecreaseBy5:()=>this.navigation.onDecreaseRangeBy5 ? ()=>{this.navigation.onDecreaseRangeBy5?.();} : undefined,
         getIncreaseBy5:()=>this.navigation.onIncreaseRangeBy5 ? ()=>{this.navigation.onIncreaseRangeBy5?.();} : undefined,
         onBack:this.navigation.onBack ? ()=>{this.close();this.navigation.onBack?.();} : undefined, onCopy:action=>{void copyText(action.clean,!action.fromContextMenu);},
-        onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.close(); this.onInsert(value); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
+        onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.onInsert(value); this.close(); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
       }, }); this.preview=preview;
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
     this.previewGestures.attach(preview.textarea,preview.renderedEl);
     this.syncNavigation();
     if(this.renderedView) void this.setRenderedView(true);
     // Re-assert focus on the primary action after the modal has settled.
-    const focusInsertButton=()=>{ preview.textarea.blur(); preview.insertButton.focus({preventScroll:true}); };
-    window.requestAnimationFrame(()=>{ focusInsertButton(); window.requestAnimationFrame(focusInsertButton); }); window.setTimeout(focusInsertButton,50); }
+    const focusInsertButton=()=>{ if(this.closed) return; preview.textarea.blur(); preview.insertButton.focus({preventScroll:true}); };
+    window.requestAnimationFrame(()=>{ if(this.closed) return; focusInsertButton(); window.requestAnimationFrame(focusInsertButton); }); window.setTimeout(focusInsertButton,50); }
   override onClose():void{
-    this.previewGestures.detach(); this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal'); super.onClose(); }
+    const cancel=!this.closed && this.cancelOnClose;
+    const cancelHook=this.navigation.onCancel ?? this.onCancel;
+    this.closed=true; this.cancelOnClose=false;
+    this.viewGeneration++; this.renderGeneration++; this.pendingScroll=null;
+    this.previewGestures.detach(); this.clearSectionState(); this.sectionsReady=false;
+    this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal');
+    super.onClose();
+    if(cancel) cancelHook?.();
+  }
 }
 export interface OfflineCollectionPromptOptions {
   providerName:string; date:string; collectionLabel:string; allCount:number; onDownloadRequested:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>;
-  onDownloadAll:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>; onComplete:()=>void; }
+  onDownloadAll:(signal:AbortSignal,onProgress:(message:string)=>void)=>Promise<void>; onComplete:()=>void; onCancel?:()=>void; }
 /** Offers to download one missing Sunnah.com collection or the complete snapshot. */
 export class OfflineCollectionPromptModal extends PluginModal {
   private readonly controller=new AbortController();
@@ -615,17 +683,25 @@ export class OfflineCollectionPromptModal extends PluginModal {
     const one=createButton(row,'Download requested book','download',()=>void this.run(()=>this.options.onDownloadRequested(this.controller.signal,message=>this.setStatus(message)),'Downloading the requested book…'),{cta:true});
     const all=createButton(row,'Download all books','download',()=>void this.run(()=>this.options.onDownloadAll(this.controller.signal,message=>this.setStatus(message)),`Downloading ${this.options.allCount} books…`));
     const no=createButton(row,'No','x',()=>{this.finished=true;this.close();}); this.buttons=[one,all,no]; window.setTimeout(()=>one.focus(),0); }
-  private setStatus(message:string):void{ this.statusEl.setText(message); }
+  private setStatus(message:string):void{ if(!this.controller.signal.aborted) this.statusEl.setText(message); }
   private async run(download:()=>Promise<void>,initialStatus:string):Promise<void>{
+    if(this.controller.signal.aborted) return;
     this.setStatus(initialStatus);
     for(const button of this.buttons)button.disabled=true;
     try{
-      await download(); this.finished=true; this.close(); this.options.onComplete();
+      await download();
+      if(this.controller.signal.aborted) return;
+      this.finished=true; this.close(); this.options.onComplete();
     }catch(error){
       if(this.controller.signal.aborted)return; this.setStatus(errorText(error,'The offline database could not be downloaded.'));
       for(const button of this.buttons)button.disabled=false; }
   }
-  override onClose():void{ if(!this.finished)this.controller.abort(); super.onClose(); }
+  override onClose():void{
+    const cancel=!this.finished;
+    if(cancel) this.controller.abort();
+    super.onClose();
+    if(cancel) this.options.onCancel?.();
+  }
 }
 export interface OfflineProgressNotice { notice:Notice; titleEl:HTMLElement; detailEl:HTMLElement; progressEl:HTMLProgressElement; }
 export function createOfflineProgressNotice(title:string,indeterminate=false):OfflineProgressNotice {
@@ -643,7 +719,7 @@ function offlineIconFor(definition:OfflineDatabaseDefinition):IconName {
   if(categories.includes('tafsir')) return 'book'; return 'database'; }
 export interface MissingHadithBookPromptOptions {
   bookLabel:string; sizeBytes?:number; onDownload:(signal:AbortSignal,onProgress:(progress:OfflineInstallProgress)=>void)=>Promise<InstalledOfflineDatabase>;
-  onComplete:()=>void; onDisablePrompt:()=>void; }
+  onComplete:()=>void; onDisablePrompt:()=>void; onCancel?:()=>void; }
 /** Offers to download a missing Hadith book when the online provider is unreachable. */
 export class MissingHadithBookPromptModal extends PluginModal {
   private readonly controller=new AbortController();
@@ -662,17 +738,26 @@ export class MissingHadithBookPromptModal extends PluginModal {
     const never=createButton(row,"Don't ask me again",'bell-off',()=>{this.finished=true;this.options.onDisablePrompt();this.close();}); this.buttons=[yes,no,never];
     window.setTimeout(()=>yes.focus(),0); }
   private async download():Promise<void>{
+    if(this.controller.signal.aborted) return;
     for(const button of this.buttons) button.disabled=true; this.progressEl.show(); this.statusEl.setText('Starting download…');
     try{
       await this.options.onDownload(this.controller.signal,progress=>{
+        if(this.controller.signal.aborted) return;
         this.progressEl.value=progressPercent(progress); this.statusEl.setText(progressText(progress));
-      }); this.finished=true; this.close(); this.options.onComplete();
+      });
+      if(this.controller.signal.aborted) return;
+      this.finished=true; this.close(); this.options.onComplete();
     }catch(error){
       if(this.controller.signal.aborted) return; this.statusEl.setText(errorText(error,'The book could not be downloaded.'));
       new Notice('Download failed. Try changing the Hadith provider in settings.',10000);
       for(const button of this.buttons) button.disabled=false; }
   }
-  override onClose():void{ if(!this.finished) this.controller.abort(); super.onClose(); }
+  override onClose():void{
+    const cancel=!this.finished;
+    if(cancel) this.controller.abort();
+    super.onClose();
+    if(cancel) this.options.onCancel?.();
+  }
 }
 export class ConfirmModal extends PluginModal {
   constructor(app:App,private readonly titleText:string,private readonly message:string,private readonly confirmText:string,private readonly onConfirm:()=>void){super(app);}

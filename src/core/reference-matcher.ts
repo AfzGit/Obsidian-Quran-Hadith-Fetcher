@@ -142,8 +142,14 @@ export function getSurahCanonicalIndex(config: ReferenceMatcherConfig): SurahCan
   const raw = new Set<string>();
   const keys = new Set<string>();
   for (const entry of config.surahs) {
-    if (entry.name) raw.add(entry.name);
-    if (entry.arabic) raw.add(entry.arabic);
+    if (entry.name) {
+      raw.add(entry.name);
+      raw.add(entry.name.toLocaleLowerCase('en-US'));
+    }
+    if (entry.arabic) {
+      raw.add(entry.arabic);
+      raw.add(entry.arabic.toLocaleLowerCase('en-US'));
+    }
     const nameKey = normalizeAliasKey(entry.name);
     if (nameKey) keys.add(nameKey);
     if (entry.arabic) {
@@ -167,7 +173,7 @@ export function regexMatchesSurahToken(regex: RegExp, token: string, config: Ref
     regex.lastIndex = 0;
     rawTested = true;
     if (regex.test(raw)) return true;
-  } else if (canonical.raw.has(raw)) {
+  } else if (canonical.raw.has(raw) || canonical.raw.has(raw.toLocaleLowerCase('en-US'))) {
     regex.lastIndex = 0;
     rawTested = true;
     if (regex.test(raw)) return true;

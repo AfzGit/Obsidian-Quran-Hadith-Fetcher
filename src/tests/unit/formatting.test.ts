@@ -489,3 +489,119 @@ test('Hadith range formatting renders each referenced hadith',()=>{
   assert.match(output,/EN1/);
   assert.match(output,/EN2/);
 });
+
+test('empty custom outer callout renders footnotes and tafsir without nested quote fragments',()=>{
+  const result:QuranResult={...q,
+    reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+    ayahs:[{
+      reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+      arabic:'AR',
+      translation:{id:'hilali-khan',language:'en',name:'Hilali-Khan',text:'Text[1]',providerId:'quran-unlocked'},
+      footnotes:[{number:1,text:'Note.'}],
+    }],
+    tafsir:{kind:'tafsir',reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},name:'Tafsir Ibn Kathir',language:'en',ayahs:[
+      {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Explanation.'},
+    ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}},
+  };
+  const options={arabic:true,english:true,grading:false,quranRangeBase:'line-by-line' as const,quranFootnotes:true,tafsir:true};
+  const out=formatQuran(result,{...DEFAULT_FORMATTING,callout:'custom',customCalloutType:''},options);
+  assert.doesNotMatch(out,/^>/m);
+  assert.equal(out.includes('>>'),false,out);
+  assert.match(out,/\nFootnotes:\n- \[1\]: Note\./);
+  assert.match(out,/\nTafsir Ibn Kathir, 2:255\nExplanation\./);
+  const whitespace=formatQuran(result,{...DEFAULT_FORMATTING,callout:'custom',customCalloutType:'   '},options);
+  assert.equal(whitespace,out);
+});
+
+test('alternate line-by-line separators appear only between rendered ayah chunks',()=>{
+  const sparse:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:258},ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR255'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},translation:{id:'t',language:'en',name:'T',text:'EN256',providerId:'p'}},
+    {reference:{kind:'quran',surah:2,startAyah:257,endAyah:257}},
+    {reference:{kind:'quran',surah:2,startAyah:258,endAyah:258}},
+  ]};
+  const both=formatQuran(sparse,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true});
+  assert.deepEqual(both.split('\n').slice(1),['> {AR255}','>','>','> {EN256}']);
+
+  const gaps:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:258},ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},arabic:'AR255'},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},translation:{id:'t',language:'en',name:'T',text:'EN256',providerId:'p'}},
+    {reference:{kind:'quran',surah:2,startAyah:257,endAyah:257},arabic:'AR257'},
+    {reference:{kind:'quran',surah:2,startAyah:258,endAyah:258},arabic:'AR258'},
+  ]};
+  const englishOnly=formatQuran(gaps,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true});
+  assert.deepEqual(englishOnly.split('\n').slice(1),['> {EN256}']);
+
+  const middleGap:QuranResult={...q,reference:{kind:'quran',surah:2,startAyah:255,endAyah:257},ayahs:[
+    {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},translation:{id:'t',language:'en',name:'T',text:'EN255',providerId:'p'}},
+    {reference:{kind:'quran',surah:2,startAyah:256,endAyah:256},arabic:'AR256'},
+    {reference:{kind:'quran',surah:2,startAyah:257,endAyah:257},translation:{id:'t',language:'en',name:'T',text:'EN257',providerId:'p'}},
+  ]};
+  const noDuplicates=formatQuran(middleGap,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',quranLineByLineAlternate:true});
+  assert.deepEqual(noDuplicates.split('\n').slice(1),['> {EN255}','>','>','> {EN257}']);
+});
+
+test('Quran multiline footnote and tafsir title text stay inside callouts',()=>{
+  const result:QuranResult={...q,
+    reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+    ayahs:[{
+      reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},
+      arabic:'AR',
+      translation:{id:'t',language:'en',name:'T',text:'Text[1]',providerId:'p'},
+      footnotes:[{number:1,text:'First line\nSecond line\n\nFourth'}],
+    }],
+    tafsir:{kind:'tafsir',reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},name:'Tafsir Ibn\nKathir',language:'en',ayahs:[
+      {reference:{kind:'quran',surah:2,startAyah:255,endAyah:255},text:'Line A\nLine B'},
+    ],source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'}},
+  };
+  const out=formatQuran(result,DEFAULT_FORMATTING,{arabic:true,english:true,grading:false,quranRangeBase:'line-by-line',quranFootnotes:true,tafsir:true});
+  for(const line of out.split('\n')) assert.ok(line.startsWith('>'),`Unquoted line ${JSON.stringify(line)} in ${JSON.stringify(out)}`);
+  assert.match(out,/>> - \[1\]: First line\n>> Second line\n>>\n>> Fourth/);
+  assert.match(out,/\[!Abstract\] Tafsir Ibn Kathir, 2:255\n>> Line A\n>>\n>> Line B/);
+});
+
+test('Hadith multiline grades stay inside callouts',()=>{
+  const graded:HadithResult={...h,grades:[
+    {id:'1',text:'Sahih\nline two',author:'Al\nBani'},
+    {id:'2',text:'Hasan',author:'X'},
+  ]};
+  const out=formatHadith(graded,DEFAULT_FORMATTING,{arabic:false,english:true,grading:true});
+  for(const line of out.split('\n')) assert.ok(line.startsWith('>'),`Unquoted line ${JSON.stringify(line)} in ${JSON.stringify(out)}`);
+  assert.match(out,/>   - Sahih\n> line two \(Al\n> Bani\)\n>   - Hasan \(X\)/);
+});
+
+test('Quran tafsir merges only contiguous repeated text and sorts ayahs',()=>{
+  const makeResult=(items:Array<{start:number;text:string}>):QuranResult=>({...q,tafsir:{
+    kind:'tafsir',reference:{kind:'quran',surah:2,startAyah:255,endAyah:257},name:'Tafsir Ibn Kathir',language:'en',
+    ayahs:items.map(item=>({reference:{kind:'quran',surah:2,startAyah:item.start,endAyah:item.start},text:item.text})),
+    source:{providerId:'tafsir-spa5k',providerName:'Tafsir API',sourceUrl:'https://example/tafsir',retrievedAt:'now'},
+  }});
+  const sparse=makeResult([{start:255,text:'Shared.'},{start:257,text:'Shared.'}]);
+  const sparseOut=formatQuran(sparse,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(sparseOut,/\[!Abstract\] Tafsir Ibn Kathir, 2:255\n>> Shared\./);
+  assert.match(sparseOut,/\[!Abstract\] Tafsir Ibn Kathir, 2:257\n>> Shared\./);
+  assert.doesNotMatch(sparseOut,/Tafsir Ibn Kathir, 2:255-257/);
+  assert.equal(sparseOut.match(/Shared\./g)?.length,2);
+
+  const outOfOrder=makeResult([{start:257,text:'Shared.'},{start:255,text:'Shared.'},{start:256,text:'Different.'}]);
+  const orderedOut=formatQuran(outOfOrder,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(orderedOut,/\[!Abstract\] Tafsir Ibn Kathir, 2:255\n>> Shared\./);
+  assert.match(orderedOut,/\[!Abstract\] Tafsir Ibn Kathir, 2:256\n>> Different\./);
+  assert.match(orderedOut,/\[!Abstract\] Tafsir Ibn Kathir, 2:257\n>> Shared\./);
+  assert.ok(orderedOut.indexOf('2:255')<orderedOut.indexOf('2:256'));
+  assert.ok(orderedOut.indexOf('2:256')<orderedOut.indexOf('2:257'));
+
+  const contiguous=makeResult([{start:257,text:'Shared.'},{start:255,text:'Shared.'},{start:256,text:'Shared.'}]);
+  const merged=formatQuran(contiguous,DEFAULT_FORMATTING,{arabic:false,english:true,grading:false,quranRangeBase:'line-by-line',tafsir:true});
+  assert.match(merged,/\[!Abstract\] Tafsir Ibn Kathir, 2:255-257\n>> Shared\./);
+  assert.equal(merged.match(/Shared\./g)?.length,1);
+});
+
+test('Quran and Hadith link destinations encode unsafe URL characters',()=>{
+  const url='https://example.com/a (b) c';
+  const encoded='https://example.com/a%20%28b%29%20c';
+  const qout=formatQuran({...q,source:{...q.source,sourceUrl:url}},DEFAULT_FORMATTING,{arabic:false,english:true,grading:false});
+  assert.ok(qout.includes(`](${encoded})`),qout);
+  const hout=formatHadith({...h,source:{...h.source,sourceUrl:url}},DEFAULT_FORMATTING,{arabic:false,english:true,grading:false});
+  assert.ok(hout.includes(`](${encoded})`),hout);
+});

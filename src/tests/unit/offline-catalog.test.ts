@@ -77,3 +77,24 @@ test('identical files are removed as duplicates', () => {
   assert.equal(prepared.length, 1);
   assert.equal(prepared[0]?.id, 'quran-api:a');
 });
+
+test('duplicate labels remain unique when edition suffixes collide', () => {
+  const prepared = prepareOfflineDefinitions([
+    definition({ id: 'provider-a:bukhari:eng', providerId: 'provider-a', kind: 'hadith', label: 'Sahih Al-Bukhari — English' }),
+    definition({ id: 'provider-b:bukhari:eng', providerId: 'provider-b', kind: 'hadith', label: 'Sahih Al-Bukhari — English' }),
+  ]);
+  const labels = prepared.map(item => item.label);
+  assert.equal(new Set(labels).size, 2);
+  assert.ok(labels.every(label => label.includes('provider-a') || label.includes('provider-b')));
+});
+
+test('duplicate label disambiguation avoids existing labels', () => {
+  const prepared = prepareOfflineDefinitions([
+    definition({ id: 'quran-api:unique', label: 'Author — English (a)' }),
+    definition({ id: 'quran-api:a', label: 'Author — English' }),
+    definition({ id: 'quran-api:b', label: 'Author — English' }),
+  ]);
+  const labels = prepared.map(item => item.label);
+  assert.equal(new Set(labels).size, 3);
+  assert.equal(labels[0], 'Author — English (a)');
+});

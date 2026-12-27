@@ -27,6 +27,7 @@ const quranProject = definition('quran-project:complete', 'quran-project', 'qura
 const quranEncArabic = definition('quranenc:arabic', 'quranenc', 'quran', 'QuranEnc — Arabic Quran (Hafs)');
 const quranEncSpanish = definition('quranenc:spanish_garcia', 'quranenc', 'quran', 'Spanish Translation — Spanish');
 const quranpediaCore = definition('quranpedia:core', 'quranpedia', 'quran', 'Quranpedia — Core Database');
+const quranpediaComplete = definition('quranpedia:complete', 'quranpedia', 'quran', 'Quranpedia — Complete Database');
 const quranpediaHilali = definition('quranpedia:translation-1948', 'quranpedia', 'quran', 'Hilali-Khan — English');
 const tanzilUthmani = definition('tanzil:quran-uthmani', 'tanzil', 'quran', 'Tanzil Quran Text — Uthmani (Recommended)');
 const tanzilSimple = definition('tanzil:quran-simple', 'tanzil', 'quran', 'Tanzil Quran Text — Simple');
@@ -79,6 +80,23 @@ test('Quran statuses show both downloaded and missing databases and tolerate unp
   const missingTranslation = buildQuranProviderOfflineTarget({ providerId: 'quran-api', translationId: 'missing', translationLabel: 'Missing Translation' }, catalog, []);
   assert.equal(missingTranslation.canDownloadMissing, false);
   assert.equal(providerOfflineSettingDescription(missingTranslation), 'Missing: Quran Arabic — Quran Academy, Missing Translation. Not available offline: Missing Translation.');
+});
+
+test('Quranpedia complete database satisfies the core Arabic requirement', () => {
+  const selection = { providerId: 'quranpedia', translationId: '1948', translationLabel: 'Hilali-Khan' } as const;
+  const withComplete = [...catalog, quranpediaComplete];
+  const installedComplete = buildQuranProviderOfflineTarget(
+    selection, withComplete, [installed(quranpediaComplete), installed(quranpediaHilali)],
+  );
+  assert.equal(installedComplete.allInstalled, true);
+  assert.deepEqual(installedComplete.missing, []);
+  assert.ok(installedComplete.installed.some(item => item.id === 'quranpedia:complete'));
+  const downloadableComplete = buildQuranProviderOfflineTarget(
+    selection, withComplete.filter(item => item.id !== 'quranpedia:core'), [installed(quranpediaHilali)],
+  );
+  assert.equal(downloadableComplete.allInstalled, false);
+  assert.equal(downloadableComplete.canDownloadMissing, true);
+  assert.deepEqual(downloadableComplete.missing.map(item => item.id), ['quranpedia:complete']);
 });
 
 test('Hadith targets download the complete provider catalog in the selected language', () => {

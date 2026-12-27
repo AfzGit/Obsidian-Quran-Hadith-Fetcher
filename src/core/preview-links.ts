@@ -8,7 +8,7 @@ export function collectPreviewLinks(markdown: string): PreviewLink[] {
   } return links;
 }
 export function findPreviewLinkAt(markdown: string, offset: number): PreviewLink | undefined {
-  const candidate = collectPreviewLinkCandidates(markdown).find(item => offset >= item.start && offset <= item.end);
+  const candidate = collectPreviewLinkCandidates(markdown).find(item => offset >= item.start && offset < item.end);
   return candidate ? { label: candidate.label, url: candidate.url } : undefined;
 }
 export function previewLinksCopyText(links: readonly PreviewLink[]): string { return links.map(link => link.url).join('\n'); }
@@ -22,17 +22,24 @@ export function previewLinkMenuLabel(link: PreviewLink): string {
     candidates.push({ label: label.trim() || url, url, start, end });
   };
   const markdownLink = /(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^\s)\n]+))(?:\s+["'][^"'\n]*["'])?\s*\)/gu;
+  const imageRanges: Array<{ start: number; end: number }> = [];
   for (const match of markdown.matchAll(markdownLink)) {
-    if (match[1] === '!') continue; const start = match.index ?? 0;
-    add(match[2] ?? '', match[3] ?? match[4] ?? '', start, start + (match[0]?.length ?? 0));
-  } const autolink = /<((?:https?|obsidian):\/\/[^>\s]+)>/giu;
+    const start = match.index ?? 0, end = start + (match[0]?.length ?? 0);
+    if (match[1] === '!') { imageRanges.push({ start, end }); continue; }
+    add(match[2] ?? '', match[3] ?? match[4] ?? '', start, end);
+  }
+  const insideImage = (start: number, end: number): boolean =>
+    imageRanges.some(range => start < range.end && end > range.start);
+  const autolink = /<((?:https?|obsidian):\/\/[^>\s]+)>/giu;
   for (const match of markdown.matchAll(autolink)) {
-    const start = (match.index ?? 0) + 1;
-    add('', match[1] ?? '', start, start + (match[1]?.length ?? 0));
+    const start = (match.index ?? 0) + 1, end = start + (match[1]?.length ?? 0);
+    if (insideImage(start, end)) continue;
+    add('', match[1] ?? '', start, end);
   } const bareUrl = /(?:^|[\s(])(https?:\/\/[^\s<>"')\]]+)/giu;
   for (const match of markdown.matchAll(bareUrl)) {
     const url = trimTrailingPunctuation(match[1] ?? '');
     const start = (match.index ?? 0) + ((match[0]?.length ?? 0) - (match[1]?.length ?? 0));
+    if (insideImage(start, start + url.length)) continue;
     add('', url, start, start + url.length);
   } return candidates.sort((a, b) => a.start - b.start);
 }

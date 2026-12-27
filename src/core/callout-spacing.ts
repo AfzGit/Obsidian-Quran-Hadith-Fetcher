@@ -1,4 +1,4 @@
-const CALLOUT_START = /^>\s*\[![A-Za-z0-9_-]+\]/u;
+const CALLOUT_START = /^>\s*\[![^\]]+\]/u;
 const BLOCKQUOTE_LINE = /^\s*>/u;
 
 /**

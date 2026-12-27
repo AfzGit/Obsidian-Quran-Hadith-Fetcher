@@ -46,6 +46,29 @@ test('settings backup parsing validates files and migrates older settings', () =
   assert.equal(migrated.formatting.callout, 'warning');
 });
 
+test('settings backup parsing rejects unrelated JSON files and keeps raw legacy settings importable', () => {
+  // Files from other persisted formats may contain schemaVersion without being settings.
+  const foreignFiles = [
+    { schemaVersion: 1, updatedAt: '2026-12-02T10:00:00Z', datasets: {} },
+    { schemaVersion: 1, fetchedAt: 1000, manifest: { schemaVersion: 1, updatedAt: '2026-12-02T10:00:00Z', datasets: {} } },
+    { schemaVersion: 1 },
+    { schemaVersion: 20, someUnknown: true },
+    { type: 'quran-hadith-fetcher-data-manifest', schemaVersion: 1, quranFetchLimit: 30 },
+    { type: 'quran-hadith-fetcher-conversions', version: 1, conversions: [] },
+    { schemaVersion: 20, quranFetchLimit: 30, datasets: {} },
+  ];
+  for (const file of foreignFiles) {
+    assert.throws(() => parseSettingsBackup(JSON.stringify(file)), /not a settings backup/u, JSON.stringify(file));
+  }
+  // Raw plugin data containing genuine settings keys (current or legacy) still imports.
+  const legacy = parseSettingsBackup(JSON.stringify({ schemaVersion: 7, arabicEnabled: false, englishEnabled: true }));
+  assert.equal(legacy.lastQuranOptions.arabic, false);
+  assert.equal(legacy.lastQuranOptions.english, true);
+  const raw = parseSettingsBackup(JSON.stringify({ schemaVersion: 20, hadithProvider: 'hadith-api', debugMode: true }));
+  assert.equal(raw.debugMode, true);
+  assert.equal(raw.schemaVersion, DEFAULT_SETTINGS.schemaVersion);
+});
+
 test('resetSettingsSection resets only the selected section', () => {
   const settings = structuredClone(DEFAULT_SETTINGS);
   settings.quranProvider = 'alquran-cloud';

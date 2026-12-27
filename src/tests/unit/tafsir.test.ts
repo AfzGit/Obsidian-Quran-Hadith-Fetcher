@@ -42,6 +42,29 @@ test('default tafsir prefers Ibn Kathir in English',()=>{
   assert.equal(preferredTafsirDefinition(definitions)?.id,'ibn-en');
 });
 
+test('tafsir aliases recognize hyphenated Ibn-e and Saadi name variants',()=>{
+  for (const name of ['Tafsir Ibn-e-Kaseer', 'Tafsir Ibn e Kaseer', 'ibn-e-kathir', 'ur-tafseer-ibn-e-kaseer', 'tafseer-ibn-e-kaseer-urdu']) {
+    assert.equal(tafsirGroupKey({name,author:''}),'ibn kathir',name);
+  }
+  for (const name of ["Tafsir Sa'di", 'Tafsir Sa-di', 'Tafsir As-Saadi', 'ar-tafseer-al-saddi', 'Sa’di']) {
+    assert.equal(tafsirGroupKey({name,author:''}),'saadi',name);
+  }
+});
+
+test('default tafsir recognizes Ibn-e-Kaseer variants in names and slugs',()=>{
+  const variants:TafsirDefinition[]=[
+    {id:'other',name:'Other',language:'en',providerId:'x',groupId:'other',groupName:'Other'},
+    {id:'ibn-ur',name:'Tafsir Ibn-e-Kaseer',language:'ur',providerId:'x',groupId:'ibn',groupName:'Tafsir Ibn-e-Kaseer'},
+    {id:'ibn-en',name:'Ibn e Kaseer',language:'en',providerId:'x',groupId:'ibn',groupName:'Ibn e Kaseer'},
+  ];
+  assert.equal(preferredTafsirDefinition(variants)?.id,'ibn-en');
+  const slugVariants:TafsirDefinition[]=[
+    {id:'other',name:'Other',language:'en',providerId:'x',groupId:'other',groupName:'Other'},
+    {id:'ibn-ur',name:'ur-tafseer-ibn-e-kaseer',language:'ur',providerId:'x',groupId:'ibn',groupName:'Tafsir Ibn-e-Kaseer'},
+  ];
+  assert.equal(preferredTafsirDefinition(slugVariants)?.id,'ibn-ur');
+});
+
 test('spa5k tafsir provider lists editions and returns the requested ayah range',async()=>{
   const http:HttpClient={
     getText:async()=>({status:200,text:'',headers:{}}),

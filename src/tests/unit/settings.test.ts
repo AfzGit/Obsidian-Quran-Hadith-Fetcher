@@ -562,3 +562,133 @@ test('copy behavior migrates safely',()=>{
   assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'right-click-clean'}).copyBehavior,'right-click-clean');
   assert.equal(migrateSettings({schemaVersion:19,copyBehavior:'bogus'}).copyBehavior,'default');
 });
+
+test('formatting migration validates every persisted property',()=>{
+  const migrated=migrateSettings({schemaVersion:20,formatting:{
+    entirePrefix:42,entireSuffix:[],linePrefix:{},lineSuffix:null,
+    arabicOpen:false,arabicClose:7,englishOpen:'',englishClose:9,
+    hadithOpen:[],hadithClose:true,callout:'bogus',customCalloutType:3,
+    footnoteCallout:null,footnoteCustomCalloutType:{},tafsirCallout:'bogus',tafsirCustomCalloutType:0,
+    showLink:'yes',ayahNumberOpen:{},ayahNumberClose:[],arabicAyahNumbers:'no',
+    ayahNumberStyle:'bogus',quranAyahOpen:{},quranAyahClose:false,quranAyahStyle:'bogus',
+    codeSyntaxMode:'bogus',traditionalHadithTerms:1,unknownFormattingKey:'keep?',
+  } as any});
+  assert.equal(migrated.formatting.entirePrefix,DEFAULT_SETTINGS.formatting.entirePrefix);
+  assert.equal(migrated.formatting.entireSuffix,DEFAULT_SETTINGS.formatting.entireSuffix);
+  assert.equal(migrated.formatting.linePrefix,DEFAULT_SETTINGS.formatting.linePrefix);
+  assert.equal(migrated.formatting.lineSuffix,DEFAULT_SETTINGS.formatting.lineSuffix);
+  assert.equal(migrated.formatting.arabicOpen,DEFAULT_SETTINGS.formatting.arabicOpen);
+  assert.equal(migrated.formatting.arabicClose,DEFAULT_SETTINGS.formatting.arabicClose);
+  assert.equal(migrated.formatting.englishOpen,'');
+  assert.equal(migrated.formatting.englishClose,DEFAULT_SETTINGS.formatting.englishClose);
+  assert.equal(migrated.formatting.hadithOpen,DEFAULT_SETTINGS.formatting.hadithOpen);
+  assert.equal(migrated.formatting.hadithClose,DEFAULT_SETTINGS.formatting.hadithClose);
+  assert.equal(migrated.formatting.callout,'quote');
+  assert.equal(migrated.formatting.customCalloutType,'');
+  assert.equal(migrated.formatting.footnoteCallout,'note');
+  assert.equal(migrated.formatting.footnoteCustomCalloutType,'');
+  assert.equal(migrated.formatting.tafsirCallout,'abstract');
+  assert.equal(migrated.formatting.tafsirCustomCalloutType,'');
+  assert.equal(migrated.formatting.showLink,true);
+  assert.equal(migrated.formatting.ayahNumberOpen,DEFAULT_SETTINGS.formatting.ayahNumberOpen);
+  assert.equal(migrated.formatting.ayahNumberClose,DEFAULT_SETTINGS.formatting.ayahNumberClose);
+  assert.equal(migrated.formatting.arabicAyahNumbers,true);
+  assert.equal(migrated.formatting.ayahNumberStyle,undefined);
+  assert.equal(migrated.formatting.quranAyahOpen,DEFAULT_SETTINGS.formatting.quranAyahOpen);
+  assert.equal(migrated.formatting.quranAyahClose,DEFAULT_SETTINGS.formatting.quranAyahClose);
+  assert.equal(migrated.formatting.quranAyahStyle,'curly');
+  assert.equal(migrated.formatting.codeSyntaxMode,'replace');
+  assert.equal(migrated.formatting.traditionalHadithTerms,true);
+  assert.equal('unknownFormattingKey' in (migrated.formatting as unknown as Record<string,unknown>),false);
+  const valid=migrateSettings({schemaVersion:20,formatting:{
+    entirePrefix:'<<',entireSuffix:'>>',linePrefix:'> ',lineSuffix:'',arabicOpen:'<',arabicClose:'>',
+    englishOpen:'(',englishClose:')',hadithOpen:'[',hadithClose:']',callout:'custom',customCalloutType:'study',
+    footnoteCallout:'custom',footnoteCustomCalloutType:'aside',tafsirCallout:'warning',tafsirCustomCalloutType:'',
+    showLink:false,ayahNumberOpen:'(',ayahNumberClose:')',arabicAyahNumbers:false,ayahNumberStyle:'round',
+    quranAyahOpen:'[',quranAyahClose:']',quranAyahStyle:'square',codeSyntaxMode:'none',traditionalHadithTerms:false,
+  }});
+  assert.equal(valid.formatting.entirePrefix,'<<');
+  assert.equal(valid.formatting.entireSuffix,'>>');
+  assert.equal(valid.formatting.linePrefix,'> ');
+  assert.equal(valid.formatting.hadithClose,']');
+  assert.equal(valid.formatting.customCalloutType,'study');
+  assert.equal(valid.formatting.footnoteCustomCalloutType,'aside');
+  assert.equal(valid.formatting.showLink,false);
+  assert.equal(valid.formatting.arabicAyahNumbers,false);
+  assert.equal(valid.formatting.ayahNumberStyle,'round');
+  assert.equal(valid.formatting.quranAyahStyle,'square');
+  assert.equal(valid.formatting.codeSyntaxMode,'none');
+  assert.equal(valid.formatting.traditionalHadithTerms,false);
+});
+
+test('output option migration validates booleans and drops unknown fields',()=>{
+  const migrated=migrateSettings({schemaVersion:20,
+    lastQuranOptions:{arabic:'no',english:1,grading:'true',link:0,quranFootnotes:'yes',tafsir:1,hadithSeparateIsnad:'no',debugText:'no',stray:'drop'} as any,
+    lastHadithOptions:{arabic:null,english:null,grading:'yes',link:'no',quranFootnotes:null,tafsir:'yes',hadithSeparateIsnad:null,debugText:0} as any,
+  });
+  assert.equal(migrated.lastQuranOptions.arabic,true);
+  assert.equal(migrated.lastQuranOptions.english,true);
+  assert.equal(migrated.lastQuranOptions.grading,false);
+  assert.equal(migrated.lastQuranOptions.link,true);
+  assert.equal(migrated.lastQuranOptions.quranFootnotes,false);
+  assert.equal(migrated.lastQuranOptions.tafsir,false);
+  assert.equal(migrated.lastQuranOptions.hadithSeparateIsnad,true);
+  assert.equal(migrated.lastQuranOptions.debugText,true);
+  assert.equal('stray' in (migrated.lastQuranOptions as unknown as Record<string,unknown>),false);
+  assert.equal(migrated.lastHadithOptions.arabic,true);
+  assert.equal(migrated.lastHadithOptions.english,true);
+  assert.equal(migrated.lastHadithOptions.grading,true);
+  assert.equal(migrated.lastHadithOptions.link,true);
+  assert.equal(migrated.lastHadithOptions.quranFootnotes,false);
+  assert.equal(migrated.lastHadithOptions.tafsir,false);
+  assert.equal(migrated.lastHadithOptions.hadithSeparateIsnad,true);
+  assert.equal(migrated.lastHadithOptions.debugText,true);
+  const explicit=migrateSettings({schemaVersion:20,
+    lastQuranOptions:{arabic:false,english:false,grading:true,link:false,quranFootnotes:true,tafsir:true,hadithSeparateIsnad:false,debugText:false},
+  });
+  assert.equal(explicit.lastQuranOptions.arabic,false);
+  assert.equal(explicit.lastQuranOptions.english,false);
+  assert.equal(explicit.lastQuranOptions.grading,true);
+  assert.equal(explicit.lastQuranOptions.link,false);
+  assert.equal(explicit.lastQuranOptions.quranFootnotes,true);
+  assert.equal(explicit.lastQuranOptions.tafsir,true);
+  assert.equal(explicit.lastQuranOptions.hadithSeparateIsnad,false);
+  assert.equal(explicit.lastQuranOptions.debugText,false);
+});
+
+test('command visibility and replacement rules validate booleans and types',()=>{
+  const migrated=migrateSettings({schemaVersion:20,
+    commandVisibility:{'fetch-quran':'yes','fetch-hadith':false,'normalize-salutations':1,'unknown-command':true} as any,
+    replacementRules:[
+      {id:'custom-valid',from:'Foo',to:'Bar',enabled:false,title:42,description:{},extra:'drop'},
+      {id:'custom-default',from:'Baz',to:'Qux'},
+      {id:'lord-to-rabb',from:'Lord',to:'Rabb',enabled:'yes',title:'t',description:'d'},
+    ] as any,
+  });
+  assert.equal(migrated.commandVisibility['fetch-quran'],true);
+  assert.equal(migrated.commandVisibility['fetch-hadith'],false);
+  assert.equal(migrated.commandVisibility['normalize-salutations'],true);
+  assert.equal('unknown-command' in (migrated.commandVisibility as unknown as Record<string,unknown>),false);
+  const custom=migrated.replacementRules.find(rule=>rule.id==='custom-valid');
+  assert.equal(custom?.enabled,false);
+  assert.equal(custom?.title,'Custom replacement');
+  assert.equal(custom?.description,'');
+  assert.equal('extra' in ((custom ?? {}) as unknown as Record<string,unknown>),false);
+  const defaultEnabled=migrated.replacementRules.find(rule=>rule.id==='custom-default');
+  assert.equal(defaultEnabled?.enabled,true);
+  const known=migrated.replacementRules.find(rule=>rule.id==='lord-to-rabb');
+  assert.equal(known?.enabled,true);
+});
+
+test('language filter, unknown top-level fields, and malformed strings are sanitized',()=>{
+  assert.equal(migrateSettings({schemaVersion:20,offlineLanguageFilter:'ur'}).offlineLanguageFilter,'ur');
+  assert.equal(migrateSettings({schemaVersion:20,offlineLanguageFilter:'  English  '}).offlineLanguageFilter,'en');
+  for(const value of ['', '   ', 'not a language', null, 42, {}, ['ur']]){
+    assert.equal(migrateSettings({schemaVersion:20,offlineLanguageFilter:value} as any).offlineLanguageFilter,'all',JSON.stringify(value));
+  }
+  const migrated=migrateSettings({schemaVersion:20,someUnknown:{keep:true},quranLanguage:42,customQuranUrl:null} as any);
+  assert.equal('someUnknown' in (migrated as unknown as Record<string,unknown>),false);
+  assert.equal(migrated.quranLanguage,'en');
+  assert.equal(migrated.customQuranUrl,DEFAULT_SETTINGS.customQuranUrl);
+  assert.equal(migrateSettings({schemaVersion:20,customQuranUrl:'https://example.com/$ayah'}).customQuranUrl,DEFAULT_SETTINGS.customQuranUrl);
+});

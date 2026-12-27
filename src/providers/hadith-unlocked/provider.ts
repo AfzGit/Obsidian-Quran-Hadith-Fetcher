@@ -32,21 +32,26 @@ export class HadithUnlockedProvider implements HadithProvider {
   private async loadInstalledBook(collectionId: string): Promise<unknown> { const store = this.offline;
     if (!store) return null;
     const databaseId = `hadith-unlocked:${collectionId}`, caching = this.cacheEnabled();
-    const revision = caching && store.revision ? await store.revision(databaseId) : undefined;
     if (!caching) { this.bookState.clear(); return (await store.getJson<unknown>(databaseId, 'book')) ?? null; }
-    const cached = this.bookState.get(collectionId);
-    if (cached && (revision === undefined || cached.revision === revision)) {
-      if (this.bookState.isIdle(collectionId)) this.bookState.release(collectionId);
-      else { this.bookState.promote(collectionId); return cached.data; } }
-    if (revision === null) { this.bookState.drop(collectionId); return null; }
-    const data = await store.getJson<unknown>(databaseId, 'book');
-    if (data === null || data === undefined) { this.bookState.drop(collectionId); return null; }
-    this.bookState.books.set(collectionId, { revision, data });
-    this.bookState.touch(collectionId);
-    this.bookState.evictBooks();
-    return data; }
+    for (let attempt = 0; ; attempt++) {
+      const revision = store.revision ? await store.revision(databaseId) : undefined;
+      if (revision === null) { this.bookState.release(collectionId); return null; }
+      const cached = this.bookState.get(collectionId);
+      if (cached && (revision === undefined || cached.revision === revision)) {
+        if (this.bookState.isIdle(collectionId)) this.bookState.release(collectionId);
+        else { this.bookState.promote(collectionId); return cached.data; } }
+      const data = await store.getJson<unknown>(databaseId, 'book');
+      if (data === null || data === undefined) { this.bookState.release(collectionId); return null; }
+      const revisionAfter = store.revision ? await store.revision(databaseId) : undefined;
+      if (revisionAfter === null) { this.bookState.release(collectionId); return null; }
+      if (revision !== undefined && revisionAfter !== undefined && revisionAfter !== revision && attempt === 0) continue;
+      this.bookState.remember(collectionId, data, revisionAfter !== undefined ? revisionAfter : revision);
+      return data; } }
   sweepIdleBooks(now = this.bookState.now()): number { return this.bookState.sweep(now); }
   private indexBook(collectionId: string, raw: unknown): HadithUnlockedBookIndex | undefined {
+    if (!this.cacheEnabled()) {
+      this.bookState.clear();
+      return buildHadithUnlockedBookIndex(raw); }
     const cached = this.bookState.cachedIndex(collectionId, raw);
     if (cached) return cached;
     const index = buildHadithUnlockedBookIndex(raw);
@@ -85,27 +90,30 @@ export class HadithUnlockedProvider implements HadithProvider {
   hadithResourceUrl(reference: HadithReference): string { return `${this.metadata.baseUrl}/${reference.collectionId}:${reference.hadithNumber}`; }
   async fetchHadith(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult> {
     const key = makeCacheKey({ provider: this.metadata.id, collection: reference.collectionId, hadith: reference.hadithNumber, translation: translation.id });
-    return this.hadithLoads.run(key, async () => {
-      const collection = (await this.listCollections(ctx)).find(x => x.id === reference.collectionId);
+    return this.hadithLoads.runWithSignal(key, ctx.signal, async signal => {
+      if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+      const taskCtx: FetchContext = { ...ctx, signal };
+      const collection = (await this.listCollections(taskCtx)).find(x => x.id === reference.collectionId);
       if (!collection) throw new AppError('Unknown collection.', 'validation');
       if (translation.providerId !== this.metadata.id || translation.id !== 'en') throw new AppError('Translation is not supported by Hadith Unlocked.', 'validation');
       const offline = await this.loadInstalledBook(collection.id);
       if (offline !== null && offline !== undefined) return this.parseInstalled(offline, reference, collection, this.indexBook(collection.id, offline));
       if (this.cacheEnabled()) { const cached = await this.cache.get<HadithResult>(key); if (cached) return structuredClone(cached.value); }
-      const result = await this.requestOnlineHadith(reference, collection, ctx);
+      const result = await this.requestOnlineHadith(reference, collection, taskCtx);
       if (!result.arabic && !result.english) throw new AppError(`Hadith ${reference.hadithNumber} was not found in ${collection.name}.`, 'parse');
       if (this.cacheEnabled()) await setCacheBestEffort(this.cache, { version: 1, key, storedAt: Date.now(), value: result });
       return result; }); }
   async fetchHadithRange(reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext): Promise<HadithResult[]> {
     const end = reference.endHadithNumber ?? reference.hadithNumber;
     if (end === reference.hadithNumber) return [await this.fetchHadith(reference, translation, ctx)];
-    const { start, end: rangeEnd } = numericHadithRange(reference, false);
+    const { start, end: rangeEnd } = numericHadithRange(reference, true);
     const collection = (await this.listCollections(ctx)).find(x => x.id === reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
     if (translation.providerId !== this.metadata.id || translation.id !== 'en') throw new AppError('Translation is not supported by Hadith Unlocked.', 'validation');
     const offline = await this.loadInstalledBook(collection.id);
     if (offline !== null && offline !== undefined) { const index = this.indexBook(collection.id, offline), results: HadithResult[] = [];
       for (let hadithNumber = start; hadithNumber <= rangeEnd; hadithNumber++) {
+        if (ctx.signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
         results.push(this.parseInstalled(offline, { kind: 'hadith', collectionId: reference.collectionId, hadithNumber }, collection, index)); }
       return results; }
     if (!(await this.isRangeCached([reference], translation.id))) assertRangeSize(start, rangeEnd, 200, 'Hadith range');

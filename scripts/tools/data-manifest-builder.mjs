@@ -3,6 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 
 export const DATA_MANIFEST_SCHEMA_VERSION = 1;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+const METADATA_KEYS = Object.freeze(['providerId', 'kind', 'label', 'description', 'category', 'categories', 'languages']);
+const METADATA_KINDS = new Set(['quran', 'hadith', 'tafsir']);
+const METADATA_CATEGORIES = new Set(['quran', 'quran-translation', 'hadith', 'tafsir']);
 
 /** True only for a JSON-style object: not null, not an array. */
 export function isPlainObject(value) {
@@ -71,7 +74,46 @@ function defaultMetadata(key) {
   };
 }
 
+export function validateDatasetMetadata(metadata, key) {
+  assert(isPlainObject(metadata), `Metadata for ${key} must be a JSON object.`);
+  for (const field of Object.keys(metadata)) {
+    assert(
+      METADATA_KEYS.includes(field),
+      `Metadata for ${key} contains unsupported field "${field}". Allowed fields: ${METADATA_KEYS.join(', ')}.`,
+    );
+  }
+  if (Object.hasOwn(metadata, 'providerId')) {
+    assert(typeof metadata.providerId === 'string' && metadata.providerId.trim().length > 0, `Metadata providerId for ${key} must be a non-empty string.`);
+  }
+  if (Object.hasOwn(metadata, 'kind')) {
+    assert(METADATA_KINDS.has(metadata.kind), `Metadata kind for ${key} must be one of: quran, hadith, tafsir.`);
+  }
+  if (Object.hasOwn(metadata, 'label')) {
+    assert(typeof metadata.label === 'string' && metadata.label.trim().length > 0, `Metadata label for ${key} must be a non-empty string.`);
+  }
+  if (Object.hasOwn(metadata, 'description')) {
+    assert(typeof metadata.description === 'string' && metadata.description.trim().length > 0, `Metadata description for ${key} must be a non-empty string.`);
+  }
+  if (Object.hasOwn(metadata, 'category')) {
+    assert(METADATA_CATEGORIES.has(metadata.category), `Metadata category for ${key} must be one of: quran, quran-translation, hadith, tafsir.`);
+  }
+  if (Object.hasOwn(metadata, 'categories')) {
+    assert(Array.isArray(metadata.categories) && metadata.categories.length > 0, `Metadata categories for ${key} must be a non-empty array.`);
+    for (const category of metadata.categories) {
+      assert(METADATA_CATEGORIES.has(category), `Metadata categories for ${key} contains an unsupported category: ${String(category)}.`);
+    }
+  }
+  if (Object.hasOwn(metadata, 'languages')) {
+    assert(Array.isArray(metadata.languages) && metadata.languages.length > 0, `Metadata languages for ${key} must be a non-empty array.`);
+    for (const language of metadata.languages) {
+      assert(typeof language === 'string' && language.trim().length > 0, `Metadata languages for ${key} must contain non-empty strings.`);
+    }
+  }
+  return metadata;
+}
+
 function mergedMetadata(previous, key, supplied) {
+  if (supplied !== undefined) validateDatasetMetadata(supplied, key);
   if (!previous) return { ...defaultMetadata(key), ...supplied };
   const existing = {
     ...(previous.providerId ? { providerId: previous.providerId } : {}),
@@ -162,4 +204,28 @@ export function buildDataManifest(options) {
 /** Stable pretty JSON used by the publishing script and deterministic tests. */
 export function formatDataManifest(manifest) {
   return `${JSON.stringify({ ...manifest, datasets: sortedDatasets(manifest.datasets) }, null, 2)}\n`;
+}
+
+/** Shared added/updated/unchanged/removed summary for manifest and publishing CLIs. */
+export function summarizeManifestChanges(previous, next) {
+  const previousDatasets = previous?.datasets ?? {};
+  const nextDatasets = next?.datasets ?? {};
+  const added = [];
+  const updated = [];
+  const unchanged = [];
+  const removed = [];
+  for (const [key, entry] of Object.entries(nextDatasets)) {
+    const old = previousDatasets[key];
+    if (entry.removed && !old?.removed) removed.push(key);
+    if (!old) added.push(key);
+    else if (old.sha256 !== entry.sha256) updated.push(key);
+    else if (!old.removed && entry.removed) continue;
+    else unchanged.push(key);
+  }
+  return {
+    added: added.sort(),
+    updated: updated.sort(),
+    unchanged: unchanged.sort(),
+    removed: removed.sort(),
+  };
 }

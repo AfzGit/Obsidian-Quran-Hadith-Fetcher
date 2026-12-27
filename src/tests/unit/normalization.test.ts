@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { normalizeArabicText } from '../../core/arabic';
 import { normalizeBlessing, normalizeArabicBlessing, normalizeStandaloneRa, applyEnglishReplacements, transformFetchedEnglishText, transformFetchedArabicText, transformFetchedHadithGrades, transformFetchedQuranAyah, convertToRomanEnglish, modifyCodeSyntax, parseCustomReplacementRulesJson, serializeCustomReplacementRules, DEFAULT_REPLACEMENT_RULES } from '../../core/normalization';
 
 const ALL_RULES=DEFAULT_REPLACEMENT_RULES.map(rule=>({...rule,enabled:true}));
@@ -14,6 +15,26 @@ test('may peace and blessings phrasing is replaced as one complete salutation',(
   assert.equal(normalizeBlessing('And he May peace and blessings be upon him and he'), 'And he ﷺ and he');
   assert.equal(normalizeBlessing('And he (may peace and blessings be upon him) and he'), 'And he (ﷺ) and he');
   assert.equal(normalizeBlessing('And he May peace be upon him and he'), 'And he ﷺ and he');
+});
+
+test('sentence-start and no-trailing-comma salutations normalize',()=>{
+  assert.equal(normalizeBlessing('May God bless him and grant him peace used'), 'ﷺ used');
+  assert.equal(normalizeBlessing('May Allah bless him and grant him peace, used'), 'ﷺ used');
+  assert.equal(normalizeBlessing('Messenger, peace and blessings of Allah upon him said'), 'Messenger ﷺ said');
+  assert.equal(normalizeBlessing('Messenger of God, peace and blessings of God upon him said'), 'Messenger of God ﷺ said');
+  assert.equal(normalizeBlessing('Peace and blessings of Allah upon him said'), 'ﷺ said');
+});
+
+test('Arabic salutation probing strips the same mark ranges as token normalization',()=>{
+  assert.equal(normalizeArabicBlessing('ص\u06D6لى الله عليه وسلم'), 'ﷺ');
+  assert.equal(normalizeArabicBlessing('ص\u08D4لى الله عليه وسلم'), 'ﷺ');
+});
+
+test('Arabic normalization folds Persian and Urdu letter variants',()=>{
+  assert.equal(normalizeArabicText('\u06CC'), '\u064A');
+  assert.equal(normalizeArabicText('\u06C1'), '\u0647');
+  assert.equal(normalizeArabicText('\u06A9'), '\u0643');
+  assert.equal(normalizeArabicText('کریم'), 'كريم');
 });
 
 test('Arabic normalizer preserves existing blessing forms',()=>{
@@ -174,6 +195,13 @@ test('RA normalization preserves source enclosures and never adds parentheses',(
   assert.equal(normalizeStandaloneRa('[RA] and (R.A.)'),'[رَضِيَ ٱللَّٰهُ عَنْهُ] and (رَضِيَ ٱللَّٰهُ عَنْهُ)');
 });
 
+test('RA normalization uses Unicode word boundaries',()=>{
+  assert.equal(normalizeStandaloneRa('éRA'),'éRA');
+  assert.equal(normalizeStandaloneRa('e\u0301RA'),'e\u0301RA');
+  assert.equal(normalizeStandaloneRa('RAé'),'RAé');
+  assert.equal(normalizeStandaloneRa('(RA)'),'(رَضِيَ ٱللَّٰهُ عَنْهُ)');
+});
+
 test('already-Arabic RA text keeps its exact spacing',()=>{
   assert.equal(normalizeStandaloneRa('Muhammad رَضِيَ ٱللَّٰهُ عَنْهُ said'),'Muhammad رَضِيَ ٱللَّٰهُ عَنْهُ said');
   assert.equal(normalizeStandaloneRa('( رضي اللّه عنه )'),'( رضي اللّه عنه )');
@@ -269,6 +297,18 @@ test('English replacements keep non-ASCII text and word boundaries intact', () =
   );
   const rules = [{ id: 'custom-i', language: 'en' as const, title: 'Custom', description: '', from: 'I', to: 'X', enabled: true, caseSensitive: false }];
   assert.equal(applyEnglishReplacements('İ', rules), 'X');
+});
+
+test('word boundaries treat combining marks as word characters', () => {
+  assert.equal(
+    applyEnglishReplacements('e\u0301Lord and Lord and Lord\u0301', DEFAULT_REPLACEMENT_RULES),
+    'e\u0301Lord and Rabb and Lord\u0301',
+  );
+  const rules = [{ id: 'ayat-to-ayah', language: 'en' as const, title: 'Ayat', description: '', from: 'Ayat', to: 'Ayah', enabled: true, caseSensitive: false }];
+  assert.equal(
+    applyEnglishReplacements('e\u0301Ayat and Ayat\u0301 and Ayat', rules),
+    'e\u0301Ayat and Ayat\u0301 and Ayah',
+  );
 });
 
 test('English replacement plan notices in-place rule edits, toggles, and additions', () => {

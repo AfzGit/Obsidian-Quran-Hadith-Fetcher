@@ -29,6 +29,12 @@ test('Hadith references accept canonical provider collection IDs and Muslim suff
   assert.deepEqual(parseHadithReference('shamail:1'),{kind:'hadith',collectionId:'shamail',hadithNumber:1});
   assert.deepEqual(parseHadithReference('muslim:202a'),{kind:'hadith',collectionId:'muslim',hadithNumber:'202a'});
   assert.deepEqual(parseHadithReference('muslim:202A'),{kind:'hadith',collectionId:'muslim',hadithNumber:'202a'});
+  assert.deepEqual(parseHadithReference('muslim:introduction8'),{kind:'hadith',collectionId:'muslim',hadithNumber:'introduction8'});
+});
+test('Hadith alias lookup is prototype-safe',()=>{
+  assert.deepEqual(parseHadithReference('constructor:1'),{kind:'hadith',collectionId:'constructor',hadithNumber:1});
+  assert.deepEqual(parseHadithReference('__proto__:1'),{kind:'hadith',collectionId:'__proto__',hadithNumber:1});
+  assert.deepEqual(parseHadithReference('toString:1'),{kind:'hadith',collectionId:'tostring',hadithNumber:1});
 });
 test('Hadith references parse comma-separated values and preserve duplicates',()=>{
   assert.deepEqual(parseHadithReferences('muslim:202 - 205, 204a, 204'),[
@@ -42,9 +48,16 @@ test('Hadith references parse comma-separated values and preserve duplicates',()
 test('validation rejects bad Quran ranges',()=>{assert.ok(validateQuranReference({kind:'quran',surah:0,startAyah:1,endAyah:1}));assert.ok(validateQuranReference({kind:'quran',surah:2,startAyah:999,endAyah:999}));assert.ok(validateQuranReference({kind:'quran',surah:2,startAyah:255,endAyah:254}));assert.ok(validateQuranReference({kind:'quran',surah:2,startAyah:255,endAyah:287}));});
 test('validation rejects unknown Hadith collection',()=>{assert.equal(validateHadithReference({kind:'hadith',collectionId:'nope',hadithNumber:1},[{id:'bukhari',name:'Bukhari',providerId:'x'}]),'Unknown collection.');});
 
-test('Muslim validation accepts alphabetic suffixes but rejects them elsewhere',()=>{
-  const collections=[{id:'muslim',name:'Muslim',providerId:'hadith-unlocked'},{id:'bukhari',name:'Bukhari',providerId:'hadith-unlocked'}];
+test('Muslim and Hadith Unlocked validation accept alphabetic suffixes but reject them elsewhere',()=>{
+  const collections=[
+    {id:'muslim',name:'Muslim',providerId:'hadith-unlocked'},
+    {id:'adab',name:'Al-Adab Al-Mufrad',providerId:'hadith-unlocked'},
+    {id:'bukhari',name:'Bukhari',providerId:'hadith-api'},
+  ];
   assert.equal(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'202a'},collections),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'adab',hadithNumber:'270a'},collections),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'adab',hadithNumber:'270b'},collections),null);
+  assert.equal(validateHadithReference({kind:'hadith',collectionId:'adab',hadithNumber:'270ab'},collections),'Invalid Hadith reference.');
   assert.equal(validateHadithReference({kind:'hadith',collectionId:'bukhari',hadithNumber:'202a'},collections),'Invalid Hadith reference.');
   assert.match(validateHadithReference({kind:'hadith',collectionId:'muslim',hadithNumber:'202a',endHadithNumber:'203a'},collections) ?? '',/Alphabetic Hadith ranges are not supported/);
 });

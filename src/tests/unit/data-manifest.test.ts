@@ -335,3 +335,109 @@ test('a failed secondary release lookup does not break the main catalog', async 
   assert.equal(merged.datasets['hadith-api__bukhari__eng']?.version, 3);
   resetDataManifestCache();
 });
+
+test('manifest definitions derive categories from category when categories are omitted', () => {
+  const translation = dataManifestDefinitions(parseDataManifest(manifest({
+    kind: 'quran', category: 'quran-translation', label: 'Translation — English',
+  })))[0];
+  assert.deepEqual(translation?.categories, ['quran-translation']);
+  const tafsir = dataManifestDefinitions(parseDataManifest(manifest({ kind: 'tafsir' })))[0];
+  assert.deepEqual(tafsir?.categories, ['tafsir']);
+  const explicit = dataManifestDefinitions(parseDataManifest(manifest({
+    category: 'quran-translation', categories: ['quran', 'quran-translation'],
+  })))[0];
+  assert.deepEqual(explicit?.categories, ['quran', 'quran-translation']);
+});
+
+test('a successful primary response without an ETag clears the stored ETag', async () => {
+  resetDataManifestCache();
+  const headersSeen: Array<Record<string, string> | undefined> = [];
+  let withEtag = true;
+  const http: HttpClient = {
+    getText: async (url, _signal, options) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      headersSeen.push(options?.headers);
+      const headers: Record<string, string> = withEtag ? { etag: '"v1"' } : {};
+      return { status: 200, text: JSON.stringify(manifest()), headers };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const signal = new AbortController().signal;
+  await loadDataManifest(http, signal, 1_000);
+  withEtag = false;
+  await loadDataManifest(http, signal, 1_001, { force: true });
+  await loadDataManifest(http, signal, 1_002, { force: true });
+  assert.equal(headersSeen[0]?.['If-None-Match'], undefined);
+  assert.equal(headersSeen[1]?.['If-None-Match'], '"v1"');
+  assert.equal(headersSeen[2]?.['If-None-Match'], undefined);
+  resetDataManifestCache();
+});
+
+test('concurrent non-forced manifest loads share one request and keep individual cancellation', async () => {
+  resetDataManifestCache();
+  let primaryCalls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const http: HttpClient = {
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      primaryCalls++;
+      await gate;
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const cancelledController = new AbortController();
+  const liveController = new AbortController();
+  const cancelled = loadDataManifest(http, cancelledController.signal, 1_000);
+  const live = loadDataManifest(http, liveController.signal, 1_000);
+  assert.equal(primaryCalls, 1);
+  cancelledController.abort();
+  await assert.rejects(() => cancelled, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  release();
+  const result = await live;
+  assert.equal(result.datasets['hadith-api__bukhari__eng']?.version, 3);
+  assert.equal(primaryCalls, 1);
+  resetDataManifestCache();
+});
+
+test('a slower older manifest response does not overwrite a newer cached manifest', async () => {
+  resetDataManifestCache();
+  const resolvers: Array<(value: { status: number; text: string; headers: Record<string, string> }) => void> = [];
+  const http: HttpClient = {
+    getText: (url) => {
+      if (url.includes('/download/data-tanzil/')) return Promise.reject(new AppError('HTTP Code 404', 'http', 404));
+      return new Promise(resolve => { resolvers.push(resolve); });
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const first = loadDataManifest(http, new AbortController().signal, 1_000, { force: true });
+  const second = loadDataManifest(http, new AbortController().signal, 5_000, { force: true });
+  assert.equal(resolvers.length, 2);
+  resolvers[1]!({ status: 200, text: JSON.stringify(manifest({ version: 4 })), headers: {} });
+  assert.equal((await second).datasets['hadith-api__bukhari__eng']?.version, 4);
+  resolvers[0]!({ status: 200, text: JSON.stringify(manifest({ version: 3 })), headers: {} });
+  assert.equal((await first).datasets['hadith-api__bukhari__eng']?.version, 3);
+  const cached = await loadDataManifest(http, new AbortController().signal, 5_001);
+  assert.equal(cached.datasets['hadith-api__bukhari__eng']?.version, 4);
+  assert.equal(resolvers.length, 2);
+  resetDataManifestCache();
+});
+
+test('a cached manifest timestamp in the future is treated as stale', async () => {
+  resetDataManifestCache();
+  let primaryCalls = 0;
+  const http: HttpClient = {
+    getText: async (url) => {
+      if (url.includes('/download/data-tanzil/')) throw new AppError('HTTP Code 404', 'http', 404);
+      primaryCalls++;
+      return { status: 200, text: JSON.stringify(manifest()), headers: {} };
+    },
+    getJson: async () => { throw new Error('not used'); },
+  };
+  const signal = new AbortController().signal;
+  await loadDataManifest(http, signal, 10_000);
+  await loadDataManifest(http, signal, 5_000);
+  assert.equal(primaryCalls, 2);
+  resetDataManifestCache();
+});

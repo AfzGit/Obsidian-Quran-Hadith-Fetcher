@@ -1,4 +1,4 @@
-import { App, setIcon } from 'obsidian';
+import { App, Notice, setIcon } from 'obsidian';
 import type { ReferenceAliasEntryRef, ReferenceMatcherConfig } from '../core/reference-matcher';
 import { hadithCollectionOrder } from '../core/catalog';
 import {
@@ -12,7 +12,7 @@ import {
   regexPatternError,
   withReferenceEntryAliases,
 } from '../core/reference-matcher';
-import { PluginModal, createButton } from './ui';
+import { PluginModal, createButton, errorText } from './ui';
 
 export interface ReferenceAliasModalHost {
   getConfig(): ReferenceMatcherConfig;
@@ -124,7 +124,9 @@ export class AliasEditModal extends PluginModal {
   override onClose(): void {
     if (!this.closing) {
       this.closing = true;
-      void this.persistDraft().then(() => this.onChanged());
+      void this.persistDraft()
+        .then(() => { this.onChanged(); })
+        .catch(error => { this.reportSaveError(error); });
     }
     super.onClose();
   }
@@ -305,22 +307,39 @@ export class AliasEditModal extends PluginModal {
     this.renderRows(this.draftAliases.length - 1);
   }
 
-  private persistDraft(): Promise<void> {
+  private persistDraft(): Promise<boolean> {
     const entry = this.entries[this.currentIndex];
-    if (!entry) return this.saving;
+    if (!entry) return Promise.resolve(true);
     const aliases = parseAliasesInput(this.draftAliases.filter(item => !item.regex).map(item => item.value));
     const regexAliases = this.draftAliases.filter(item => item.regex).map(item => item.value.trim()).filter(Boolean);
-    this.saving = this.saving.then(async () => {
-      const current = referenceMatcherEntries(this.host.getConfig()).find(item => item.kind === entry.kind && item.id === entry.id);
+    const kind = entry.kind;
+    const id = entry.id;
+    const save = async (): Promise<void> => {
+      const current = referenceMatcherEntries(this.host.getConfig()).find(item => item.kind === kind && item.id === id);
       if (!current) return;
       const config = withReferenceEntryAliases(this.host.getConfig(), current.kind, current.index, aliases, regexAliases);
       await this.host.saveConfig(config);
-    });
-    return this.saving;
+    };
+    // Recover the chain after one failed save so later edits still persist.
+    const task = this.saving.catch(() => undefined).then(save);
+    const settled = task.then(
+      () => true,
+      error => {
+        this.reportSaveError(error);
+        return false;
+      },
+    );
+    this.saving = settled.then(() => undefined);
+    return settled;
+  }
+
+  private reportSaveError(error: unknown): void {
+    new Notice(`Could not save aliases: ${errorText(error, 'Unknown error.')}`, 10000);
   }
 
   private async navigate(delta: number): Promise<void> {
-    await this.persistDraft();
+    const saved = await this.persistDraft();
+    if (!saved || this.closing) return;
     this.entries = sortedAliasEntries(this.host.getConfig(), this.kind);
     const nextIndex = this.currentIndex + delta;
     if (nextIndex < 0 || nextIndex >= this.entries.length) return;

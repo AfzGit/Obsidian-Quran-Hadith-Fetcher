@@ -1,6 +1,6 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian';
 import { AppError, providerRecoveryMessage } from './errors';
-import { withAbort, withTimeout, TimeoutError } from './timeout';
+import { TimeoutError } from './timeout';
 export interface HttpRequestOptions {
   headers?: Readonly<Record<string, string>>;
   /** Timeout for this request. `0` disables it. */
@@ -50,6 +50,36 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }; const timer = window.setTimeout(() => done(resolve), ms);
     const onAbort = (): void => { window.clearTimeout(timer); done(() => reject(new AppError('Operation cancelled.', 'cancelled'))); };
     signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+/**
+ * Race an underlying request (which requestUrl cannot abort) against the outer
+ * signal and timeout. The abort listener and timer are always detached when the
+ * race settles; late results or rejections from the request are ignored.
+ */
+function requestWithSignalAndTimeout<T>(request: Promise<T>, signal: AbortSignal, timeoutMs: number, timeoutMessage: string): Promise<T> {
+  if (signal.aborted) {
+    void request.catch(() => undefined);
+    return Promise.reject(new AppError('Operation cancelled.', 'cancelled'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let timer: number | undefined;
+    let onAbort: () => void = () => undefined;
+    const cleanup = (): void => {
+      if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
+      signal.removeEventListener('abort', onAbort);
+    };
+    const finish = (fn: () => void): void => { if (settled) return; settled = true; cleanup(); fn(); };
+    onAbort = (): void => finish(() => reject(new AppError('Operation cancelled.', 'cancelled')));
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = window.setTimeout(() => finish(() => reject(new TimeoutError(timeoutMessage))), timeoutMs);
+    }
+    request.then(
+      value => finish(() => resolve(value)),
+      error => finish(() => reject(error instanceof Error ? error : new Error(String(error)))),
+    );
   });
 } class RequestScheduler {
   private readonly tails = new Map<string, Promise<void>>();
@@ -111,7 +141,7 @@ export class ObsidianHttpClient implements HttpClient {
           ...(body !== undefined ? { body, contentType: 'application/json' } : {}),
           ...(requestHeaders ? { headers: { ...requestHeaders } } : {}),
         };
-        const response = await withTimeout(withAbort(requestUrl(params), signal), timeoutMs, 'The request timed out.');
+        const response = await requestWithSignalAndTimeout(requestUrl(params), signal, timeoutMs, 'The request timed out.');
         const headers = normalizeHeaders(response.headers);
         if (response.status >= 200 && response.status < 400) {
           if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');

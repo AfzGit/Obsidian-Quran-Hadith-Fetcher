@@ -9,16 +9,41 @@ export const COPY_BEHAVIOR_OPTIONS: Record<CopyBehavior, string> = {
 export function isCopyBehavior(value: unknown): value is CopyBehavior {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(COPY_BEHAVIOR_OPTIONS, value);
 }
-const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/u;
+const TABLE_SEPARATOR = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/u;
 const CALLOUT_HEADER = /^\[!([^\]]+)\][+-]?\s*(.*)$/u;
 const CALLOUT_HAS_TITLE = /^\[!([^\]]+)\][+-]?\s+/u;
+const BLOCKQUOTE_PREFIX = /^ {0,3}> ?/u;
 function stripBlockquotes(line: string): string {
   let value = line;
-  while (/^ {0,3}> ?/u.test(value)) value = value.replace(/^ {0,3}> ?/u, '');
+  while (BLOCKQUOTE_PREFIX.test(value)) value = value.replace(BLOCKQUOTE_PREFIX, '');
+  return value;
+}
+function blockquoteDepth(line: string): number {
+  let depth = 0;
+  let value = line;
+  while (BLOCKQUOTE_PREFIX.test(value)) {
+    value = value.replace(BLOCKQUOTE_PREFIX, '');
+    depth++;
+  }
+  return depth;
+}
+function stripBlockquoteWrapper(line: string, depth: number): string {
+  let value = line;
+  for (let index = 0; index < depth && BLOCKQUOTE_PREFIX.test(value); index++) {
+    value = value.replace(BLOCKQUOTE_PREFIX, '');
+  }
   return value;
 }
 function stripInlineMarkdown(line: string): string {
   let value = line;
+  const footnoteMarkers: string[] = [];
+  // Numeric inline footnote markers must survive Markdown link stripping.
+  value = value.replace(/!?\[\d+\]/gu, match => {
+    if (match.startsWith('!')) return match;
+    const token = `\uE000${footnoteMarkers.length}\uE001`;
+    footnoteMarkers.push(match);
+    return token;
+  });
   // Images and embeds keep their alt/label rather than their target or URL.
   value = value.replace(/!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (_match, target: string, label: string | undefined) => (label ?? target).trim());
   value = value.replace(/!\[([^\]]*)\]\([^)]*\)/gu, (_match, label: string) => label.trim());
@@ -40,6 +65,7 @@ function stripInlineMarkdown(line: string): string {
     .replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/gu, '$1$2');
   // Undo Markdown escapes after syntax characters have been processed.
   value = value.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/gu, '$1');
+  value = value.replace(/\uE000(\d+)\uE001/gu, (_match, index: string) => footnoteMarkers[Number(index)] ?? '');
   return value;
 }
 function splitTableCells(row: string): string[] {
@@ -62,30 +88,61 @@ function stripTableRow(line: string): string | undefined {
   const row = trimmed.replace(/^\|/u, '').replace(/\|$/u, '');
   return splitTableCells(row).map(cell => cell.trim()).join('\t');
 }
+interface PlainOutputLine { text: string; fenced: boolean; }
 /** Convert formatted plugin Markdown into plain text without Obsidian markup or callouts. */
 export function markdownToPlainText(markdown: string): string {
   const lines = markdown.replace(/\r\n?/gu, '\n').split('\n');
-  const output: string[] = [];
-  let fenced = false;
+  const output: PlainOutputLine[] = [];
+  let fence: { char: string; length: number; wrapperDepth: number } | undefined;
   for (const rawLine of lines) {
+    if (fence) {
+      const content = stripBlockquoteWrapper(rawLine, fence.wrapperDepth);
+      const close = /^\s*(`{3,}|~{3,})\s*$/u.exec(content);
+      if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) {
+        fence = undefined;
+        continue;
+      }
+      output.push({ text: content, fenced: true });
+      continue;
+    }
     const unquoted = stripBlockquotes(rawLine);
-    if (/^\s*(?:```|~~~)/u.test(unquoted)) { fenced = !fenced; continue; }
-    if (fenced) { output.push(unquoted); continue; }
+    const open = /^\s*(`{3,}|~{3,})/u.exec(unquoted);
+    if (open) {
+      fence = { char: open[1]![0]!, length: open[1]!.length, wrapperDepth: blockquoteDepth(rawLine) };
+      continue;
+    }
     let line = unquoted;
     const callout = CALLOUT_HEADER.exec(line.trim());
     if (callout) {
       const title = CALLOUT_HAS_TITLE.test(line.trim()) ? (callout[2] ?? '') : '';
       if (!title.trim()) continue;
-      output.push(stripInlineMarkdown(title).trim(), '');
+      output.push({ text: stripInlineMarkdown(title).trim(), fenced: false }, { text: '', fenced: false });
       continue;
     }
     line = line.replace(/^\s{0,3}#{1,6}\s+/u, '').replace(/\s+#+\s*$/u, '');
     if (/^\s*(?:[-*_]\s*){3,}$/u.test(line)) continue;
     const tableRow = stripTableRow(line);
-    if (tableRow !== undefined) { if (tableRow) output.push(stripInlineMarkdown(tableRow)); continue; }
+    if (tableRow !== undefined) {
+      if (tableRow) output.push({ text: stripInlineMarkdown(tableRow), fenced: false });
+      continue;
+    }
     line = line.replace(/^\s{0,3}(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/u, '');
     line = stripInlineMarkdown(line).replace(/[ \t]+$/u, '');
-    for (const part of line.split('\n')) output.push(part.trim().replace(/[ \t]+$/u, ''));
+    for (const part of line.split('\n')) {
+      output.push({ text: part.trim().replace(/[ \t]+$/u, ''), fenced: false });
+    }
   }
-  return output.join('\n').replace(/\n{3,}/gu, '\n\n').replace(/^\n+|\n+$/gu, '');
+  const collapsed: PlainOutputLine[] = [];
+  for (const line of output) {
+    if (!line.fenced && line.text === '') {
+      const previous = collapsed[collapsed.length - 1];
+      if (previous && !previous.fenced && previous.text === '') continue;
+    }
+    collapsed.push(line);
+  }
+  let start = 0;
+  let end = collapsed.length;
+  while (start < end && !collapsed[start]!.fenced && collapsed[start]!.text === '') start++;
+  while (end > start && !collapsed[end - 1]!.fenced && collapsed[end - 1]!.text === '') end--;
+  return collapsed.slice(start, end).map(line => line.text).join('\n');
 }

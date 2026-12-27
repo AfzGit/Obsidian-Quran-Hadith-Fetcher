@@ -278,6 +278,19 @@ function markdownLinkRanges(text: string): TextRange[] {
   return ranges;
 }
 
+const URL_LIKE = /(?:https?|obsidian):\/\/[^\s<>"'`)\]]+/giu;
+
+/** Ranges occupied by bare URLs and `<https://...>` autolinks. */
+function urlRanges(text: string): TextRange[] {
+  if (!text.includes('://')) return [];
+  const ranges: TextRange[] = [];
+  for (const match of text.matchAll(URL_LIKE)) {
+    const start = match.index ?? 0;
+    ranges.push({ start, end: start + match[0].length });
+  }
+  return ranges;
+}
+
 function overlapsLink(token: ScannedReferenceToken, links: readonly TextRange[]): boolean {
   return links.some(link => token.start < link.end && token.end > link.start);
 }
@@ -312,7 +325,7 @@ export function quickLensSpansForLine(text: string, collections: readonly Collec
   const tokens = scanSelectedReferences(text, collections, matcherConfig);
   let spans: QuickLensSpan[] = [];
   if (tokens.length) {
-    const links = text.includes('[') ? markdownLinkRanges(text) : [];
+    const links = [...(text.includes('[') ? markdownLinkRanges(text) : []), ...urlRanges(text)];
     const usable = links.length ? tokens.filter(token => !overlapsLink(token, links)) : tokens;
     if (usable.length) {
       spans = usable.map(token => {

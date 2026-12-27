@@ -63,15 +63,30 @@ export async function cachedHadithRange(cache: CacheStore, references: readonly 
 export function numericHadithRange(reference: HadithReference, checkOrder: boolean): { start: number; end: number } {
   const end = reference.endHadithNumber ?? reference.hadithNumber;
   if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') throw new AppError('Alphabetic Hadith ranges are not supported.', 'validation');
+  if (!Number.isSafeInteger(reference.hadithNumber) || !Number.isSafeInteger(end) || reference.hadithNumber < 1) throw new AppError('The Hadith reference is not valid.', 'validation');
   if (checkOrder && end < reference.hadithNumber) throw new AppError('Hadith range end must not be before its start.', 'validation');
   return { start: reference.hadithNumber, end }; }
 export async function fetchHadithRangeBatches(provider: HadithProvider, reference: HadithReference, translation: TranslationDefinition, ctx: FetchContext, includeReferenceSystem = false): Promise<HadithResult[]> {
-  const { start, end } = numericHadithRange(reference, false);
+  const { start, end } = numericHadithRange(reference, true);
+  if (ctx.signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+  const controller = new AbortController();
+  const onAbort = (): void => controller.abort();
+  ctx.signal.addEventListener('abort', onAbort, { once: true });
   const results: HadithResult[] = [];
-  for (let batchStart = start; batchStart <= end; batchStart += 4) {
-    const batch = Array.from({ length: Math.min(4, end - batchStart + 1) }, (_, index) => batchStart + index);
-    results.push(...await Promise.all(batch.map(hadithNumber => provider.fetchHadith({
-      kind: 'hadith', collectionId: reference.collectionId, hadithNumber,
-      ...(includeReferenceSystem && reference.referenceSystem ? { referenceSystem: reference.referenceSystem } : {}),
-    }, translation, ctx)))); }
-  return results; }
+  try {
+    for (let batchStart = start; batchStart <= end; batchStart += 4) {
+      if (ctx.signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+      const batch = Array.from({ length: Math.min(4, end - batchStart + 1) }, (_, index) => batchStart + index);
+      const batchCtx: FetchContext = { ...ctx, signal: controller.signal };
+      try {
+        const batchResults = await Promise.all(batch.map(hadithNumber => provider.fetchHadith({
+          kind: 'hadith', collectionId: reference.collectionId, hadithNumber,
+          ...(includeReferenceSystem && reference.referenceSystem ? { referenceSystem: reference.referenceSystem } : {}),
+        }, translation, batchCtx)));
+        results.push(...batchResults);
+      } catch (error) {
+        controller.abort();
+        throw error;
+      } }
+    return results;
+  } finally { ctx.signal.removeEventListener('abort', onAbort); } }

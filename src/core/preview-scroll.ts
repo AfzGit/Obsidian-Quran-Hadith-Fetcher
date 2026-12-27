@@ -1,9 +1,11 @@
 export function scrollRatio(scrollTop: number, scrollHeight: number, clientHeight: number): number {
+  if (!Number.isFinite(scrollTop) || !Number.isFinite(scrollHeight) || !Number.isFinite(clientHeight)) return 0;
   const max = scrollHeight - clientHeight;
   if (!Number.isFinite(max) || max <= 0) return 0;
   return Math.min(1, Math.max(0, scrollTop / max));
 }
 export function scrollTopForRatio(ratio: number, scrollHeight: number, clientHeight: number): number {
+  if (!Number.isFinite(ratio) || !Number.isFinite(scrollHeight) || !Number.isFinite(clientHeight)) return 0;
   const max = scrollHeight - clientHeight;
   if (!Number.isFinite(max) || max <= 0) return 0;
   return Math.min(1, Math.max(0, ratio)) * max;

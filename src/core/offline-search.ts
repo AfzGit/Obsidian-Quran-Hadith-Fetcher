@@ -49,7 +49,11 @@ const HAYSTACK_CACHE = new Map<string, SearchHaystack>();
 const QUERY_CACHE = new Map<string, SearchQuery>(); const MAX_HAYSTACKS = 512;
 const MAX_QUERIES = 128;
 function cachedValue<T>(cache: Map<string, T>, key: string, limit: number, create: () => T): T {
-  const existing = cache.get(key); if (existing !== undefined) return existing;
+  const existing = cache.get(key);
+  if (existing !== undefined) {
+    cache.delete(key); cache.set(key, existing);
+    return existing;
+  }
   if (cache.size >= limit) { const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);
   } const value = create(); cache.set(key, value); return value;

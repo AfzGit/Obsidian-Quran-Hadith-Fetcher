@@ -4,6 +4,16 @@ import type { HadithReference, HadithResult, TranslationDefinition } from '../do
 import type { FetchContext, HadithProvider } from '../domain/provider';
 function missing(error: unknown): boolean {
   return error instanceof AppError && (error.kind === 'parse' || (error.kind === 'http' && error.status === 404));
+} function checkedHadithRange(reference: HadithReference): { start: number; end: number } | null {
+  const start = reference.hadithNumber, end = reference.endHadithNumber ?? reference.hadithNumber;
+  if (typeof start === 'number' && typeof end === 'number') {
+    if (end < start) throw new AppError('Hadith range end must not be before its start.', 'validation');
+    return { start, end };
+  }
+  if (reference.endHadithNumber !== undefined && reference.endHadithNumber !== reference.hadithNumber) {
+    throw new AppError('Alphabetic Hadith ranges are not supported.', 'validation');
+  }
+  return null;
 } function notFoundMessage(reference: HadithReference): string {
   const label = `${reference.collectionId} ${reference.hadithNumber}`;
   if (reference.collectionId.toLowerCase() === 'muslim') {
@@ -18,9 +28,9 @@ async function fetchOne(provider: HadithProvider, reference: HadithReference, tr
     throw error;
   }
 } function numbers(reference: HadithReference): HadithReference[] {
-  const end = reference.endHadithNumber ?? reference.hadithNumber;
-  if (typeof reference.hadithNumber !== 'number' || typeof end !== 'number') return [{ ...reference, endHadithNumber: undefined }];
-  const start = reference.hadithNumber;
+  const range = checkedHadithRange(reference);
+  if (!range) return [{ ...reference, endHadithNumber: undefined }];
+  const { start, end } = range;
   return Array.from({ length: end - start + 1 }, (_, offset) => ({
     kind: 'hadith', collectionId: reference.collectionId, hadithNumber: start + offset,
     ...(reference.referenceSystem ? { referenceSystem: reference.referenceSystem } : {}),
@@ -52,12 +62,11 @@ async function fetchMuslimReference(provider: HadithProvider, reference: HadithR
 export interface HadithFetchMiss { reference: HadithReference; error: unknown; }
 export interface HadithFetchOutcome { results: HadithResult[]; missing: HadithFetchMiss[]; }
 export function expandHadithReferenceNumbers(reference: HadithReference): HadithReference['hadithNumber'][] {
-  const end = reference.endHadithNumber ?? reference.hadithNumber;
-  if (typeof reference.hadithNumber === 'number' && typeof end === 'number'
-    && Number.isSafeInteger(reference.hadithNumber) && Number.isSafeInteger(end) && end >= reference.hadithNumber) {
-    const start = reference.hadithNumber;
-    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-  } return [reference.hadithNumber];
+  const range = checkedHadithRange(reference);
+  if (range && Number.isSafeInteger(range.start) && Number.isSafeInteger(range.end)) {
+    return Array.from({ length: range.end - range.start + 1 }, (_, index) => range.start + index);
+  }
+  return [reference.hadithNumber];
 }
 export function expandHadithReferences(references: readonly HadithReference[]): HadithReference[] {
   const expanded: HadithReference[] = []; for (const reference of references) {
@@ -71,10 +80,9 @@ interface ReferenceJob { reference: HadithReference; run: () => Promise<HadithRe
 const HADITH_FETCH_CONCURRENCY = 4;
 export function countHadithReferences(references: readonly HadithReference[]): number {
   let total = 0; for (const reference of references) {
-    const end = reference.endHadithNumber ?? reference.hadithNumber;
-    if (typeof reference.hadithNumber === 'number' && typeof end === 'number') {
-      if (end >= reference.hadithNumber) total += end - reference.hadithNumber + 1;
-    } else total++;
+    const range = checkedHadithRange(reference);
+    if (range) total += range.end - range.start + 1;
+    else total++;
   } return total;
 }
 export function assertHadithFetchLimit(references: readonly HadithReference[], maximum: number): void {

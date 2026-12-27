@@ -100,7 +100,8 @@ export function dataManifestDefinitions(manifest: DataManifest): OfflineDatabase
     const providerId = entry.providerId ?? key.split('__')[0] ?? id.split(':')[0] ?? 'unknown';
     const kind = entry.kind ?? inferredKind(providerId);
     const label = entry.label ?? id;
-    const categories = entry.categories ?? (kind === 'hadith' ? ['hadith'] : kind === 'tafsir' ? ['tafsir'] : ['quran']);
+    const categories = entry.categories
+      ?? (entry.category ? [entry.category] : kind === 'hadith' ? ['hadith'] : kind === 'tafsir' ? ['tafsir'] : ['quran']);
     return {
       id, providerId, kind, ...(entry.category ? { category: entry.category } : {}), categories, label,
       description: entry.description ?? `Published offline dataset ${key}.`,
@@ -127,7 +128,24 @@ interface ManifestCacheEntry {
   extras: Partial<Record<DataReleaseTag, DataManifest>>;
 }
 let manifestCache: ManifestCacheEntry | null = null;
-export function resetDataManifestCache(): void { manifestCache = null; }
+let manifestLoadGeneration = 0;
+interface ManifestWaiter {
+  signal: AbortSignal;
+  onProgress?: (percent: number, detail: string) => void;
+}
+interface SharedManifestLoad {
+  controller: AbortController;
+  waiters: Set<ManifestWaiter>;
+  promise: Promise<DataManifest>;
+}
+let activeManifestLoad: SharedManifestLoad | null = null;
+export function resetDataManifestCache(): void {
+  manifestCache = null;
+  manifestLoadGeneration++;
+  const active = activeManifestLoad;
+  activeManifestLoad = null;
+  if (active) active.controller.abort();
+}
 export interface DataManifestLoadOptions { force?: boolean; onProgress?: (percent: number, detail: string) => void; }
 function isCancellationError(error: unknown): boolean {
   if (error instanceof AppError && error.kind === 'cancelled') return true;
@@ -172,11 +190,52 @@ async function fetchReleaseManifest(
   if (isPrimary) onProgress(90, 'Catalog downloaded.');
   return { manifest: parsed, status: 'ok', ...(responseEtag ? { etag: responseEtag } : {}) };
 }
-export async function loadDataManifest(http: HttpClient, signal: AbortSignal, now = Date.now(), options: DataManifestLoadOptions = {}): Promise<DataManifest> {
-  const report = options.onProgress ?? (() => undefined);
-  if (!options.force && manifestCache && now - manifestCache.fetchedAt < MANIFEST_TTL_MS) {
-    report(100, 'Using the saved catalog.'); return manifestCache.manifest;
-  }
+function isManifestCacheFresh(entry: ManifestCacheEntry, now: number): boolean {
+  const age = now - entry.fetchedAt;
+  return Number.isFinite(age) && age >= 0 && age < MANIFEST_TTL_MS;
+}
+function waitForSharedManifest(shared: SharedManifestLoad, waiter: ManifestWaiter): Promise<DataManifest> {
+  return new Promise<DataManifest>((resolve, reject) => {
+    let settled = false;
+    let onAbort: () => void = () => undefined;
+    const detach = (): void => {
+      waiter.signal.removeEventListener('abort', onAbort);
+      shared.waiters.delete(waiter);
+    };
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      detach();
+      fn();
+    };
+    if (waiter.signal.aborted) {
+      shared.waiters.delete(waiter);
+      if (!shared.waiters.size) {
+        if (activeManifestLoad === shared) activeManifestLoad = null;
+        shared.controller.abort();
+      }
+      reject(new AppError('Operation cancelled.', 'cancelled'));
+      return;
+    }
+    onAbort = (): void => {
+      finish(() => reject(new AppError('Operation cancelled.', 'cancelled')));
+      if (!shared.waiters.size) {
+        if (activeManifestLoad === shared) activeManifestLoad = null;
+        shared.controller.abort();
+      }
+    };
+    waiter.signal.addEventListener('abort', onAbort, { once: true });
+    shared.promise.then(
+      value => finish(() => resolve(value)),
+      error => finish(() => reject(error instanceof Error ? error : new Error(String(error)))),
+    );
+  });
+}
+async function performManifestLoad(
+  http: HttpClient, signal: AbortSignal, now: number, report: (percent: number, detail: string) => void,
+  generation: number, force: boolean,
+): Promise<DataManifest> {
+  if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
   const primaryTag = DATA_RELEASE_TAG;
   const etags: Partial<Record<DataReleaseTag, string>> = { ...(manifestCache?.etags ?? {}) };
   const extras: Partial<Record<DataReleaseTag, DataManifest>> = { ...(manifestCache?.extras ?? {}) };
@@ -184,6 +243,7 @@ export async function loadDataManifest(http: HttpClient, signal: AbortSignal, no
   try {
     const primaryEtag = etags[primaryTag];
     const fetched = await fetchReleaseManifest(http, signal, primaryTag, `${dataReleaseBaseUrl(primaryTag)}/manifest.json`, primaryEtag, true, report);
+    if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
     if (fetched.status === 'not-modified') {
       if (!manifestCache) throw new DataManifestError('The catalog server returned an empty response.');
       report(100, 'Catalog is up to date.');
@@ -192,12 +252,13 @@ export async function loadDataManifest(http: HttpClient, signal: AbortSignal, no
     } else {
       primary = fetched.manifest!;
       if (fetched.etag) etags[primaryTag] = fetched.etag;
+      else delete etags[primaryTag];
     }
   } catch (error) {
     if (isCancellationError(error) || signal.aborted) throw error;
-    if (manifestCache && !options.force) { report(100, 'Network unavailable; using the saved catalog.'); return manifestCache.manifest; }
+    if (manifestCache && !force) { report(100, 'Network unavailable; using the saved catalog.'); return manifestCache.manifest; }
     if (error instanceof DataManifestError) {
-      if (manifestCache && !options.force) { report(100, 'Catalog was invalid; using the saved copy.'); return manifestCache.manifest; }
+      if (manifestCache && !force) { report(100, 'Catalog was invalid; using the saved copy.'); return manifestCache.manifest; }
       throw error;
     }
     if (error instanceof DataManifestUnavailableError) throw error;
@@ -221,7 +282,45 @@ export async function loadDataManifest(http: HttpClient, signal: AbortSignal, no
       if (extras[tag]) extraManifests.push(extras[tag]);
     }
   }
+  if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
   const manifest = mergeManifests(primary, extraManifests);
-  manifestCache = { manifest, primary, fetchedAt: now, etags, extras };
+  if (generation === manifestLoadGeneration) {
+    manifestCache = { manifest, primary, fetchedAt: now, etags, extras };
+  }
   return manifest;
+}
+export async function loadDataManifest(http: HttpClient, signal: AbortSignal, now = Date.now(), options: DataManifestLoadOptions = {}): Promise<DataManifest> {
+  const report = options.onProgress ?? (() => undefined);
+  if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+  if (!options.force && manifestCache && isManifestCacheFresh(manifestCache, now)) {
+    report(100, 'Using the saved catalog.'); return manifestCache.manifest;
+  }
+  if (options.force) {
+    // A forced refresh supersedes any shareable load that is still running.
+    activeManifestLoad = null;
+    const generation = ++manifestLoadGeneration;
+    return performManifestLoad(http, signal, now, report, generation, true);
+  }
+  const existing = activeManifestLoad;
+  if (existing) {
+    const waiter: ManifestWaiter = { signal, ...(options.onProgress ? { onProgress: options.onProgress } : {}) };
+    existing.waiters.add(waiter);
+    return waitForSharedManifest(existing, waiter);
+  }
+  const generation = ++manifestLoadGeneration;
+  const controller = new AbortController();
+  const waiters = new Set<ManifestWaiter>();
+  const waiter: ManifestWaiter = { signal, ...(options.onProgress ? { onProgress: options.onProgress } : {}) };
+  waiters.add(waiter);
+  const dispatch = (percent: number, detail: string): void => {
+    for (const current of waiters) current.onProgress?.(percent, detail);
+  };
+  const shared: SharedManifestLoad = {
+    controller, waiters,
+    promise: performManifestLoad(http, controller.signal, now, dispatch, generation, false),
+  };
+  const clearActive = (): void => { if (activeManifestLoad === shared) activeManifestLoad = null; };
+  void shared.promise.then(clearActive, clearActive);
+  activeManifestLoad = shared;
+  return waitForSharedManifest(shared, waiter);
 }

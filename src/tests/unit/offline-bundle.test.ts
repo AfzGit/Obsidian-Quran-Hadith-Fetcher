@@ -29,3 +29,29 @@ test('offline bundles reject malformed data with an AppError', () => {
   assert.throws(() => parseOfflineBundle({ version: 2, id: 'a', parts: { book: [] } }), /unsupported format/u);
   assert.throws(() => parseOfflineBundle([], 'a'), /not a JSON object/u);
 });
+
+test('offline bundles reject unsafe part IDs and values', () => {
+  const unsafeIds = ['constructor', 'prototype', 'toString', '__proto__', '../escape', 'sub/path', 'back\\slash', 'with space', '-leading', '.hidden'];
+  for (const id of unsafeIds) {
+    const parts = JSON.parse(`{"${id.replace(/\\/gu, '\\\\')}": []}`) as Record<string, unknown>;
+    assert.throws(
+      () => parseOfflineBundle({ version: 1, id: 'a', parts }),
+      (error: unknown) => error instanceof AppError && error.kind === 'parse',
+      id,
+    );
+  }
+  assert.throws(
+    () => parseOfflineBundle({ version: 1, id: 'a', parts: { book: undefined } }),
+    (error: unknown) => error instanceof AppError && error.kind === 'parse',
+  );
+  assert.throws(
+    () => parseOfflineBundle({ version: 1, id: 'a', parts: { book: () => [] } }),
+    (error: unknown) => error instanceof AppError && error.kind === 'parse',
+  );
+  assert.throws(
+    () => parseOfflineBundle({ version: 1, id: 'a', parts: { book: Number.NaN } }),
+    (error: unknown) => error instanceof AppError && error.kind === 'parse',
+  );
+  const parsed = parseOfflineBundle({ version: 1, id: 'a', parts: { 'part_1.a-b': [] } });
+  assert.deepEqual(Object.keys(parsed), ['part_1.a-b']);
+});

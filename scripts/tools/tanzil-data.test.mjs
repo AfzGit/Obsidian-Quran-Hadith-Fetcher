@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import {
   CANONICAL_SURAH_AYAH_COUNTS,
+  QURAN_TYPES,
   buildBundle,
   buildMetadataEntries,
+  buildTanzilData,
   datasetKeyForId,
+  downloadTranslation,
   gzipDataset,
   parseTanzilRaw,
   quranDatasetFromRaw,
@@ -120,8 +126,10 @@ test('sequential validation rejects a gap, duplicate, and missing surah', () => 
 });
 
 test('sequential validation rejects empty or non-sequential translation entries', () => {
-  const raw = makeTranslationRaw('en.test').replace(/^1\|1\|.*\n/u, '');
-  assert.throws(() => translationDatasetFromRaw(raw, 'en.test'), /not sequential/u);
+  const missingFirst = makeTranslationRaw('en.test').replace(/^1\|1\|.*\n/u, '');
+  assert.throws(() => translationDatasetFromRaw(missingFirst, 'en.test'), /surah 1 has 6 ayah\(s\), expected 7/u);
+  const gapped = makeTranslationRaw('en.test').replace(/^1\|2\|/mu, '1|99|');
+  assert.throws(() => translationDatasetFromRaw(gapped, 'en.test'), /not sequential/u);
 });
 
 test('quran dataset and bundle have the expected offline shape', () => {
@@ -204,4 +212,68 @@ test('metadata entries use unique labels and publish-manifest keys', () => {
   assert.deepEqual(metadata['tanzil__en.one'].categories, ['quran-translation']);
   assert.deepEqual(metadata['tanzil__en.one'].languages, ['en']);
   assert.equal(metadata['tanzil__en.one'].description, 'Tanzil translation “Same  Name” by Translator (English) for offline use. Source: tanzil.net.');
+});
+
+test('translations are validated against canonical per-Surah ayah counts even when the total is 6236', () => {
+  const withoutLastAyah = makeTranslationRaw('en.test').replace(/^114\|6\|.*\n/mu, '');
+  const wrongCounts = withoutLastAyah.replace(/(^1\|7\|.*\n)/mu, '$1' + '1|8|extra\n');
+  assert.equal((wrongCounts.match(/^\d+\|/gmu) ?? []).length, 6236);
+  assert.throws(() => translationDatasetFromRaw(wrongCounts, 'en.test'), /surah 1 has 8 ayah\(s\), expected 7/u);
+});
+
+test('downloaded translations are validated before caching and cached atomically', async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'qhf-tanzil-cache-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '1|1|only one ayah\n' });
+    await assert.rejects(downloadTranslation('en.test', root), /not a valid Tanzil translation/u);
+    assert.equal(existsSync(path.join(root, 'en.test.txt')), false);
+    assert.deepEqual(readdirSync(root), []);
+
+    const valid = makeTranslationRaw('en.test');
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => valid });
+    const text = await downloadTranslation('en.test', root);
+    assert.equal(text, valid);
+    assert.equal(existsSync(path.join(root, 'en.test.txt')), true);
+    assert.equal(readFileSync(path.join(root, 'en.test.txt'), 'utf8'), valid);
+    assert.deepEqual(readdirSync(root), ['en.test.txt']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('buildTanzilData replaces output only after all inputs validate', async t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'qhf-tanzil-build-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const quranDir = path.join(root, 'raw');
+  const outDir = path.join(root, 'out');
+  mkdirSync(quranDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(path.join(outDir, 'stale.txt'), 'old');
+  const raw = makeQuranRaw();
+  for (const type of QURAN_TYPES) writeFileSync(path.join(quranDir, `quran-${type}.txt`), raw);
+
+  const options = {
+    quranDir,
+    quran: [],
+    quranFiles: undefined,
+    translationsDir: undefined,
+    translations: [],
+    downloadTranslations: false,
+    quranOnly: true,
+    out: outDir,
+  };
+  const result = await buildTanzilData(options, { log: () => {} });
+  assert.equal(result.datasetCount, 6);
+  assert.equal(existsSync(path.join(outDir, 'stale.txt')), false);
+  assert.equal(existsSync(path.join(outDir, 'metadata.json')), true);
+  assert.equal(readdirSync(outDir).filter(name => name.endsWith('.json.gz')).length, 6);
+  assert.deepEqual(readdirSync(root).filter(name => name.startsWith('.out.tmp-')), []);
+
+  writeFileSync(path.join(outDir, 'keep.txt'), 'keep');
+  writeFileSync(path.join(quranDir, 'quran-uthmani.txt'), '1|1|broken\n');
+  await assert.rejects(buildTanzilData(options, { log: () => {} }), /surah 1 has 1 ayah|expected 7/u);
+  assert.equal(readFileSync(path.join(outDir, 'keep.txt'), 'utf8'), 'keep');
+  assert.deepEqual(readdirSync(root).filter(name => name.startsWith('.out.tmp-')), []);
 });

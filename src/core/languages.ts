@@ -4,7 +4,8 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   arabic: 'ar', assamese: 'as', azerbaijani: 'az', azeri: 'az', bambara: 'bm', bengali: 'bn',
   berber: 'ber', bosnian: 'bs', bulgarian: 'bg', burmese: 'my', catalan: 'ca', cebuano: 'ceb',
   'central khmer': 'km', chichewa: 'ny', chinese: 'zh', 'chinese(traditional)': 'zh-hant',
-  'chinese(simplified)': 'zh-hans', croatian: 'hr', czech: 'cs', dagbani: 'dag', danish: 'da',
+  'chinese (traditional)': 'zh-hant', 'chinese(simplified)': 'zh-hans',
+  'chinese (simplified)': 'zh-hans', croatian: 'hr', czech: 'cs', dagbani: 'dag', danish: 'da',
   dari: 'fa', divehi: 'dv', dhivehi: 'dv', dutch: 'nl', english: 'en', esperanto: 'eo',
   estonian: 'et', filipino: 'tl', finnish: 'fi', french: 'fr', fulah: 'ff', fulani: 'ff',
   ganda: 'lg', georgian: 'ka', german: 'de', greek: 'el', gujarati: 'gu', hausa: 'ha',
@@ -48,6 +49,9 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   xh: 'Xhosa', yau: 'Yau', yo: 'Yoruba', zh: 'Chinese', 'zh-hans': 'Chinese (Simplified)',
   'zh-hant': 'Chinese (Traditional)', zu: 'Zulu',
 };
+function ownAlias(map: Readonly<Record<string, string>>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 const displayNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
 const normalizeCache = new Map<string, string>();
 export function normalizeLanguageCode(value: string): string {
@@ -55,7 +59,8 @@ export function normalizeLanguageCode(value: string): string {
   const normalized = trimmed.toLowerCase().replace(/\\\//gu, '/').replace(/\s+/gu, ' ');
   const cached = normalizeCache.get(normalized);
   if (cached !== undefined) return cached;
-  const result = LANGUAGE_ALIASES[normalized] ?? (LANGUAGE_CODE_PATTERN.test(normalized) ? normalized : trimmed);
+  const alias = ownAlias(LANGUAGE_ALIASES, normalized);
+  const result = alias ?? normalized;
   if (normalizeCache.size >= 512) {
     const oldest = normalizeCache.keys().next().value;
     if (oldest !== undefined) normalizeCache.delete(oldest);
@@ -71,7 +76,7 @@ export function languageName(value: string): string {
   const cacheKey = `${value}\u0000${code}`;
   const cached = languageNameCache.get(cacheKey);
   if (cached !== undefined) return cached; const key = code.toLowerCase();
-  let result = FALLBACK_LANGUAGE_NAMES[key] || (value.trim() || code); try {
+  let result = ownAlias(FALLBACK_LANGUAGE_NAMES, key) || (value.trim() || code); try {
     const display = displayNames?.of(code);
     if (display && display.toLowerCase() !== key) result = display;
   } catch { /* Unknown/non-BCP-47 labels are already human-readable. */ }

@@ -30,10 +30,11 @@
  *   tanzil__<type>.json.gz, tanzil__<tanzilId>.json.gz (gzip level 9), and metadata.json
  *   keyed by the publish manifest dataset key for `scripts/publish-data.mjs --metadata`.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { makeStagingDirectory, replaceDirectory } from './tools/atomic-output.mjs';
 
 export const CANONICAL_SURAH_AYAH_COUNTS = Object.freeze([
   7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111,
@@ -265,7 +266,7 @@ export function translationDatasetFromRaw(raw, id) {
   const translator = required('Translator');
   const languageName = required('Language');
   const updated = readMetadataField(parsed.metadata, 'Last Update') ?? '';
-  const { surahs } = validateEntries(parsed.entries, null, `Translation ${id}`);
+  const { surahs } = validateEntries(parsed.entries, CANONICAL_SURAH_AYAH_COUNTS, `Translation ${id}`);
   return {
     format: TRANSLATION_FORMAT,
     id,
@@ -364,7 +365,7 @@ Options:
   --help, -h                   Show this help.
 `;
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = {
     quranDir: undefined,
     quran: [],
@@ -480,7 +481,7 @@ function translationIdFromRaw(text, filePath) {
   return base;
 }
 
-async function downloadTranslation(id, cacheDir) {
+export async function downloadTranslation(id, cacheDir) {
   const url = `https://tanzil.net/trans/${id}`;
   let response;
   try {
@@ -491,10 +492,25 @@ async function downloadTranslation(id, cacheDir) {
   }
   if (!response.ok) throw new Error(`Failed to download translation ${id} from ${url}: HTTP ${response.status}`);
   const text = await response.text();
-  if (!text.includes('|')) throw new Error(`Downloaded translation ${id} from ${url} does not look like a Tanzil raw file.`);
+  // Validate the full raw file before caching it so a truncated or malformed
+  // response is never reused by later runs.
+  try {
+    translationDatasetFromRaw(text, id);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Downloaded translation ${id} from ${url} is not a valid Tanzil translation: ${detail}`);
+  }
   if (cacheDir) {
     mkdirSync(cacheDir, { recursive: true });
-    writeFileSync(path.join(cacheDir, `${id}.txt`), text);
+    const target = path.join(cacheDir, `${id}.txt`);
+    const temp = path.join(cacheDir, `.${id}.txt.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    writeFileSync(temp, text, 'utf8');
+    try {
+      renameSync(temp, target);
+    } catch (error) {
+      rmSync(temp, { force: true });
+      throw error;
+    }
   }
   return text;
 }
@@ -550,39 +566,58 @@ async function main() {
     console.log(USAGE);
     return;
   }
+  await buildTanzilData(options);
+}
+
+export async function buildTanzilData(options, { log = console.log } = {}) {
+  const outDir = path.resolve(options.out);
+  if (outDir === path.parse(outDir).root) throw new Error('Refusing to use the filesystem root as the output directory.');
+  if (outDir === process.cwd()) throw new Error('Refusing to use the working directory as the output directory.');
+  if (options.quranDir && outDir === path.resolve(options.quranDir)) {
+    throw new Error('Refusing to use the Quran raw directory as the output directory.');
+  }
+  if (options.translationsDir && outDir === path.resolve(options.translationsDir)) {
+    throw new Error('Refusing to use the translations directory as the output directory.');
+  }
   const quranSources = resolveQuranSources(options);
   const translationRawById = options.quranOnly ? new Map() : await collectTranslations(options);
-  const outDir = path.resolve(options.out);
-  mkdirSync(outDir, { recursive: true });
 
-  const quranDatasets = [];
+  const stagingDir = makeStagingDirectory(outDir);
   let totalBytes = 0;
-  for (const { definition, filePath } of quranSources) {
-    const dataset = quranDatasetFromRaw(readFileSync(filePath, 'utf8'), definition.id);
-    quranDatasets.push(dataset);
-    const databaseId = `tanzil:${dataset.id}`;
-    const bytes = gzipDataset(databaseId, dataset);
-    writeFileSync(path.join(outDir, `${datasetKeyForId(databaseId)}.json.gz`), bytes);
-    totalBytes += bytes.length;
-  }
-
-  const translationIds = [
-    ...TANZIL_TRANSLATION_IDS.filter(id => translationRawById.has(id)),
-    ...[...translationRawById.keys()].filter(id => !TANZIL_TRANSLATION_IDS.includes(id)).sort(),
-  ];
+  const quranDatasets = [];
   const translationDatasets = [];
-  for (const id of translationIds) {
-    const dataset = translationDatasetFromRaw(translationRawById.get(id), id);
-    translationDatasets.push(dataset);
-    const databaseId = `tanzil:${dataset.id}`;
-    const bytes = gzipDataset(databaseId, dataset);
-    writeFileSync(path.join(outDir, `${datasetKeyForId(databaseId)}.json.gz`), bytes);
-    totalBytes += bytes.length;
+  try {
+    for (const { definition, filePath } of quranSources) {
+      const dataset = quranDatasetFromRaw(readFileSync(filePath, 'utf8'), definition.id);
+      quranDatasets.push(dataset);
+      const databaseId = `tanzil:${dataset.id}`;
+      const bytes = gzipDataset(databaseId, dataset);
+      writeFileSync(path.join(stagingDir, `${datasetKeyForId(databaseId)}.json.gz`), bytes);
+      totalBytes += bytes.length;
+    }
+
+    const translationIds = [
+      ...TANZIL_TRANSLATION_IDS.filter(id => translationRawById.has(id)),
+      ...[...translationRawById.keys()].filter(id => !TANZIL_TRANSLATION_IDS.includes(id)).sort(),
+    ];
+    for (const id of translationIds) {
+      const dataset = translationDatasetFromRaw(translationRawById.get(id), id);
+      translationDatasets.push(dataset);
+      const databaseId = `tanzil:${dataset.id}`;
+      const bytes = gzipDataset(databaseId, dataset);
+      writeFileSync(path.join(stagingDir, `${datasetKeyForId(databaseId)}.json.gz`), bytes);
+      totalBytes += bytes.length;
+    }
+
+    const metadataEntries = buildMetadataEntries(quranDatasets, translationDatasets);
+    writeFileSync(path.join(stagingDir, 'metadata.json'), `${JSON.stringify(metadataEntries, null, 2)}\n`, 'utf8');
+    replaceDirectory(stagingDir, outDir);
+  } catch (error) {
+    rmSync(stagingDir, { recursive: true, force: true });
+    throw error;
   }
 
   const metadataEntries = buildMetadataEntries(quranDatasets, translationDatasets);
-  writeFileSync(path.join(outDir, 'metadata.json'), `${JSON.stringify(metadataEntries, null, 2)}\n`, 'utf8');
-
   const baseLabels = translationDatasets.map(dataset => translationBaseLabel(dataset));
   const counts = new Map();
   for (const label of baseLabels) counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -590,10 +625,11 @@ async function main() {
 
   const datasetCount = quranDatasets.length + translationDatasets.length;
   const mib = (totalBytes / (1024 * 1024)).toFixed(2);
-  console.log(`Built ${datasetCount} dataset(s) in ${outDir} (${quranDatasets.length} Quran text, ${translationDatasets.length} translation).`);
-  console.log(`Compressed size: ${totalBytes} bytes (${mib} MiB).`);
-  console.log(`metadata.json: ${Object.keys(metadataEntries).length} entries.`);
-  if (duplicateBaseLabels > 0) console.log(`Resolved ${duplicateBaseLabels} duplicate translation label group(s) by appending the Tanzil ID.`);
+  log(`Built ${datasetCount} dataset(s) in ${outDir} (${quranDatasets.length} Quran text, ${translationDatasets.length} translation).`);
+  log(`Compressed size: ${totalBytes} bytes (${mib} MiB).`);
+  log(`metadata.json: ${Object.keys(metadataEntries).length} entries.`);
+  if (duplicateBaseLabels > 0) log(`Resolved ${duplicateBaseLabels} duplicate translation label group(s) by appending the Tanzil ID.`);
+  return { outDir, datasetCount, totalBytes };
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : '';

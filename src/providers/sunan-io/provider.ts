@@ -7,7 +7,7 @@ import { assertRangeSize } from '../../core/fetch';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { asRecord, cachedHadithRange, fetchHadithRangeBatches, numericHadithRange, providerHealth } from '../shared';
 import { SUNAN_IO_COLLECTION_BY_ID, SUNAN_IO_COLLECTIONS, type SunanCollectionDefinition } from './collections';
-import { parseSunanHadithDetail, parseSunanNumberSearch, parseSunanRequestedNumber, parseSunanTranslation } from './parser';
+import { parseSunanHadithDetail, parseSunanNumberSearch, parseSunanRequestedNumber, parseSunanTranslation, type SunanParsedNumber, type SunanSearchItem } from './parser';
 
 const BASE = 'https://sunan.io';
 const API_URL = `${BASE}/api/query`;
@@ -16,9 +16,24 @@ const TRANSLATIONS: readonly TranslationDefinition[] = [
   { id: 'fr', language: 'fr', name: 'French', providerId: 'sunan-io' },
 ];
 const SEARCH_LIMIT = 50;
+const SEARCH_CACHE_LIMIT = 32;
 
 function notFound(reference: HadithReference, collection: Pick<CollectionDefinition, 'name'>): AppError {
   return new AppError(`Hadith ${reference.collectionId}:${reference.hadithNumber} was not found in ${collection.name} on Sunan.io.`, 'parse');
+}
+function searchItemMatchesRequest(entry: SunanSearchItem, parsed: SunanParsedNumber, numbering: 'printed' | 'harf'): boolean {
+  const fields = numbering === 'harf'
+    ? [entry.harfNumber, entry.number]
+    : [entry.printedNumber, entry.number];
+  const present = fields.filter((value): value is string => value !== undefined);
+  if (!present.length) return true;
+  return present.every(value => {
+    const candidate = parseSunanRequestedNumber(value);
+    if (!candidate) return false;
+    if (candidate.base !== parsed.base) return false;
+    if (candidate.letter && (!parsed.letter || candidate.letter !== parsed.letter)) return false;
+    return true;
+  });
 }
 
 export class SunanIoProvider implements HadithProvider {
@@ -31,6 +46,8 @@ export class SunanIoProvider implements HadithProvider {
   };
   private readonly cache: CacheStore;
   private readonly hadithLoads = new SingleFlight<HadithResult>();
+  private readonly searchLoads = new SingleFlight<SunanSearchItem[]>();
+  private readonly searchCache = new Map<string, SunanSearchItem[]>();
 
   constructor(private readonly http: HttpClient, private readonly cacheEnabled: () => boolean = () => true, cacheStore?: CacheStore) {
     this.cache = cacheStore ?? new MemoryCacheStore();
@@ -80,6 +97,42 @@ export class SunanIoProvider implements HadithProvider {
     }
   }
 
+  private async numberSearch(collection: SunanCollectionDefinition, parsed: SunanParsedNumber, numbering: 'printed' | 'harf', signal: AbortSignal): Promise<SunanSearchItem[]> {
+    const key = `${collection.sunanBookId}:${numbering}:${parsed.base}`;
+    const cached = this.cacheEnabled() ? this.searchCache.get(key) : undefined;
+    if (cached) {
+      this.searchCache.delete(key);
+      this.searchCache.set(key, cached);
+      return cached;
+    }
+    return this.searchLoads.runWithSignal(key, signal, async sharedSignal => {
+      const again = this.cacheEnabled() ? this.searchCache.get(key) : undefined;
+      if (again) {
+        this.searchCache.delete(key);
+        this.searchCache.set(key, again);
+        return again;
+      }
+      const raw = await this.query({
+        op: 'number_search',
+        bookId: collection.sunanBookId,
+        number: parsed.base,
+        numbering,
+        offset: 0,
+        limit: SEARCH_LIMIT,
+      }, sharedSignal);
+      const items = parseSunanNumberSearch(raw);
+      if (this.cacheEnabled()) {
+        this.searchCache.set(key, items);
+        while (this.searchCache.size > SEARCH_CACHE_LIMIT) {
+          const oldest = this.searchCache.keys().next().value;
+          if (oldest === undefined) break;
+          this.searchCache.delete(oldest);
+        }
+      }
+      return items;
+    });
+  }
+
   hadithResourceUrl(reference: HadithReference, translationId = 'en'): string | undefined {
     const collection = SUNAN_IO_COLLECTION_BY_ID.get(reference.collectionId);
     if (!collection) return undefined;
@@ -97,7 +150,8 @@ export class SunanIoProvider implements HadithProvider {
     const collection = SUNAN_IO_COLLECTION_BY_ID.get(reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
     const key = this.cacheKey(reference, translation.id);
-    return this.hadithLoads.run(key, async () => {
+    return this.hadithLoads.runWithSignal(key, ctx.signal, async signal => {
+      if (!this.cacheEnabled()) this.searchCache.clear();
       if (this.cacheEnabled()) {
         const cached = await this.cache.get<HadithResult>(key);
         if (cached) return structuredClone(cached.value);
@@ -105,20 +159,12 @@ export class SunanIoProvider implements HadithProvider {
       const parsed = parseSunanRequestedNumber(reference.hadithNumber);
       if (!parsed) throw notFound(reference, collection);
       const numbering = this.numberingFor(reference, collection);
-      const searchRaw = await this.query({
-        op: 'number_search',
-        bookId: collection.sunanBookId,
-        number: parsed.base,
-        numbering,
-        offset: 0,
-        limit: SEARCH_LIMIT,
-      }, ctx.signal);
-      const items = parseSunanNumberSearch(searchRaw);
+      const items = await this.numberSearch(collection, parsed, numbering, signal);
       const entry = items[parsed.letterIndex];
-      if (!entry) throw notFound(reference, collection);
+      if (!entry || !searchItemMatchesRequest(entry, parsed, numbering)) throw notFound(reference, collection);
       const [detailRaw, translationRaw] = await Promise.all([
-        this.query({ op: 'hadith', id: entry.id }, ctx.signal),
-        this.query({ op: 'content_translations', entityKind: 'entry', entityId: entry.id, language: translation.language }, ctx.signal),
+        this.query({ op: 'hadith', id: entry.id }, signal),
+        this.query({ op: 'content_translations', entityKind: 'entry', entityId: entry.id, language: translation.language }, signal),
       ]);
       const detail = parseSunanHadithDetail(detailRaw);
       const translated = parseSunanTranslation(translationRaw);

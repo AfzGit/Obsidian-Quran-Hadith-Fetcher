@@ -5,9 +5,11 @@ import type { HttpClient } from '../../core/http';
 import { AppError, withProviderRecoveryHint } from '../../core/errors';
 import { makeCacheKey, MemoryCacheStore, SingleFlight, setCacheBestEffort, type CacheStore } from '../../core/cache';
 import { assertRangeSize } from '../../core/fetch';
+import { estimatedBookBytes, idleTtlMs, isIdleSince, type ProviderIdleOptions } from '../../core/idle';
 import { normalizeArabicDigits } from '../../core/arabic';
 import { normalizeHadithCollectionMetadata } from '../../core/catalog';
 import { asRecord, cachedHadithRange, fetchHadithRangeBatches, numericHadithRange, providerHealth } from '../shared';
+import { BookCache } from '../books';
 import { ALL_HADITH_BOOKS_COLLECTION_BY_ID, ALL_HADITH_BOOKS_COLLECTIONS, type AllHadithBooksCollection } from './collections';
 import {
   buildAllHadithBooksBookIndex, buildMuslimCanonicalCrosswalk, normalizeAllHadithBooksCanonicalNumber, parseAllHadithBooksPage,
@@ -17,6 +19,7 @@ import {
 const BASE = 'https://uthumany.github.io/all-hadith-books/api';
 const PAGE_SIZE = 50;
 const PAGE_CACHE_LIMIT = 12;
+const BULK_EDITION_TIMEOUT_MS = 60_000;
 const MUSLIM_CROSSWALK_URLS = [
   'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-muslim.min.json',
   'https://raw.githubusercontent.com/fawazahmed0/hadith-api/1/editions/eng-muslim.min.json',
@@ -46,18 +49,41 @@ export class AllHadithBooksProvider implements HadithProvider {
   private readonly cache: CacheStore;
   private readonly hadithLoads = new SingleFlight<HadithResult>();
   private readonly pageCache = new Map<string, unknown[]>();
-  private readonly pageLoads = new Map<string, Promise<unknown[]>>();
-  private readonly chapterStarts = new Map<string, Promise<Map<number, number>>>();
-  private readonly offlineStates = new Map<string, OfflineBookState>();
+  private readonly pageLoads = new SingleFlight<unknown[]>();
+  private readonly chapterStarts = new Map<string, Map<number, number>>();
+  private readonly chapterLoads = new SingleFlight<Map<number, number>>();
+  private readonly bookState: BookCache<unknown>;
   private muslimCrosswalk: Promise<Map<string, MuslimCrosswalkTarget>> | null = null;
+  private muslimCrosswalkLastUsed = 0;
+  private muslimCrosswalkSize = 0;
+  private readonly idle: ProviderIdleOptions;
 
   constructor(
     private readonly http: HttpClient,
     private readonly cacheEnabled: () => boolean = () => true,
     private readonly offline?: OfflineDatabaseStore,
     cacheStore?: CacheStore,
+    idle?: ProviderIdleOptions,
   ) {
     this.cache = cacheStore ?? new MemoryCacheStore();
+    this.idle = idle ?? {};
+    this.bookState = new BookCache<unknown>(id => {
+      const databaseId = `all-hadith-books:${id}`;
+      this.offline?.releaseCachedPart?.(databaseId, 'book');
+      if (id === 'muslim') this.offline?.releaseCachedPart?.(databaseId, 'crosswalk');
+    }, 2, idle);
+  }
+
+  private now(): number { return this.idle.now?.() ?? Date.now(); }
+
+  private enforceCachePolicy(): void {
+    if (this.cacheEnabled()) return;
+    this.bookState.clear();
+    this.pageCache.clear();
+    this.chapterStarts.clear();
+    this.muslimCrosswalk = null;
+    this.muslimCrosswalkLastUsed = 0;
+    this.muslimCrosswalkSize = 0;
   }
 
   async listCollections(_ctx: FetchContext): Promise<CollectionDefinition[]> {
@@ -96,27 +122,24 @@ export class AllHadithBooksProvider implements HadithProvider {
     if (!this.offline) return null;
     const databaseId = `all-hadith-books:${collectionId}`;
     const raw = await this.offline.getJson<unknown>(databaseId, 'book');
-    if (!Array.isArray(raw) || !raw.length) return null;
+    if (!Array.isArray(raw) || !raw.length) { this.bookState.release(collectionId); return null; }
     const crosswalkRaw = collectionId === 'muslim' ? await this.offline.getJson<unknown>(databaseId, 'crosswalk') : null;
-    const existing = this.offlineStates.get(collectionId);
-    if (existing && existing.book === raw && existing.crosswalkRaw === crosswalkRaw) {
-      this.offlineStates.delete(collectionId);
-      this.offlineStates.set(collectionId, existing);
-      return existing;
+    if (!this.cacheEnabled()) this.bookState.clear();
+    if (this.cacheEnabled()) {
+      const existing = this.bookState.get(collectionId)?.data as OfflineBookState | undefined;
+      if (existing && existing.book === raw && existing.crosswalkRaw === crosswalkRaw) {
+        if (this.bookState.isIdle(collectionId)) this.bookState.release(collectionId);
+        else { this.bookState.promote(collectionId); return existing; } }
     }
     const index = buildAllHadithBooksBookIndex(raw);
-    if (!index) return null;
+    if (!index) { this.bookState.release(collectionId); return null; }
     const state: OfflineBookState = {
       book: raw, crosswalkRaw, index,
       ...(collectionId === 'muslim' ? { crosswalk: parseStoredMuslimCrosswalk(crosswalkRaw) } : {}),
     };
-    this.offlineStates.delete(collectionId);
-    this.offlineStates.set(collectionId, state);
-    while (this.offlineStates.size > 2) {
-      const oldest = this.offlineStates.keys().next().value;
-      if (oldest === undefined) break;
-      this.offlineStates.delete(oldest);
-    }
+    if (this.cacheEnabled()) {
+      this.bookState.remember(collectionId, state);
+      this.bookState.rememberIndex(collectionId, state, state.index, raw.length); }
     return state;
   }
 
@@ -164,33 +187,46 @@ export class AllHadithBooksProvider implements HadithProvider {
 
   private async loadPage(collection: AllHadithBooksCollection, page: number, signal: AbortSignal): Promise<unknown[]> {
     const key = `${collection.slug}:${page}`;
-    const cached = this.pageCache.get(key);
-    if (cached) return cached;
-    const existing = this.pageLoads.get(key);
-    if (existing) return existing;
-    const load = (async () => {
-      const raw = (await this.http.getJson<unknown>(`${BASE}/${collection.slug}/page/${page}.json`, signal)).json;
+    const cached = this.cacheEnabled() ? this.pageCache.get(key) : undefined;
+    if (cached) {
+      this.pageCache.delete(key);
+      this.pageCache.set(key, cached);
+      return cached;
+    }
+    return this.pageLoads.runWithSignal(key, signal, async sharedSignal => {
+      const again = this.cacheEnabled() ? this.pageCache.get(key) : undefined;
+      if (again) {
+        this.pageCache.delete(key);
+        this.pageCache.set(key, again);
+        return again;
+      }
+      const raw = (await this.http.getJson<unknown>(`${BASE}/${collection.slug}/page/${page}.json`, sharedSignal)).json;
       const items = parseAllHadithBooksPage(raw);
       if (!items) throw new AppError(`Malformed page response from All Hadith Books for ${collection.name}.`, 'parse');
-      this.pageCache.delete(key);
-      this.pageCache.set(key, items);
-      while (this.pageCache.size > PAGE_CACHE_LIMIT) {
-        const oldest = this.pageCache.keys().next().value;
-        if (oldest === undefined) break;
-        this.pageCache.delete(oldest);
+      if (this.cacheEnabled()) {
+        this.pageCache.delete(key);
+        this.pageCache.set(key, items);
+        while (this.pageCache.size > PAGE_CACHE_LIMIT) {
+          const oldest = this.pageCache.keys().next().value;
+          if (oldest === undefined) break;
+          this.pageCache.delete(oldest);
+        }
       }
       return items;
-    })();
-    this.pageLoads.set(key, load);
-    try { return await load; }
-    finally { if (this.pageLoads.get(key) === load) this.pageLoads.delete(key); }
+    });
   }
 
   private loadChapterStarts(collection: AllHadithBooksCollection, signal: AbortSignal): Promise<Map<number, number>> {
-    const existing = this.chapterStarts.get(collection.id);
-    if (existing) return existing;
-    const load = (async () => {
-      const raw = (await this.http.getJson<unknown>(`${BASE}/books/${collection.slug}/chapters.json`, signal)).json;
+    if (this.cacheEnabled()) {
+      const cached = this.chapterStarts.get(collection.id);
+      if (cached) return Promise.resolve(cached);
+    }
+    return this.chapterLoads.runWithSignal(collection.id, signal, async sharedSignal => {
+      if (this.cacheEnabled()) {
+        const again = this.chapterStarts.get(collection.id);
+        if (again) return again;
+      }
+      const raw = (await this.http.getJson<unknown>(`${BASE}/books/${collection.slug}/chapters.json`, sharedSignal)).json;
       const starts = new Map<number, number>();
       if (!Array.isArray(raw)) return starts;
       let offset = 0;
@@ -202,39 +238,62 @@ export class AllHadithBooksProvider implements HadithProvider {
         if (!starts.has(id)) starts.set(id, offset);
         offset += count;
       }
+      if (this.cacheEnabled()) this.chapterStarts.set(collection.id, starts);
       return starts;
-    })().catch(error => {
-      if (this.chapterStarts.get(collection.id) === load) this.chapterStarts.delete(collection.id);
-      throw error;
     });
-    this.chapterStarts.set(collection.id, load);
-    return load;
+  }
+
+  private async fetchMuslimCrosswalk(signal: AbortSignal): Promise<Map<string, MuslimCrosswalkTarget>> {
+    let lastError: unknown;
+    for (const url of MUSLIM_CROSSWALK_URLS) {
+      if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
+      try {
+        const raw = (await this.http.getJson<unknown>(url, signal, { timeoutMs: BULK_EDITION_TIMEOUT_MS })).json;
+        const index = buildMuslimCanonicalCrosswalk(raw);
+        if (!index.size) throw new AppError('Sahih Muslim reference metadata was empty.', 'parse');
+        return index;
+      } catch (error) {
+        lastError = error;
+        if (signal.aborted || (error instanceof AppError && error.kind === 'cancelled')) throw error;
+      }
+    }
+    if (lastError instanceof AppError) throw withProviderRecoveryHint(lastError);
+    throw lastError instanceof Error ? lastError : new AppError('Could not load Sahih Muslim reference metadata.', 'network');
   }
 
   private loadMuslimCrosswalk(signal: AbortSignal): Promise<Map<string, MuslimCrosswalkTarget>> {
-    if (this.muslimCrosswalk) return this.muslimCrosswalk;
-    const load = (async () => {
-      let lastError: unknown;
-      for (const url of MUSLIM_CROSSWALK_URLS) {
-        if (signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
-        try {
-          const raw = (await this.http.getJson<unknown>(url, signal)).json;
-          const index = buildMuslimCanonicalCrosswalk(raw);
-          if (!index.size) throw new AppError('Sahih Muslim reference metadata was empty.', 'parse');
-          return index;
-        } catch (error) {
-          lastError = error;
-          if (signal.aborted || (error instanceof AppError && error.kind === 'cancelled')) throw error;
-        }
+    if (!this.cacheEnabled()) return this.fetchMuslimCrosswalk(signal);
+    const now = this.now();
+    if (this.muslimCrosswalk) {
+      this.muslimCrosswalkLastUsed = now;
+      return this.muslimCrosswalk;
+    }
+    const load = this.fetchMuslimCrosswalk(signal).then(index => {
+      if (this.muslimCrosswalk === load) {
+        this.muslimCrosswalkLastUsed = this.now();
+        this.muslimCrosswalkSize = index.size;
       }
-      if (lastError instanceof AppError) throw withProviderRecoveryHint(lastError);
-      throw lastError instanceof Error ? lastError : new AppError('Could not load Sahih Muslim reference metadata.', 'network');
-    })().catch(error => {
+      return index;
+    }).catch(error => {
       if (this.muslimCrosswalk === load) this.muslimCrosswalk = null;
       throw error;
     });
     this.muslimCrosswalk = load;
+    this.muslimCrosswalkLastUsed = now;
     return load;
+  }
+
+  sweepIdleBooks(now = this.now()): number {
+    if (!this.cacheEnabled()) { this.enforceCachePolicy(); return 0; }
+    let freed = this.bookState.sweep(now);
+    const ttl = idleTtlMs(this.idle), minBytes = Math.max(0, this.idle.minEstimatedBytes ?? 0);
+    if (ttl > 0 && this.muslimCrosswalk && isIdleSince(this.muslimCrosswalkLastUsed, now, ttl)
+      && estimatedBookBytes(this.muslimCrosswalkSize) >= minBytes) {
+      this.muslimCrosswalk = null;
+      this.muslimCrosswalkLastUsed = 0;
+      this.muslimCrosswalkSize = 0;
+      freed++; }
+    return freed;
   }
 
   private parseSequentialNumber(value: HadithReference['hadithNumber'], collection: AllHadithBooksCollection): number | undefined {
@@ -270,11 +329,12 @@ export class AllHadithBooksProvider implements HadithProvider {
     }
     const collection = ALL_HADITH_BOOKS_COLLECTION_BY_ID.get(reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
+    this.enforceCachePolicy();
     const key = this.cacheKey(reference, translation.id);
-    return this.hadithLoads.run(key, async () => {
+    return this.hadithLoads.runWithSignal(key, ctx.signal, async signal => {
       const installed = await this.loadInstalledBook(collection.id);
       if (installed) {
-        const record = await this.resolveInstalledRecord(installed, reference, collection, ctx.signal);
+        const record = await this.resolveInstalledRecord(installed, reference, collection, signal);
         if (record === undefined) throw notFound(reference, collection);
         return this.resultFromRecord(reference, collection, translation, record);
       }
@@ -282,9 +342,9 @@ export class AllHadithBooksProvider implements HadithProvider {
         const cached = await this.cache.get<HadithResult>(key);
         if (cached) return structuredClone(cached.value);
       }
-      const { position, expected } = await this.resolvePosition(reference, collection, ctx.signal);
+      const { position, expected } = await this.resolvePosition(reference, collection, signal);
       const page = Math.ceil(position / PAGE_SIZE);
-      const items = await this.loadPage(collection, page, ctx.signal);
+      const items = await this.loadPage(collection, page, signal);
       const index = (position - 1) % PAGE_SIZE;
       const record = asRecord(items[index]);
       if (!record) throw notFound(reference, collection);
@@ -305,11 +365,13 @@ export class AllHadithBooksProvider implements HadithProvider {
     }
     const collection = ALL_HADITH_BOOKS_COLLECTION_BY_ID.get(reference.collectionId);
     if (!collection) throw new AppError('Unknown collection.', 'validation');
+    this.enforceCachePolicy();
     const { start, end: rangeEnd } = numericHadithRange(reference, true);
     const installed = await this.loadInstalledBook(collection.id);
     if (installed) {
       const results: HadithResult[] = [];
       for (let hadithNumber = start; hadithNumber <= rangeEnd; hadithNumber++) {
+        if (ctx.signal.aborted) throw new AppError('Operation cancelled.', 'cancelled');
         const itemReference: HadithReference = {
           kind: 'hadith', collectionId: reference.collectionId, hadithNumber,
           ...(reference.referenceSystem ? { referenceSystem: reference.referenceSystem } : {}),

@@ -99,6 +99,22 @@ export class QuickLensHoverPreview {
     this.contentEl = null;
   }
 
+  /** Cancel a hover preview that is still waiting to appear, e.g. when a click starts a lookup. */
+  cancelPending(): void {
+    if (this.showTimer !== null) {
+      this.clearShowTimer();
+      if (this.current && !this.current.shown) {
+        this.current = null;
+        this.popoverHovered = false;
+      }
+    }
+  }
+
+  /** Close any pending or visible hover preview before a lookup opens. */
+  endHover(): void {
+    this.dismiss();
+  }
+
   dispose(): void {
     this.dismiss();
   }

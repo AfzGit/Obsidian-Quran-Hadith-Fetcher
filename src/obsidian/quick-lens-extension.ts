@@ -46,7 +46,7 @@ export function setQuickLensLoading(document: Document, active: boolean): void {
   const next = active ? count + 1 : Math.max(0, count - 1);
   if (next) loadingCounts.set(document, next);
   else loadingCounts.delete(document);
-  document.body.classList.toggle('qhf-quick-lens-loading', next > 0);
+  document.body?.classList.toggle('qhf-quick-lens-loading', next > 0);
 }
 
 class QuickLensPlugin {
@@ -216,9 +216,10 @@ class QuickLensPlugin {
   }
 
   private endHover(): void {
-    if (!this.hoverAnchor) return;
-    this.host.onHoverPreviewEnd?.(this.hoverAnchor);
+    const anchor = this.hoverAnchor;
+    if (!anchor) return;
     this.hoverAnchor = null;
+    try { this.host.onHoverPreviewEnd?.(anchor); } catch { /* a hover host error must not block editor actions */ }
   }
 
   private scheduleHoverAtPointer(): void {
@@ -262,6 +263,8 @@ class QuickLensPlugin {
 
   handleMouseDown(event: MouseEvent, view: EditorView): boolean {
     if (event.button !== 0) return false;
+    // Any editor click cancels a pending hover preview before a lookup can open.
+    this.endHover();
     if (!this.clickedHighlight(event)) return false;
     const config = this.host.getConfig();
     const eventModifiers: QuickLensEventModifiers = { ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey };
@@ -272,11 +275,16 @@ class QuickLensPlugin {
     if (!editor) return false;
     event.preventDefault();
     event.stopPropagation();
-    this.endHover();
     const document = view.dom.ownerDocument;
     setQuickLensLoading(document, true);
-    void Promise.resolve(this.host.onLookup(editor, hit.lineIndex, hit.token, quickLensEffectiveAction(config.modifier, config.action)))
-      .finally(() => setQuickLensLoading(document, false));
+    let lookup: void | Promise<void>;
+    try {
+      lookup = this.host.onLookup(editor, hit.lineIndex, hit.token, quickLensEffectiveAction(config.modifier, config.action));
+    } catch (error) {
+      setQuickLensLoading(document, false);
+      throw error;
+    }
+    void Promise.resolve(lookup).finally(() => setQuickLensLoading(document, false)).catch(() => { /* the lookup host reports its own errors */ });
     return true;
   }
 
@@ -287,6 +295,7 @@ class QuickLensPlugin {
   }
 
   handleContextMenu(event: MouseEvent, view: EditorView): boolean {
+    this.endHover();
     if (!this.active || !this.clickedHighlight(event)) return false;
     const hit = this.hitTest(event, view);
     if (!hit) return false;

@@ -23,6 +23,8 @@ test('selection scanner resolves Arabic and English Surah names to Quran referen
   assert.deepEqual(refsOf('بقرة:255'),[q(2,255)]);
   assert.deepEqual(refsOf('البقرة:٢-٤'),[q(2,2,4)]);
   assert.deepEqual(refsOf('سورة البقرة:1'),[]);
+  assert.deepEqual(refsOf('سُورَةُ البقرة:1'),[]);
+  assert.deepEqual(refsOf('في سُورَةِ البقرة:1'),[]);
   assert.deepEqual(refsOf('في سورة البقرة:1'),[]);
   assert.deepEqual(refsOf('آل عمران:1'),[q(3,1)]);
   assert.deepEqual(refsOf('Al-Baqarah:255'),[q(2,255)]);
@@ -32,6 +34,7 @@ test('selection scanner resolves Arabic and English Surah names to Quran referen
   assert.deepEqual(refsOf('nisa:4'),[q(4,4)]);
   assert.deepEqual(refsOf('fatiha:1'),[q(1,1)]);
   assert.deepEqual(refsOf('al-imran:1'),[q(3,1)]);
+  assert.deepEqual(refsOf('Ali Imran:1'),[q(3,1)]);
   assert.deepEqual(refsOf('النساء:4'),[q(4,4)]);
   assert.deepEqual(refsOf('ص:1'),[q(38,1)]);
   assert.deepEqual(refsOf('يس:1'),[q(36,1)]);
@@ -53,6 +56,38 @@ test('selection scanner reads mixed Quran and Hadith references in order',()=>{
   assert.deepEqual(refsOf('H01:1 H1:2 bkr:3 Bukhari:4 mslm:2-3'),[
     h('bukhari',1),h('bukhari',2),h('bukhari',3),h('bukhari',4),h('muslim',2),h('muslim',3),
   ]);
+});
+
+test('selection scanner keeps base references when a dash is not followed by a valid number',()=>{
+  assert.deepEqual(refsOf('2:2 - explanation'),[q(2,2)]);
+  assert.deepEqual(refsOf('2:2-'),[q(2,2)]);
+  assert.deepEqual(refsOf('bkr:1 — commentary'),[h('bukhari',1)]);
+  assert.deepEqual(refsOf('bkr:1-'),[h('bukhari',1)]);
+  assert.deepEqual(refsOf('2:2 - 4'),[q(2,2,4)]);
+});
+
+test('selection scanner handles named canonical Hadith collections with parentheses and colons',()=>{
+  const collections=[...HADITH_UNLOCKED_COLLECTIONS,
+    {id:'hisn',name:'Hisn al-Muslim (Fortress of the Muslim)',providerId:'sunnahcom'},
+    {id:'marasil',name:'Al-Marasil (Abu Dawud)',providerId:'sunan-io'}];
+  assert.deepEqual(refsOf('Hisn al-Muslim (Fortress of the Muslim):1',collections),[h('hisn',1)]);
+  assert.deepEqual(refsOf('Al-Marasil (Abu Dawud):1',collections),[h('marasil',1)]);
+  assert.deepEqual(refsOf("As-Sunan Al-Kubra (An-Nasa'i):1",collections),[h('nasai-kubra',1)]);
+  assert.deepEqual(refsOf('al-Mujtaba: Morning and Evening Daily Routines:1',collections),[h('mujtaba',1)]);
+});
+
+test('selection scanner accepts extended Sunnah.com number prefixes',()=>{
+  assert.deepEqual(refsOf('muslim:introduction8',HADITH_API_COLLECTIONS),[h('muslim','introduction8')]);
+  assert.deepEqual(refsOf('muslim:1211aa',HADITH_API_COLLECTIONS),[h('muslim','1211aa')]);
+});
+
+test('selection scanner keeps huge Hadith ranges compact instead of expanding them',()=>{
+  assert.deepEqual(refsOf('bkr:1-999999'),[{kind:'hadith',collectionId:'bukhari',hadithNumber:1,endHadithNumber:999999}]);
+  assert.equal(refsOf('bkr:1-3').length,3);
+  const custom=[{id:"a'b",name:'Custom Apostrophe',providerId:'test'}];
+  const config={version:1,surahs:[],hadith:[{id:"a'b",name:'Custom Apostrophe',aliases:[],regexAliases:[]}]};
+  const refs=scanSelectedReferences("a'b:1-999999",custom,config).flatMap(token=>token.references);
+  assert.deepEqual(refs,[{kind:'hadith',collectionId:"a'b",hadithNumber:1,endHadithNumber:999999}]);
 });
 
 test('selection scanner matches Latin book roots and spelling variants',()=>{

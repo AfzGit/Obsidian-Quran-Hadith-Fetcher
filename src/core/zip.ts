@@ -8,6 +8,11 @@ async function nativeDecompress(bytes: Uint8Array): Promise<Uint8Array> {
 export async function gunzip(bytes: Uint8Array, options: { native?: boolean } = {}): Promise<Uint8Array> {
   if (options.native ?? canUseDecompressionStream()) {
     try { return await nativeDecompress(bytes); }
-    catch (error) { throw corrupted(error); }
-  } try { return gunzipSync(bytes); } catch (error) { throw corrupted(error); }
+    catch {
+      // Some WebViews expose DecompressionStream but reject gzip streams.
+      // Fall back to the synchronous decoder before reporting corruption.
+      try { return gunzipSync(bytes); } catch (error) { throw corrupted(error); }
+    }
+  }
+  try { return gunzipSync(bytes); } catch (error) { throw corrupted(error); }
 }

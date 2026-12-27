@@ -36,6 +36,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const SETTINGS_KEYS = new Set(Object.keys(DEFAULT_SETTINGS));
+const GENUINE_SETTINGS_KEYS = new Set([...SETTINGS_KEYS].filter(key => key !== 'schemaVersion'));
+const LEGACY_SETTINGS_KEYS = new Set([
+  'arabicEnabled', 'englishEnabled', 'hadithGradingEnabled', 'linkInsertion', 'rabbConversion',
+  'romanEnglishAyat', 'disableAllTextConversions', 'accessKeysInAllInOneEnabled',
+]);
+const UNRELATED_FILE_KEYS = ['datasets', 'manifest'];
+
+function looksLikeRawSettings(value: Record<string, unknown>): boolean {
+  // Recognize files that belong to other persisted formats (data manifests, cached catalogs, etc.).
+  if (UNRELATED_FILE_KEYS.some(key => key in value)) return false;
+  return Object.keys(value).some(key => key !== 'schemaVersion' && (GENUINE_SETTINGS_KEYS.has(key) || LEGACY_SETTINGS_KEYS.has(key)));
+}
 
 /** Serialize every persisted setting with enough metadata to recognize the file later. */
 export function serializeSettingsBackup(settings: Settings, now = new Date()): string {
@@ -54,7 +66,9 @@ export function parseSettingsBackup(raw: string): Settings {
   if (parsed.type === SETTINGS_BACKUP_TYPE) {
     if (!isRecord(parsed.settings)) throw new Error('The selected settings backup is missing its settings.');
     source = parsed.settings;
-  } else if (Object.keys(parsed).some(key => SETTINGS_KEYS.has(key))) {
+  } else if (parsed.type !== undefined) {
+    throw new Error('The selected file is not a settings backup.');
+  } else if (looksLikeRawSettings(parsed)) {
     source = parsed;
   } else {
     throw new Error('The selected file is not a settings backup.');

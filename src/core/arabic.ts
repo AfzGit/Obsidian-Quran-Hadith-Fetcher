@@ -32,6 +32,9 @@ export function normalizeArabicText(value: string): string {
     .replace(/ـ/gu, '')
     .replace(/[آأإٱ]/gu, 'ا')
     .replace(/ى/gu, 'ي')
+    .replace(/\u06CC/gu, '\u064A')
+    .replace(/\u06C1/gu, '\u0647')
+    .replace(/\u06A9/gu, '\u0643')
     .replace(/ة/gu, 'ه')
     .replace(/ؤ/gu, 'و')
     .replace(/ئ/gu, 'ي');

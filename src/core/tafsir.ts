@@ -8,10 +8,11 @@ const LANGUAGE_QUALIFIERS = new Set([
   'tafsir','tafseer','tafisr','commentary',
 ]);
 const PARTICLES = new Set(['al','as','ash','at','ar','an','ad','adh','az','the','of','in','fi']);
+const IBN_KATHIR = /\b(?:ibn(?:[\s-]*e)?|ibne)[\s-]*(?:kathir|kaseer|katheer)\b/iu;
 const ALIASES: Array<[RegExp, string, string]> = [
   [/(?:al[- ]?)?m[uo]khtasar/iu, 'mukhtasar', 'Al-Mukhtasar'],
-  [/\b(?:ibn|ibne|ibn-e)[- ]*(?:kathir|kaseer|katheer)\b/iu, 'ibn kathir', 'Tafsir Ibn Kathir'],
-  [/\b(?:al[- ]?)?(?:saadi|saddi|sa['’]?di)\b/iu, 'saadi', 'Tafsir As-Saadi'],
+  [IBN_KATHIR, 'ibn kathir', 'Tafsir Ibn Kathir'],
+  [/\b(?:al[\s-]*)?(?:saa?di|saddi|sa[\s-]*['’]?[\s-]*di)\b/iu, 'saadi', 'Tafsir As-Saadi'],
   [/\b(?:al[- ]?)?jalal(?:ayn|ain)\b/iu, 'jalalayn', 'Tafsir Al-Jalalayn'],
   [/\btabari\b/iu, 'tabari', 'Tafsir al-Tabari'],
   [/\bqurtubi\b/iu, 'qurtubi', 'Tafsir Al-Qurtubi'],
@@ -36,7 +37,7 @@ function canonicalGroupName(definitions: readonly TafsirDefinition[], key: strin
     ?? definitions[0]?.name ?? key;
 }
 export function preferredTafsirDefinition(definitions: readonly TafsirDefinition[]): TafsirDefinition|undefined {
-  const isIbnKathir = (item: TafsirDefinition) => /\b(?:ibn|ibne)[- ]?(?:kathir|kaseer|katheer)\b/iu.test(`${item.name} ${item.author ?? ''}`);
+  const isIbnKathir = (item: TafsirDefinition) => IBN_KATHIR.test(`${item.name} ${item.author ?? ''}`);
   return definitions.find(item => item.id === 'en-tafisr-ibn-kathir')
     ?? definitions.find(item => isIbnKathir(item) && item.language.toLowerCase() === 'en')
     ?? definitions.find(item => isIbnKathir(item))

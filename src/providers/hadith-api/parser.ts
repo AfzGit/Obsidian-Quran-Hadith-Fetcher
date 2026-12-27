@@ -20,10 +20,10 @@ function gradesFromHadith(...hadiths: Array<ApiHadith | undefined>): HadithGrade
     seen.add(key);
     out.push({ id: key, text: g.grade, ...(g.name ? { author: g.name } : {}) }); }
   return out; }
-function formatHadithApiResult(arHadith: ApiHadith | undefined, enHadith: ApiHadith | undefined, reference: HadithReference, collectionName: string, providerId: string, translation?: TranslationDefinition): HadithResult {
+function formatHadithApiResult(arHadith: ApiHadith | undefined, enHadith: ApiHadith | undefined, reference: HadithReference, collectionName: string, providerId: string, translation?: TranslationDefinition, providerNumber: number | string = reference.hadithNumber): HadithResult {
   const result: HadithResult = { kind: 'hadith', reference, collectionName, grades: gradesFromHadith(enHadith, arHadith),
     source: { providerId, providerName: providerId,
-      sourceUrl: `https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/${translation?.id ?? 'eng'}-${reference.collectionId}/${reference.hadithNumber}.min.json`,
+      sourceUrl: `https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/${translation?.id ?? 'eng'}-${reference.collectionId}/${encodeURIComponent(String(providerNumber))}.min.json`,
       retrievedAt: new Date().toISOString(), collectionId: reference.collectionId, collectionName, }, };
   if (arHadith?.text) result.arabic = arHadith.text;
   const english = splitEnglishIsnad(enHadith?.text);
@@ -36,7 +36,7 @@ function selectHadith(raw: unknown, no: number | string): ApiHadith | undefined 
   const matches = (h: ApiHadith | undefined): boolean => h != null && String(h.hadithnumber ?? '').trim().toLowerCase() === target;
   return root.hadiths?.find(matches) ?? (('hadithnumber' in root) && matches(root as unknown as ApiHadith) ? root as unknown as ApiHadith : undefined); }
 export function parseHadithApiResponse(arabicRaw: unknown, englishRaw: unknown, reference: HadithReference, collectionName: string, providerId: string, translation?: TranslationDefinition, providerNumber: number | string = reference.hadithNumber): HadithResult {
-  return formatHadithApiResult(selectHadith(arabicRaw, providerNumber), selectHadith(englishRaw, providerNumber), reference, collectionName, providerId, translation); }
+  return formatHadithApiResult(selectHadith(arabicRaw, providerNumber), selectHadith(englishRaw, providerNumber), reference, collectionName, providerId, translation, providerNumber); }
 function partRows(raw: unknown): ApiHadith[] | undefined { const root = asRecord(raw) as ApiContainer | undefined;
   if (!root) return undefined;
   if (Array.isArray(root.hadiths)) return root.hadiths;
@@ -51,4 +51,4 @@ export function buildHadithApiBookIndex(arabicRaw: unknown, englishRaw: unknown)
   return arabicRows || englishRows ? { arabic: rowsByNumber(arabicRows), english: rowsByNumber(englishRows) } : undefined; }
 export function parseHadithApiResponseFromIndex(index: HadithApiBookIndex, reference: HadithReference, collectionName: string, providerId: string, translation?: TranslationDefinition, providerNumber: number | string = reference.hadithNumber): HadithResult {
   const target = String(providerNumber).trim().toLowerCase();
-  return formatHadithApiResult(index.arabic.get(target), index.english.get(target), reference, collectionName, providerId, translation); }
+  return formatHadithApiResult(index.arabic.get(target), index.english.get(target), reference, collectionName, providerId, translation, providerNumber); }

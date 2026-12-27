@@ -20,6 +20,19 @@ test('a normalized scroll position converts back to a pixel offset',()=>{
   assert.equal(scrollTopForRatio(0.5,400,400),0);
 });
 
+test('scroll helpers guard NaN and non-finite inputs',()=>{
+  assert.equal(scrollRatio(Number.NaN,1000,400),0);
+  assert.equal(scrollRatio(100,Number.NaN,400),0);
+  assert.equal(scrollRatio(100,1000,Number.NaN),0);
+  assert.equal(scrollRatio(Number.POSITIVE_INFINITY,1000,400),0);
+  assert.equal(scrollRatio(100,Number.POSITIVE_INFINITY,400),0);
+  assert.equal(scrollTopForRatio(Number.NaN,1000,400),0);
+  assert.equal(scrollTopForRatio(0.5,Number.NaN,400),0);
+  assert.equal(scrollTopForRatio(0.5,1000,Number.NaN),0);
+  assert.equal(scrollTopForRatio(Number.POSITIVE_INFINITY,1000,400),0);
+  assert.equal(scrollTopForRatio(0.5,Number.POSITIVE_INFINITY,400),0);
+});
+
 test('scroll gesture directions require their edge option',()=>{
   const navigation={ scrollGestures:()=>({ top:true, bottom:false }) };
   assert.equal(previewScrollAllowed(navigation,'previous'),true);

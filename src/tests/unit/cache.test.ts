@@ -123,3 +123,100 @@ test('shared provider cache survives encoded provider ids and missing provider s
   assert.equal((await cache.get<string>(encoded))?.value,'encoded');
   assert.equal((await cache.get<string>('plain-key'))?.value,'plain');
 });
+
+test('shared provider cache treats non-finite bounds as finite defaults',async()=>{
+  const cache=new ProviderFairCacheStore({maxEntries:Number.NaN,maxPerProvider:Number.POSITIVE_INFINITY});
+  await cache.set(entry(makeCacheKey({provider:'p',n:0}),'zero'));
+  for(let i=1;i<70;i++) await cache.set(entry(makeCacheKey({provider:'p',n:i}),`v-${i}`));
+  assert.ok(cache.size<=64);
+  assert.equal(await cache.get<string>(makeCacheKey({provider:'p',n:0})),null);
+  const infiniteGlobal=new ProviderFairCacheStore({maxEntries:Number.POSITIVE_INFINITY,maxPerProvider:1000});
+  for(let i=0;i<520;i++) await infiniteGlobal.set(entry(makeCacheKey({provider:`p${i}`,n:i}),String(i)));
+  assert.equal(infiniteGlobal.size,512);
+});
+
+test('SingleFlight.runWithSignal shares one task but races each caller signal independently',async()=>{
+  const flight=new SingleFlight<string>();
+  let executions=0;
+  let sharedSignal:AbortSignal|undefined;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const firstController=new AbortController();
+  const secondController=new AbortController();
+  const task=async(signal:AbortSignal)=>{
+    executions++;
+    sharedSignal=signal;
+    await gate;
+    return 'shared';
+  };
+  const first=flight.runWithSignal('same',firstController.signal,task);
+  const second=flight.runWithSignal('same',secondController.signal,task);
+  assert.equal(executions,0);
+  firstController.abort();
+  await assert.rejects(()=>first,(error:unknown)=>error instanceof Error&&(error as {kind?:string}).kind==='cancelled');
+  assert.equal(sharedSignal?.aborted,false);
+  assert.equal(flight.size,1);
+  release();
+  assert.equal(await second,'shared');
+  assert.equal(executions,1);
+  assert.equal(flight.size,0);
+  assert.notEqual(sharedSignal,firstController.signal);
+  assert.notEqual(sharedSignal,secondController.signal);
+});
+
+test('SingleFlight.runWithSignal aborts the shared task and clears pending when the last waiter aborts',async()=>{
+  const flight=new SingleFlight<string>();
+  let executions=0;
+  let sharedSignal:AbortSignal|undefined;
+  const controllers=[new AbortController(),new AbortController()];
+  const task=async(signal:AbortSignal)=>{
+    executions++;
+    sharedSignal=signal;
+    return new Promise<string>((_resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(new Error('task aborted')),{once:true});
+    });
+  };
+  const first=flight.runWithSignal('key',controllers[0]!.signal,task);
+  const second=flight.runWithSignal('key',controllers[1]!.signal,task);
+  controllers[0]!.abort();
+  await assert.rejects(()=>first);
+  assert.equal(sharedSignal?.aborted,false);
+  controllers[1]!.abort();
+  await assert.rejects(()=>second);
+  assert.equal(sharedSignal?.aborted,true);
+  assert.equal(flight.size,0);
+  const retry=await flight.runWithSignal('key',new AbortController().signal,async()=>{executions++;return 'fresh';});
+  assert.equal(retry,'fresh');
+  assert.equal(executions,2);
+});
+
+test('SingleFlight.runWithSignal rejects an already-aborted signal without starting the task',async()=>{
+  const flight=new SingleFlight<number>();
+  const controller=new AbortController();
+  controller.abort();
+  let executions=0;
+  await assert.rejects(
+    ()=>flight.runWithSignal('key',controller.signal,async()=>{executions++;return 1;}),
+    (error:unknown)=>error instanceof Error&&(error as {kind?:string}).kind==='cancelled',
+  );
+  assert.equal(executions,0);
+  assert.equal(flight.size,0);
+});
+
+test('SingleFlight.run still returns the same promise and coexists with runWithSignal',async()=>{
+  const flight=new SingleFlight<string>();
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  let executions=0;
+  const first=flight.run('key',async()=>{executions++;await gate;return 'value';});
+  const second=flight.run('key',async()=>{executions++;return 'other';});
+  assert.equal(first,second);
+  const controller=new AbortController();
+  const queued=flight.runWithSignal('key',controller.signal,async()=>{executions++;return 'other';});
+  controller.abort();
+  await assert.rejects(()=>queued);
+  release();
+  assert.equal(await first,'value');
+  assert.equal(executions,1);
+  assert.equal(flight.size,0);
+});

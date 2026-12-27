@@ -321,9 +321,11 @@ test('regex priority selects Surah first, then the six books, then the first ten
 test('regex accepts Surah names and Arabic names, and test words match literals/regexes', () => {
   const config = getDefaultReferenceMatcherConfig();
   assert.equal(regexMatchesSurahToken(compileAliasRegex('^Al-Baqarah$')!, 'Al-Baqarah', config), true);
+  assert.equal(regexMatchesSurahToken(compileAliasRegex('^Al-Baqarah$')!, 'al-baqarah', config), true);
   assert.equal(regexMatchesSurahToken(compileAliasRegex('^آل عمران$')!, 'آل عمران', config), true);
   assert.equal(regexMatchesSurahToken(compileAliasRegex('^baqarah$')!, 'Al-Baqarah', config), true);
   assert.equal(aliasMatchesTestWord('surah', 'AlBaqarah', false, 'al-baqarah', config), true);
+  assert.equal(aliasMatchesTestWord('surah', '^Al-Baqarah$', true, 'al-baqarah', config), true);
   assert.equal(aliasMatchesTestWord('surah', '^baq.*$', true, 'baqrah', config), true);
   assert.equal(aliasMatchesTestWord('surah', '^baq.*$', true, 'not-a-match', config), false);
   assert.equal(aliasMatchesTestWord('hadith', '^bkr[a-z]$', true, 'bkrx', config), true);
@@ -352,6 +354,12 @@ test('ASCII alias normalization matches full normalization for articles, case, a
   assert.equal(normalizeAliasKey('alaq'), 'alaq');
   assert.equal(normalizeAliasKey('al'), '');
   assert.equal(normalizeAliasKey('an'), '');
+});
+
+test('alias normalization strips articles per word without over-stripping Ali Imran', () => {
+  assert.equal(normalizeAliasKey('Ali Imran'), normalizeAliasKey('Al Imran'));
+  assert.equal(normalizeAliasKey('Ali Imran'), normalizeAliasKey('Imran'));
+  assert.equal(normalizeAliasKey('Ali Imran'), 'imran');
 });
 
 test('resetting one matcher kind restores defaults without touching the other kind', () => {

@@ -65,10 +65,40 @@ export function prepareOfflineDefinitions(definitions: readonly OfflineDatabaseD
     });
   } const labelCounts = new Map<string, number>();
   for (const definition of prepared) labelCounts.set(definition.label, (labelCounts.get(definition.label) ?? 0) + 1);
-  return prepared.map(definition => {
-    if ((labelCounts.get(definition.label) ?? 0) < 2) return definition;
-    const tag = editionTag(definition.id);
-    if (!tag || definition.label.endsWith(` (${tag})`)) return definition;
-    return { ...definition, label: `${definition.label} (${tag})` };
+  const usedLabels = new Set<string>();
+  for (const definition of prepared) {
+    if ((labelCounts.get(definition.label) ?? 0) < 2) usedLabels.add(definition.label);
+  }
+  const labels = prepared.map(definition => definition.label);
+  const groups = new Map<string, number[]>();
+  prepared.forEach((definition, index) => {
+    if ((labelCounts.get(definition.label) ?? 0) < 2) return;
+    const group = groups.get(definition.label);
+    if (group) group.push(index); else groups.set(definition.label, [index]);
   });
+  for (const [base, indices] of groups) {
+    const definitions = indices.map(index => prepared[index]!);
+    const tagCandidates = definitions.map(definition => {
+      const tag = editionTag(definition.id);
+      return tag && !base.endsWith(` (${tag})`) ? `${base} (${tag})` : undefined;
+    });
+    const tagSet = new Set(tagCandidates);
+    const useFullId = tagSet.size !== definitions.length
+      || tagCandidates.some(candidate => !candidate || usedLabels.has(candidate));
+    definitions.forEach((definition, offset) => {
+      let candidate = useFullId ? `${base} (${definition.id})` : tagCandidates[offset]!;
+      if (usedLabels.has(candidate)) candidate = `${base} (${definition.id})`;
+      if (usedLabels.has(candidate) && definition.providerId) {
+        const providerCandidate = `${base} (${definition.providerId})`;
+        if (!usedLabels.has(providerCandidate)) candidate = providerCandidate;
+      }
+      let unique = candidate;
+      let suffix = 2;
+      while (usedLabels.has(unique)) unique = `${candidate} ${suffix++}`;
+      usedLabels.add(unique);
+      labels[indices[offset]!] = unique;
+    });
+  }
+  return prepared.map((definition, index) => labels[index] === definition.label
+    ? definition : { ...definition, label: labels[index]! });
 }

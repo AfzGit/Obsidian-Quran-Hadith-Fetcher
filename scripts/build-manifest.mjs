@@ -3,69 +3,118 @@
  * Build a deterministic manifest.json for the rolling `data` release.
  *
  * Usage:
+ *   npm run manifest:build -- --files data --out manifest.json
+ *   npm run manifest:build -- --files a.json.gz,b.json.gz --remove old__dataset --dry-run
  *   node scripts/build-manifest.mjs --files data --previous manifest.json --out manifest.json
- *   node scripts/build-manifest.mjs --files a.json.gz,b.json.gz --remove old__dataset --dry-run
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildDataManifest, formatDataManifest, assertNoOverlappingDatasets, isPlainObject, readJsonObjectFile } from './tools/data-manifest-builder.mjs';
+import { fileURLToPath } from 'node:url';
+import { parseCliOptions } from './tools/cli-args.mjs';
+import { assertNoOverlappingDatasets, buildDataManifest, formatDataManifest, readJsonObjectFile, summarizeManifestChanges } from './tools/data-manifest-builder.mjs';
 import { keyForDatasetFile, validatePublishInputs } from './tools/publish-inputs.mjs';
-import { parseDataManifest } from '../dist-test/core/data-manifest.js';
 
-function arg(name, fallback) {
-  const index = process.argv.indexOf(`--${name}`);
-  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback;
-}
+const USAGE = `Build a deterministic manifest for the rolling data release.
 
-function has(name) {
-  return process.argv.includes(`--${name}`);
-}
+Usage:
+  npm run manifest:build -- --files <dir|file,...> [--out manifest.json]
+  node scripts/build-manifest.mjs --files <dir|file,...> [options]
 
-const root = process.cwd();
-const previousPath = arg('previous', '');
-const outPath = arg('out', 'data-manifest.json');
-const metadataPath = arg('metadata', '');
-const now = arg('now', undefined);
-const dryRun = has('dry-run');
+Options:
+  --files <input>      Dataset directory or comma/newline-separated .json.gz paths (required unless using --remove only).
+  --remove <ids>       Comma/newline-separated dataset IDs to mark removed (tombstones).
+  --previous <path>    Previous manifest.json. Omit on the first publish; if supplied it must exist.
+  --metadata <path>    Optional metadata.json. Omit if not needed; if supplied it must exist.
+  --out <path>         Output manifest path (default: data-manifest.json).
+  --now <iso-date>     Override the manifest timestamp (for deterministic builds/tests).
+  --dry-run            Print the summary without writing the manifest file.
+  --help, -h           Show this help.
 
-const inputs = validatePublishInputs(root, arg('files', ''), arg('remove', ''));
-assertNoOverlappingDatasets(inputs.files.map(file => keyForDatasetFile(file)), inputs.removed);
-// An explicitly supplied path must exist; only an omitted `--previous` is optional.
-const previous = previousPath
-  ? parseDataManifest(readJsonObjectFile(previousPath, 'previous manifest'))
-  : undefined;
-const metadata = metadataPath ? readJsonObjectFile(metadataPath, 'metadata') : {};
+The npm script compiles dist-test first. Running this script directly requires
+the compiled files under dist-test/ (run "npm run clean:test && npx tsc -p tsconfig.test.json").
+`;
 
-const files = inputs.files.map(file => {
-  const key = keyForDatasetFile(file);
-  const supplied = metadata[key];
+export function parseBuildManifestArgs(argv) {
+  const cli = parseCliOptions(argv, {
+    usage: USAGE,
+    options: {
+      files: { type: 'string', allowEmpty: true },
+      remove: { type: 'string', allowEmpty: true },
+      previous: { type: 'string' },
+      metadata: { type: 'string' },
+      out: { type: 'string' },
+      now: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      help: { type: 'boolean', alias: 'h' },
+    },
+  });
   return {
-    key,
-    data: new Uint8Array(readFileSync(file)),
-    ...(isPlainObject(supplied) ? { metadata: supplied } : {}),
+    files: cli.files ?? '',
+    remove: cli.remove ?? '',
+    previous: cli.previous,
+    metadata: cli.metadata,
+    out: cli.out ?? 'data-manifest.json',
+    now: cli.now,
+    dryRun: cli['dry-run'],
+    help: cli.help,
   };
-});
-
-const next = buildDataManifest({ files, previous, removed: inputs.removed, now });
-const text = formatDataManifest(next);
-if (!dryRun) writeFileSync(outPath, text);
-
-const previousDatasets = previous?.datasets ?? {};
-const added = [];
-const updated = [];
-const unchanged = [];
-for (const [key, entry] of Object.entries(next.datasets)) {
-  const old = previousDatasets[key];
-  if (!old) added.push(key);
-  else if (old.sha256 !== entry.sha256) updated.push(key);
-  else if (!old.removed && entry.removed) continue;
-  else unchanged.push(key);
 }
-const removed = Object.entries(next.datasets).filter(([key, entry]) => entry.removed && !previousDatasets[key]?.removed).map(([key]) => key);
 
-console.log(`Manifest: ${Object.keys(next.datasets).length} dataset(s)`);
-console.log(`  added: ${added.length}${added.length ? ` (${added.join(', ')})` : ''}`);
-console.log(`  updated: ${updated.length}${updated.length ? ` (${updated.join(', ')})` : ''}`);
-console.log(`  unchanged: ${unchanged.length}`);
-console.log(`  removed: ${removed.length}${removed.length ? ` (${removed.join(', ')})` : ''}`);
-console.log(dryRun ? 'Dry run: manifest not written.' : `Wrote ${path.relative(root, outPath)}.`);
+async function loadParseDataManifest(root) {
+  const compiled = path.join(root, 'dist-test/core/data-manifest.js');
+  if (!existsSync(compiled)) {
+    throw new Error(
+      `Compiled test sources are missing (${path.relative(root, compiled) || compiled}). ` +
+      'Use "npm run manifest:build -- ..." (which compiles first), or run ' +
+      '"npm run clean:test && npx tsc -p tsconfig.test.json" before invoking scripts/build-manifest.mjs directly.',
+    );
+  }
+  return (await import('../dist-test/core/data-manifest.js')).parseDataManifest;
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const options = parseBuildManifestArgs(argv);
+  if (options.help) {
+    console.log(USAGE);
+    return;
+  }
+  const root = process.cwd();
+  const parseDataManifest = await loadParseDataManifest(root);
+  const inputs = validatePublishInputs(root, options.files, options.remove);
+  assertNoOverlappingDatasets(inputs.files.map(file => keyForDatasetFile(file)), inputs.removed);
+  // An explicitly supplied path must exist; only an omitted optional path is allowed.
+  const previous = options.previous
+    ? parseDataManifest(readJsonObjectFile(options.previous, 'previous manifest'))
+    : undefined;
+  const metadata = options.metadata ? readJsonObjectFile(options.metadata, 'metadata') : {};
+
+  const files = inputs.files.map(file => {
+    const key = keyForDatasetFile(file);
+    return {
+      key,
+      data: new Uint8Array(readFileSync(file)),
+      ...(Object.hasOwn(metadata, key) ? { metadata: metadata[key] } : {}),
+    };
+  });
+
+  const next = buildDataManifest({ files, previous, removed: inputs.removed, now: options.now });
+  const text = formatDataManifest(next);
+  if (!options.dryRun) writeFileSync(options.out, text);
+
+  const summary = summarizeManifestChanges(previous, next);
+  console.log(`Manifest: ${Object.keys(next.datasets).length} dataset(s)`);
+  console.log(`  added: ${summary.added.length}${summary.added.length ? ` (${summary.added.join(', ')})` : ''}`);
+  console.log(`  updated: ${summary.updated.length}${summary.updated.length ? ` (${summary.updated.join(', ')})` : ''}`);
+  console.log(`  unchanged: ${summary.unchanged.length}`);
+  console.log(`  removed: ${summary.removed.length}${summary.removed.length ? ` (${summary.removed.join(', ')})` : ''}`);
+  console.log(options.dryRun ? 'Dry run: manifest not written.' : `Wrote ${path.relative(root, options.out)}.`);
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const currentPath = fileURLToPath(import.meta.url);
+if (invokedPath && invokedPath === currentPath) {
+  main().catch(error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

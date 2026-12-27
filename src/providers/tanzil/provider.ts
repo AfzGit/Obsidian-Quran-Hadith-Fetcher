@@ -80,6 +80,11 @@ export class TanzilProvider implements QuranProvider {
     return makeCacheKey({ provider: this.metadata.id, kind, id });
   }
 
+  private covers(data: TanzilTextData, surah: number, numbers: readonly number[]): boolean {
+    const ayahs = data.surahs.get(surah);
+    return Boolean(ayahs) && numbers.every(number => ayahs!.has(number));
+  }
+
   private async cachedText(kind: 'quran-text' | 'translation-text', id: string): Promise<TanzilTextData | null> {
     if (!this.cacheEnabled()) return null;
     try {
@@ -93,37 +98,54 @@ export class TanzilProvider implements QuranProvider {
     try {
       const raw = await this.offline.getJson<unknown>(databaseId, 'text');
       return parseTanzilDataset(raw, expectedId);
-    } catch { return null; }
+    } catch (error) {
+      console.warn('[Quran Hadith Fetcher] Tanzil offline database could not be read; falling back to cache/network.', error);
+      return null;
+    }
   }
 
-  private async loadQuranText(variant: TanzilQuranTextId, databaseId: string | undefined, ctx: FetchContext): Promise<LoadedText> {
-    const key = `${this.cacheKey('quran-text', variant)}#${databaseId ?? 'online'}`;
-    return this.loads.run(key, async () => {
-      const offline = await this.readOffline(databaseId, variant);
-      if (offline) return { data: offline, source: 'offline', ...(databaseId ? { databaseId } : {}) };
-      const cached = await this.cachedText('quran-text', variant);
-      if (cached) return { data: cached, source: 'cache' };
-      const response = await this.http.getText(rawQuranUrl(variant), ctx.signal, { timeoutMs: TEXT_TIMEOUT_MS });
+  private async loadQuranText(variant: TanzilQuranTextId, databaseId: string | undefined, ctx: FetchContext, surah: number, numbers: readonly number[]): Promise<LoadedText> {
+    const offline = await this.readOffline(databaseId, variant);
+    if (offline && this.covers(offline, surah, numbers)) return { data: offline, source: 'offline', ...(databaseId ? { databaseId } : {}) };
+    const cached = await this.cachedText('quran-text', variant);
+    if (cached && this.covers(cached, surah, numbers)) return { data: cached, source: 'cache' };
+    const key = `${this.cacheKey('quran-text', variant)}#online`;
+    const loaded = await this.loads.runWithSignal(key, ctx.signal, async flightSignal => {
+      const response = await this.http.getText(rawQuranUrl(variant), flightSignal, { timeoutMs: TEXT_TIMEOUT_MS });
       const parsed = parseTanzilRaw(response.text);
       if (!parsed) throw new AppError(`Tanzil returned an unexpected Quran text file for ${variant}.`, 'parse', response.status);
+      if (!this.covers(parsed, surah, numbers)) {
+        throw new AppError(`Tanzil returned an incomplete Quran text file for ${variant}.`, 'parse', response.status);
+      }
       if (this.cacheEnabled()) await setCacheBestEffort(this.cache, { version: 1, key: this.cacheKey('quran-text', variant), storedAt: Date.now(), value: parsed });
-      return { data: parsed, source: 'online' };
+      return { data: parsed, source: 'online' as const };
     });
+    if (!this.covers(loaded.data, surah, numbers)) {
+      throw new AppError(`Tanzil returned an incomplete Quran text file for ${variant}.`, 'parse');
+    }
+    return loaded;
   }
 
-  private async loadTranslationText(translationId: string, databaseId: string | undefined, ctx: FetchContext): Promise<LoadedText> {
-    const key = `${this.cacheKey('translation-text', translationId)}#${databaseId ?? 'online'}`;
-    return this.loads.run(key, async () => {
-      const offline = await this.readOffline(databaseId, translationId);
-      if (offline) return { data: offline, source: 'offline', ...(databaseId ? { databaseId } : {}) };
-      const cached = await this.cachedText('translation-text', translationId);
-      if (cached) return { data: cached, source: 'cache' };
-      const response = await this.http.getText(rawTranslationUrl(translationId), ctx.signal, { timeoutMs: TEXT_TIMEOUT_MS });
+  private async loadTranslationText(translationId: string, databaseId: string | undefined, ctx: FetchContext, surah: number, numbers: readonly number[]): Promise<LoadedText> {
+    const offline = await this.readOffline(databaseId, translationId);
+    if (offline && this.covers(offline, surah, numbers)) return { data: offline, source: 'offline', ...(databaseId ? { databaseId } : {}) };
+    const cached = await this.cachedText('translation-text', translationId);
+    if (cached && this.covers(cached, surah, numbers)) return { data: cached, source: 'cache' };
+    const key = `${this.cacheKey('translation-text', translationId)}#online`;
+    const loaded = await this.loads.runWithSignal(key, ctx.signal, async flightSignal => {
+      const response = await this.http.getText(rawTranslationUrl(translationId), flightSignal, { timeoutMs: TEXT_TIMEOUT_MS });
       const parsed = parseTanzilRaw(response.text);
       if (!parsed) throw new AppError(`Tanzil returned an unexpected translation file for “${translationId}”.`, 'parse', response.status);
+      if (!this.covers(parsed, surah, numbers)) {
+        throw new AppError(`Tanzil returned an incomplete translation file for “${translationId}”.`, 'parse', response.status);
+      }
       if (this.cacheEnabled()) await setCacheBestEffort(this.cache, { version: 1, key: this.cacheKey('translation-text', translationId), storedAt: Date.now(), value: parsed });
-      return { data: parsed, source: 'online' };
+      return { data: parsed, source: 'online' as const };
     });
+    if (!this.covers(loaded.data, surah, numbers)) {
+      throw new AppError(`Tanzil returned an incomplete translation file for “${translationId}”.`, 'parse');
+    }
+    return loaded;
   }
 
   async listTranslations(_ctx: FetchContext): Promise<TranslationDefinition[]> {
@@ -152,12 +174,24 @@ export class TanzilProvider implements QuranProvider {
     });
   }
 
-  async isRangeCached(_reference: QuranReference, translationId: string): Promise<boolean> {
+  async isRangeCached(reference: QuranReference, translationId: string): Promise<boolean> {
+    const numbers = rangeNumbers(reference.startAyah, reference.endAyah);
     const installed = await this.installedIds();
     const { variant, databaseId } = this.resolveArabicVariant(installed);
-    const hasArabic = Boolean(databaseId) || Boolean(await this.cachedText('quran-text', variant));
+    let hasArabic = Boolean(databaseId && this.covers(await this.readOffline(databaseId, variant) ?? { surahs: new Map() }, reference.surah, numbers));
+    if (!hasArabic) {
+      const cached = await this.cachedText('quran-text', variant);
+      hasArabic = Boolean(cached && this.covers(cached, reference.surah, numbers));
+    }
     if (!hasArabic) return false;
-    return installed.has(`tanzil:${translationId}`) || Boolean(await this.cachedText('translation-text', translationId));
+    const translationDatabaseId = installed.has(`tanzil:${translationId}`) ? `tanzil:${translationId}` : undefined;
+    let hasTranslation = Boolean(translationDatabaseId && this.covers(
+      await this.readOffline(translationDatabaseId, translationId) ?? { surahs: new Map() }, reference.surah, numbers));
+    if (!hasTranslation) {
+      const cached = await this.cachedText('translation-text', translationId);
+      hasTranslation = Boolean(cached && this.covers(cached, reference.surah, numbers));
+    }
+    return hasTranslation;
   }
 
   async fetchQuran(reference: QuranReference, translation: TranslationDefinition, ctx: FetchContext): Promise<QuranResult> {
@@ -168,8 +202,8 @@ export class TanzilProvider implements QuranProvider {
     const { variant, databaseId: arabicDatabaseId } = this.resolveArabicVariant(installed);
     const translationDatabaseId = installed.has(`tanzil:${translation.id}`) ? `tanzil:${translation.id}` : undefined;
     const [arabic, translated] = await Promise.all([
-      this.loadQuranText(variant, arabicDatabaseId, ctx),
-      this.loadTranslationText(translation.id, translationDatabaseId, ctx),
+      this.loadQuranText(variant, arabicDatabaseId, ctx, reference.surah, numbers),
+      this.loadTranslationText(translation.id, translationDatabaseId, ctx, reference.surah, numbers),
     ]);
     const surahArabic = arabic.data.surahs.get(reference.surah);
     const surahTranslation = translated.data.surahs.get(reference.surah);

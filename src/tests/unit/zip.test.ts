@@ -23,3 +23,17 @@ test('corrupted gzip data produces a clean parse error', async () => {
     (error: unknown) => error instanceof Error && /compressed data is corrupted/i.test(error.message),
   );
 });
+
+test('native decompression failures fall back to the fflate decoder', async () => {
+  const globals = globalThis as unknown as { DecompressionStream?: unknown };
+  const original = globals.DecompressionStream;
+  try {
+    globals.DecompressionStream = class {
+      constructor() { throw new Error('native gzip is unsupported'); }
+    };
+    const compressed = gzipSync(new TextEncoder().encode('{"value":9}'));
+    assert.equal(new TextDecoder().decode(await gunzip(compressed, { native: true })), '{"value":9}');
+  } finally {
+    globals.DecompressionStream = original;
+  }
+});

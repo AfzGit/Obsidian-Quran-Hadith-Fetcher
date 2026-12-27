@@ -27,13 +27,59 @@ function extractArabicIsnad(item: HadithUnlockedItem): string | undefined {
   return candidates.find((value): value is string => Boolean(value && /[\u0600-\u06FF]/u.test(value))); }
 function extractEnglishIsnad(item: HadithUnlockedItem): string | undefined {
   return (['isnad_en', 'english_isnad', 'chain_en', 'chain'] as const)
-    .map(key => nestedText(item[key], ['text', 'body', 'english', 'en'])).find((value): value is string => Boolean(value)); }
-const referenceKey = (value: unknown): string | undefined => scalarText(value)?.toLowerCase();
+    .map(key => nestedText(item[key], ['text', 'body', 'english', 'en']))
+    .find((value): value is string => Boolean(value && /[A-Za-z]/u.test(value))); }
+const referenceKey = (value: unknown): string | undefined => scalarText(value)?.trim().toLowerCase();
+const collectionPrefix = (collectionId: string): string => `${collectionId.toLowerCase()}:`;
+function ownReferenceFromOtherCollection(item: HadithUnlockedItem, collectionId: string): boolean {
+  const ownRef = referenceKey(item.ref);
+  return Boolean(ownRef && ownRef.includes(':') && !ownRef.startsWith(collectionPrefix(collectionId))); }
+function localReferenceValue(key: string, collectionId: string): string | undefined {
+  if (!key.includes(':')) return key;
+  const prefix = collectionPrefix(collectionId);
+  return key.startsWith(prefix) ? key.slice(prefix.length) : undefined; }
+function itemCandidateKeys(item: HadithUnlockedItem, collectionId: string): string[] {
+  const keys = new Set<string>();
+  const add = (value: unknown): void => {
+    const key = referenceKey(value);
+    if (!key) return;
+    keys.add(key);
+    const local = localReferenceValue(key, collectionId);
+    if (local) keys.add(local);
+  };
+  for (const value of [item.ref, item.number, item.num]) add(value);
+  return [...keys]; }
 function itemMatchesReference(item: HadithUnlockedItem, reference: HadithReference): boolean {
   const target = String(reference.hadithNumber).trim().toLowerCase(), expectedRef = `${reference.collectionId}:${target}`.toLowerCase();
   const source = isRecord(item.source) ? item.source : undefined;
+  if (ownReferenceFromOtherCollection(item, reference.collectionId)) return false;
   if ([item.ref, source?.ref].some(value => referenceKey(value) === expectedRef)) return true;
   return [item.number, item.num].some(value => referenceKey(value) === target); }
+function itemMatchesRedirect(item: HadithUnlockedItem, reference: HadithReference): boolean {
+  const target = String(reference.hadithNumber).trim().toLowerCase();
+  const match = /^(\d+)[a-z]$/u.exec(target);
+  if (!match || ownReferenceFromOtherCollection(item, reference.collectionId)) return false;
+  return itemCandidateKeys(item, reference.collectionId).some(key => key === match[1]); }
+function firstSuffixedMatch<T>(entries: readonly T[], reference: HadithReference, itemOf: (entry: T) => HadithUnlockedItem): T | undefined {
+  const target = String(reference.hadithNumber).trim().toLowerCase();
+  if (!/^\d+$/u.test(target)) return undefined;
+  let best: { suffix: string; entry: T } | undefined;
+  for (const entry of entries) {
+    const item = itemOf(entry);
+    if (ownReferenceFromOtherCollection(item, reference.collectionId)) continue;
+    for (const key of itemCandidateKeys(item, reference.collectionId)) {
+      const match = /^(\d+)([a-z])$/u.exec(key);
+      if (!match || match[1] !== target) continue;
+      const suffix = match[2]!;
+      if (!best || suffix < best.suffix) best = { suffix, entry }; }
+  }
+  return best?.entry; }
+function itemMatchesChapterReference(item: HadithUnlockedItem, reference: HadithReference): boolean {
+  const target = String(reference.hadithNumber).trim().toLowerCase();
+  if (!isMalikChapterReference(reference, target) || ownReferenceFromOtherCollection(item, reference.collectionId)) return false;
+  return itemCandidateKeys(item, reference.collectionId).some(key => {
+    const prefix = `${target}-`;
+    return key.startsWith(prefix) && /^\d+$/u.test(key.slice(prefix.length)); }); }
 interface BookEntry { item: HadithUnlockedItem; section?: string; }
 interface IndexedBookEntry { position: number; item: HadithUnlockedItem; }
 export interface HadithUnlockedBookIndex { readonly byRef: Map<string, IndexedBookEntry>;
@@ -49,8 +95,14 @@ function chapterNumber(item: HadithUnlockedItem): string | undefined {
   return value ? /^(\d+)-/u.exec(value)?.[1] : undefined; }
 const isMalikChapterReference = (reference: HadithReference, target: string): boolean =>
   reference.collectionId.toLowerCase() === 'malik' && /^\d+$/u.test(target);
-const entryNumberKey = (item: HadithUnlockedItem): string | undefined => referenceKey(item.number) ?? referenceKey(item.num);
-const allowsSectionFallback = (keys: Iterable<string>): boolean => [...keys].some(key => !/^\d+$/u.test(key));
+const allowsSectionFallback = (keys: Iterable<string>, target: string): boolean => {
+  let hasNonNumeric = false, anyNumeric = false, min = Number.POSITIVE_INFINITY, max = Number.NEGATIVE_INFINITY;
+  for (const key of keys) {
+    if (/^\d+$/u.test(key)) { const value = Number(key); anyNumeric = true; min = Math.min(min, value); max = Math.max(max, value); }
+    else hasNonNumeric = true; }
+  if (!hasNonNumeric) return false;
+  if (/^\d+$/u.test(target) && anyNumeric) { const value = Number(target); if (value >= min && value <= max) return false; }
+  return true; };
 function bookEntries(raw: unknown): BookEntry[] | undefined { if (!isRecord(raw)) return undefined;
   if (Array.isArray(raw.entries)) {
     return raw.entries.flatMap(item => isRecord(item) ? [{ item, section: sectionNumber(item.h2 ?? item.h1) }] : []); }
@@ -76,23 +128,58 @@ export function buildHadithUnlockedBookIndex(raw: unknown): HadithUnlockedBookIn
 function apiCandidates(raw: unknown): HadithUnlockedItem[] { if (Array.isArray(raw)) return raw.filter(isRecord);
   if (isRecord(raw) && Array.isArray(raw.result)) return raw.result.filter(isRecord);
   return isRecord(raw) ? [raw] : []; }
+function matchItems(items: readonly HadithUnlockedItem[], reference: HadithReference): HadithUnlockedItem | undefined {
+  const exact = items.find(item => itemMatchesReference(item, reference));
+  if (exact) return exact;
+  const redirect = items.find(item => itemMatchesRedirect(item, reference));
+  if (redirect) return redirect;
+  const suffixed = firstSuffixedMatch(items, reference, item => item);
+  if (suffixed) return suffixed;
+  return items.find(item => itemMatchesChapterReference(item, reference)); }
 function pickItem(raw: unknown, reference: HadithReference): HadithUnlockedItem | undefined { const entries = bookEntries(raw);
   if (entries) { const exact = entries.find(entry => itemMatchesReference(entry.item, reference));
     if (exact) return exact.item;
+    const redirect = entries.find(entry => itemMatchesRedirect(entry.item, reference));
+    if (redirect) return redirect.item;
+    const suffixed = firstSuffixedMatch(entries, reference, entry => entry.item);
+    if (suffixed) return suffixed.item;
     const target = String(reference.hadithNumber).trim().toLowerCase();
-    if (isMalikChapterReference(reference, target)) return entries.find(entry => chapterNumber(entry.item) === target)?.item;
-    const keys = entries.flatMap(entry => { const key = entryNumberKey(entry.item); return key ? [key] : []; });
-    if (!allowsSectionFallback(keys)) return undefined;
+    if (isMalikChapterReference(reference, target)) {
+      const chapter = entries.find(entry => chapterNumber(entry.item) === target || itemMatchesChapterReference(entry.item, reference));
+      if (chapter) return chapter.item; }
+    const keys = entries.flatMap(entry => itemCandidateKeys(entry.item, reference.collectionId));
+    if (!allowsSectionFallback(keys, target)) return undefined;
     return entries.find(entry => entry.section?.toLowerCase() === target)?.item; }
-  const candidates = apiCandidates(raw);
-  return candidates.find(item => itemMatchesReference(item, reference)) ?? candidates[0]; }
+  return matchItems(apiCandidates(raw), reference); }
 export function pickHadithFromIndex(index: HadithUnlockedBookIndex, reference: HadithReference): HadithUnlockedItem | undefined {
   const target = String(reference.hadithNumber).trim().toLowerCase();
   const refHit = index.byRef.get(`${reference.collectionId.toLowerCase()}:${target}`), numberHit = index.byNumber.get(target);
   const exact = refHit && numberHit ? (refHit.position <= numberHit.position ? refHit : numberHit) : refHit ?? numberHit;
   if (exact) return exact.item;
-  if (isMalikChapterReference(reference, target)) return index.byChapter.get(target)?.item;
-  if (!allowsSectionFallback(index.byNumber.keys())) return undefined;
+  const lettered = /^(\d+)[a-z]$/u.exec(target);
+  if (lettered) {
+    const base = lettered[1]!;
+    const refBase = index.byRef.get(`${reference.collectionId.toLowerCase()}:${base}`), numberBase = index.byNumber.get(base);
+    const redirect = refBase && numberBase ? (refBase.position <= numberBase.position ? refBase : numberBase) : refBase ?? numberBase;
+    if (redirect) return redirect.item; }
+  if (/^\d+$/u.test(target)) {
+    let best: { suffix: string; item: HadithUnlockedItem } | undefined;
+    const consider = (key: string, entry: IndexedBookEntry | undefined): void => {
+      if (!entry) return;
+      const match = /^(\d+)([a-z])$/u.exec(key);
+      if (!match || match[1] !== target) return;
+      const suffix = match[2]!;
+      if (!best || suffix < best.suffix) best = { suffix, item: entry.item }; };
+    for (const [key, entry] of index.byNumber) consider(key, entry);
+    const prefix = `${reference.collectionId.toLowerCase()}:`;
+    for (const [key, entry] of index.byRef) {
+      const local = localReferenceValue(key, reference.collectionId);
+      if (key.startsWith(prefix) && local) consider(local, entry); }
+    if (best) return best.item; }
+  if (isMalikChapterReference(reference, target)) {
+    const chapter = index.byChapter.get(target)?.item;
+    if (chapter) return chapter; }
+  if (!allowsSectionFallback(index.byNumber.keys(), target)) return undefined;
   return index.bySection.get(target); }
 function resolvedReference(item: HadithUnlockedItem, requested: HadithReference): HadithReference {
   const direct = referenceKey(item.ref), expectedPrefix = `${requested.collectionId.toLowerCase()}:`;
@@ -131,19 +218,38 @@ interface McpHadithRecord { reference?: unknown; number?: unknown;
   arabic?: { title?: unknown; chain?: unknown; body?: unknown };
   grade?: { english?: unknown; arabic?: unknown; grader_english?: unknown; grader_arabic?: unknown };
   metadata?: unknown; }
-function mcpRecord(raw: unknown): McpHadithRecord | undefined { const structured = mcpEnvelope(raw, 'Hadith Unlocked', str).structured;
-  const records = structured && Array.isArray(structured.records) ? structured.records : [];
-  return records.find(isRecord); }
-export const hadithUnlockedMcpErrorMessage = (raw: unknown): string | undefined => mcpEnvelope(raw, 'Hadith Unlocked', str).error;
-export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
-  const record = mcpRecord(raw);
-  if (!record) return emptyHadithResult(reference, collection, sourceUrl);
-  const item: HadithUnlockedItem = {
+function responseReferenceMatches(value: unknown, reference: HadithReference): boolean {
+  const candidate = referenceKey(value);
+  if (!candidate) return false;
+  const target = String(reference.hadithNumber).trim().toLowerCase();
+  const collection = reference.collectionId.toLowerCase();
+  if (candidate === `${collection}:${target}` || candidate === target) return true;
+  if (isMalikChapterReference(reference, target)) {
+    const prefix = `${collection}:${target}-`;
+    if (candidate.startsWith(prefix) && /^\d+$/u.test(candidate.slice(prefix.length))) return true; }
+  const lettered = /^(\d+)[a-z]$/u.exec(target);
+  if (lettered && candidate === `${collection}:${lettered[1]}`) return true;
+  return false; }
+function mcpItem(record: McpHadithRecord): HadithUnlockedItem {
+  return {
     ref: record.reference, num: record.number, body: str(record.arabic?.body), body_en: str(record.english?.body),
     isnad_ar: str(record.arabic?.chain), isnad_en: str(record.english?.chain), title_en: str(record.english?.title),
     grader_shortName_en: record.grade?.grader_english, metadata: record.metadata,
-    ...(record.grade ? { grades: [{ grade_en: record.grade.english }] } : {}), };
-  return parseHadithUnlockedResponse(item, reference, collection, sourceUrl); }
+    ...(record.grade ? { grades: [{ grade_en: record.grade.english }] } : {}), }; }
+export const hadithUnlockedMcpErrorMessage = (raw: unknown): string | undefined => mcpEnvelope(raw, 'Hadith Unlocked', str).error;
+export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
+  const structured = mcpEnvelope(raw, 'Hadith Unlocked', str).structured;
+  if (!structured) return emptyHadithResult(reference, collection, sourceUrl);
+  if (structured.requested_reference !== undefined && structured.requested_reference !== null
+    && !responseReferenceMatches(structured.requested_reference, reference)) return emptyHadithResult(reference, collection, sourceUrl);
+  const records = (structured && Array.isArray(structured.records) ? structured.records : []).filter(isRecord) as McpHadithRecord[];
+  for (const record of records) {
+    const hasRecordReference = record.reference !== undefined && record.reference !== null;
+    if (hasRecordReference && !responseReferenceMatches(record.reference, reference)) continue;
+    const item = mcpItem(record);
+    if (hasRecordReference || itemMatchesReference(item, reference) || itemMatchesRedirect(item, reference) || itemMatchesChapterReference(item, reference)) {
+      return formatHadithItem(item, reference, collection, sourceUrl); } }
+  return emptyHadithResult(reference, collection, sourceUrl); }
 export function parseHadithUnlockedResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {
   const item = pickItem(raw, reference);
   return item ? formatHadithItem(item, reference, collection, sourceUrl) : emptyHadithResult(reference, collection, sourceUrl); }

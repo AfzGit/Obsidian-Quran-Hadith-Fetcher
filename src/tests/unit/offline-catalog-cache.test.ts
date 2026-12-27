@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { InstalledOfflineDatabase, OfflineDatabaseStore } from '../../domain/offline.js';
 import { parseDataManifest } from '../../core/data-manifest.js';
 import {
+  OFFLINE_CATALOG_CLOCK_SKEW_MS,
   OFFLINE_CATALOG_MAX_AGE_MS,
   catalogDefinitionsFromManifest,
   formatCatalogAge,
@@ -75,6 +76,18 @@ test('catalog freshness switches at thirty days', () => {
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS + 1, now), true);
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS, now), false);
   assert.equal(isCachedOfflineCatalogFresh(now - OFFLINE_CATALOG_MAX_AGE_MS - 1, now), false);
+});
+
+test('future catalog timestamps are rejected or treated as stale', () => {
+  const now = 100 * OFFLINE_CATALOG_MAX_AGE_MS;
+  assert.equal(isCachedOfflineCatalogFresh(now + OFFLINE_CATALOG_CLOCK_SKEW_MS, now), true);
+  assert.equal(isCachedOfflineCatalogFresh(now + OFFLINE_CATALOG_CLOCK_SKEW_MS + 1, now), false);
+  assert.equal(isCachedOfflineCatalogFresh(Number.NaN, now), false);
+  const farFuture = Date.now() + OFFLINE_CATALOG_MAX_AGE_MS * 2;
+  assert.equal(parseCachedOfflineCatalog({ schemaVersion: 1, fetchedAt: farFuture, manifest: manifest() }), null);
+  assert.equal(offlineCatalogRefreshReason({ fetchedAt: farFuture, pluginVersion: '2.2.6' }, '2.2.6'), 'age');
+  const skew = Date.now() + OFFLINE_CATALOG_CLOCK_SKEW_MS / 2;
+  assert.notEqual(parseCachedOfflineCatalog({ schemaVersion: 1, fetchedAt: skew, manifest: manifest() }), null);
 });
 
 test('a new plugin version invalidates the saved catalog even when it is recent', () => {

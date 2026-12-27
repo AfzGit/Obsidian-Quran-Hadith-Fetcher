@@ -33,7 +33,8 @@ function isValidHadithNumber(value: HadithReference['hadithNumber'], allowAlphab
 export function validateHadithReference(reference: HadithReference, collections: CollectionDefinition[], maxRange?: number): string | null {
   const collection = collections.find((item) => item.id === reference.collectionId);
   if (!collection) return 'Unknown collection.';
-  const allowExtended = collection.providerId === 'sunnahcom', allowAlphabetic = collection.id === 'muslim';
+  const allowExtended = collection.providerId === 'sunnahcom';
+  const allowAlphabetic = collection.id === 'muslim' || collection.providerId === 'hadith-unlocked';
   if (!isValidHadithNumber(reference.hadithNumber, allowAlphabetic, allowExtended)) return 'Invalid Hadith reference.';
   const end = reference.endHadithNumber ?? reference.hadithNumber;
   if (!isValidHadithNumber(end, allowAlphabetic, allowExtended)) return 'Invalid Hadith range.';

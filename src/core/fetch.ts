@@ -15,9 +15,12 @@ export function assertRangeSize(start:number, end:number, max:number, label='ran
     ranges.push({ start, end }); start = end = number;
   } ranges.push({ start, end }); return ranges;
 }
+const DEFAULT_MAP_CONCURRENCY = 1;
+const MAX_MAP_CONCURRENCY = 64;
 export async function mapWithConcurrency<T,R>(items:readonly T[], concurrency:number, worker:(item:T,index:number)=>Promise<R>):Promise<R[]> {
   if (!items.length) return [];
-  const width = Math.max(1, Math.floor(concurrency));
+  const requested = Number.isFinite(concurrency) ? Math.floor(concurrency) : DEFAULT_MAP_CONCURRENCY;
+  const width = Math.min(Math.max(1, requested), MAX_MAP_CONCURRENCY);
   const results = new Array<R>(items.length); let nextIndex = 0;
   await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => {
     while (nextIndex < items.length) { const index = nextIndex++;

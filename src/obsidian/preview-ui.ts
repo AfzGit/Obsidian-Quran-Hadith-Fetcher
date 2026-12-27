@@ -8,11 +8,15 @@ export interface PreviewElements {
   textarea:HTMLTextAreaElement; renderedEl:HTMLElement; goToRow:HTMLElement; goToInput:HTMLInputElement;
   rangeActions:HTMLElement; decreaseRangeButton:HTMLButtonElement; increaseRangeButton:HTMLButtonElement;
   previousButton:HTMLButtonElement; nextButton:HTMLButtonElement; backButton?:HTMLButtonElement;
-  copyButton:HTMLButtonElement; copyCleanButton:HTMLButtonElement; insertButton:HTMLButtonElement; }
+  copyButton:HTMLButtonElement; copyCleanButton:HTMLButtonElement; insertButton:HTMLButtonElement;
+  /** Re-read dynamic copy behavior/title; optional so callers can sync manually. */
+  syncCopyControls?:()=>void;
+  /** Detach window pointer listeners and pending timers for this preview. */
+  dispose?:()=>void; }
 export interface PreviewActionHandlers {
   onGoTo:(value:string)=>void; onPrevious:()=>void; onNext:()=>void; onDecreaseRange:()=>void; onIncreaseRange:()=>void;
   getShiftPrevious?:()=>(()=>void)|undefined; getShiftNext?:()=>(()=>void)|undefined; getDecreaseBy5?:()=>(()=>void)|undefined; getIncreaseBy5?:()=>(()=>void)|undefined;
-  onBack?:()=>void; onCopy:(action:PreviewCopyAction)=>void; onInsert:()=>void; copyTitle:string; getCopyBehavior?:()=>CopyBehavior; alwaysBackButton?:boolean; }
+  onBack?:()=>void; onCopy:(action:PreviewCopyAction)=>void; onInsert:()=>void; copyTitle:string; getCopyBehavior?:()=>CopyBehavior; getCopyTitle?:()=>string; alwaysBackButton?:boolean; }
 export interface PreviewSectionConfig {
   parent:HTMLElement; rows:number; value:string; placeholder?:string; goToValue?:string; actionsClass?:string;
   handlers:PreviewActionHandlers; onInput:(textarea:HTMLTextAreaElement)=>void; }
@@ -41,9 +45,20 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   if(config.goToValue!==undefined) goToInput.value=config.goToValue;
   const rangeActions=controls.createDiv({cls:'qhf-preview-range-actions'});
   let lifted=false, goPointerDown=false, goButton:HTMLButtonElement|undefined;
+  let pointerFinish:(()=>void)|null=null, pointerRestoreTimer:number|null=null;
+  const removeWindowPointerListeners=():void=>{
+    if(!pointerFinish) return;
+    window.removeEventListener('pointerup',pointerFinish); window.removeEventListener('pointercancel',pointerFinish);
+    pointerFinish=null;
+  };
+  const clearPointerRestoreTimer=():void=>{
+    if(pointerRestoreTimer===null) return;
+    window.clearTimeout(pointerRestoreTimer); pointerRestoreTimer=null;
+  };
   const restoreGoTo=():void=>{
     if(!lifted) return; lifted=false; goPointerDown=false;
-    controls.insertBefore(goToRow,rangeActions); goToRow.removeClass('qhf-preview-goto-lifted');
+    if(controls.isConnected) controls.insertBefore(goToRow,rangeActions);
+    goToRow.removeClass('qhf-preview-goto-lifted');
   };
   const submitGo=():void=>{
     const value=goToInput.value.trim(), wasLifted=lifted;
@@ -54,15 +69,18 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   goButton=createButton(goToRow,'Go','arrow-right',submitGo);
   goButton.addEventListener('pointerdown',()=>{
     goPointerDown=true;
+    removeWindowPointerListeners(); clearPointerRestoreTimer();
     const finish=():void=>{
-      window.removeEventListener('pointerup',finish); window.removeEventListener('pointercancel',finish);
-      window.setTimeout(()=>{
-        if(!lifted) return;
+      removeWindowPointerListeners();
+      pointerRestoreTimer=window.setTimeout(()=>{
+        pointerRestoreTimer=null;
+        if(!lifted || !goToRow.isConnected) return;
         const active=activeDocument.activeElement;
         if(active && goToRow.contains(active)){ goPointerDown=false; return; }
         goPointerDown=false; restoreGoTo();
       },0);
     };
+    pointerFinish=finish;
     window.addEventListener('pointerup',finish); window.addEventListener('pointercancel',finish);
   });
   goToInput.addEventListener('focus',()=>{
@@ -95,17 +113,27 @@ export function createPreviewSection(config:PreviewSectionConfig):PreviewElement
   const nextButton=createIconSpanButton(nav,'Next','chevron-right',()=>handlers.onNext(), {cls:'qhf-preview-nav-button',title:'Next. Right-click to shift the whole range one step forward.'});
   nextButton.oncontextmenu=event=>secondaryAction(event,handlers.getShiftNext); let backButton:HTMLButtonElement|undefined;
   if(handlers.onBack || handlers.alwaysBackButton) backButton=createButton(row,'Back','arrow-left',()=>handlers.onBack?.());
-  const behavior=handlers.getCopyBehavior?.() ?? 'default';
-  const normalCopyClean=behavior==='without-callout';
-  const copyButton=createButton(row,'Copy','copy',()=>handlers.onCopy({clean:normalCopyClean,fromContextMenu:false}));
-  copyButton.setAttribute('title',handlers.copyTitle);
-  copyButton.oncontextmenu=event=>{ event.preventDefault(); handlers.onCopy({clean:behavior==='without-callout' || behavior==='right-click-clean',fromContextMenu:true}); };
+  const currentCopyBehavior=():CopyBehavior=>handlers.getCopyBehavior?.() ?? 'default';
+  const currentCopyTitle=():string=>handlers.getCopyTitle?.() ?? handlers.copyTitle;
+  const copyButton=createButton(row,'Copy','copy',()=>handlers.onCopy({clean:currentCopyBehavior()==='without-callout',fromContextMenu:false}));
+  copyButton.setAttribute('title',currentCopyTitle());
+  copyButton.oncontextmenu=event=>{
+    event.preventDefault();
+    const behavior=currentCopyBehavior();
+    handlers.onCopy({clean:behavior==='without-callout' || behavior==='right-click-clean',fromContextMenu:true});
+  };
   const copyCleanButton=createButton(row,'Copy (clean)','copy',()=>handlers.onCopy({clean:true,fromContextMenu:false}),
     {title:'Copy without callouts or Markdown formatting. Right-click to copy without closing.'});
   copyCleanButton.oncontextmenu=event=>{ event.preventDefault(); handlers.onCopy({clean:true,fromContextMenu:true}); };
   const insertButton=createButton(row,'Insert','check',()=>handlers.onInsert(),{cta:true});
-  const elements={textarea,renderedEl,goToRow,goToInput,rangeActions,decreaseRangeButton,increaseRangeButton,previousButton,nextButton,backButton,copyButton,copyCleanButton,insertButton};
-  syncPreviewCopyControls(elements,behavior);
+  const elements:PreviewElements={textarea,renderedEl,goToRow,goToInput,rangeActions,decreaseRangeButton,increaseRangeButton,previousButton,nextButton,backButton,copyButton,copyCleanButton,insertButton};
+  const syncCopyControls=():void=>{
+    copyButton.setAttribute('title',currentCopyTitle());
+    syncPreviewCopyControls(elements,currentCopyBehavior());
+  };
+  elements.syncCopyControls=syncCopyControls;
+  elements.dispose=():void=>{ removeWindowPointerListeners(); clearPointerRestoreTimer(); };
+  syncCopyControls();
   return elements; }
 export function syncPreviewNavigation(elements:PreviewElements, navigation:PreviewNavigationState, includeBack=false):void {
   elements.previousButton.toggleClass('qhf-hidden',!navigation.onPrevious); elements.nextButton.toggleClass('qhf-hidden',!navigation.onNext);

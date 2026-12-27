@@ -48,7 +48,7 @@ export function parseHadithReference(input: string): HadithReference | null {
   const match = /^(.+?)\s*:\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2})(?:\s*[-–—]\s*((?:[a-z]+)?\d{1,6}[a-z]{0,2}))?$/iu.exec(value);
   const alias = match?.[1]?.toLocaleLowerCase('en-US');
   if (!match || !alias) return null;
-  let collectionId = HADITH_ALIASES[alias] ?? alias;
+  let collectionId = Object.prototype.hasOwnProperty.call(HADITH_ALIASES, alias) ? HADITH_ALIASES[alias]! : alias;
   if (/[\u0600-\u06FF]/u.test(alias)) {
     const resolved = resolveArabicHadithAlias(alias);
     if (!resolved) return null;

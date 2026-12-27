@@ -1,7 +1,7 @@
-import type { MarkdownPostProcessorContext } from 'obsidian';
+import type { MarkdownPostProcessorContext, MarkdownSectionInformation } from 'obsidian';
 import type { CollectionDefinition } from '../domain/models';
 import type { ReferenceMatcherConfig } from '../core/reference-matcher';
-import type { ScannedReferenceToken } from '../parsing/selection-references';
+import { scanSelectedReferences, selectedReferenceIdentity, type ScannedReferenceToken } from '../parsing/selection-references';
 import {
   isQuickLensActive,
   quickLensEffectiveAction,
@@ -14,16 +14,37 @@ import {
 } from '../core/quick-lens';
 import { setQuickLensLoading, type QuickLensHost } from './quick-lens-extension';
 
+/** Optional source location of a clicked rendered reference, used to insert below the exact occurrence. */
+export interface ReadingLookupLocation {
+  occurrence?: number;
+  line?: number;
+  offset?: number;
+}
+
+interface ReadingSectionInfo {
+  text: string;
+  lineStart: number;
+  lineEnd: number;
+}
+
+interface PendingReadingRoot {
+  sourcePath: string | undefined;
+  section: ReadingSectionInfo | undefined;
+}
+
 interface ReadingSpanEntry {
   span: HTMLSpanElement;
   token: ScannedReferenceToken;
   sourcePath: string | undefined;
+  occurrence: number;
 }
 
 interface ReadingRootState {
   root: HTMLElement;
   sourcePath: string | undefined;
+  section: ReadingSectionInfo | undefined;
   entries: ReadingSpanEntry[];
+  occurrenceCounts: Map<string, number>;
   decorated: boolean;
   appearanceStale: boolean;
   contentStale: boolean;
@@ -34,6 +55,12 @@ interface ReadingRootState {
 interface ReadingSpanTarget {
   token: ScannedReferenceToken;
   sourcePath: string | undefined;
+  occurrence: number;
+  state: ReadingRootState;
+}
+
+function tokenLookupKey(token: ScannedReferenceToken): string {
+  return `${token.raw}\u0000${token.references.map(selectedReferenceIdentity).join('\u0000')}`;
 }
 
 interface ReadingTextSegment {
@@ -64,7 +91,7 @@ class QuickLensReadingManager {
   private readonly roots = new Map<HTMLElement, ReadingRootState>();
   private readonly spanTargets = new WeakMap<HTMLElement, ReadingSpanTarget>();
   private readonly documents = new Map<Document, ReadingDocumentBinding>();
-  private readonly pendingRoots = new Map<HTMLElement, string | undefined>();
+  private readonly pendingRoots = new Map<HTMLElement, PendingReadingRoot>();
   private readonly pendingObservers = new Map<Document, MutationObserver>();
   private readonly pendingCleanupTimers = new Map<Document, number>();
   private readonly rootObservers = new Map<Document, MutationObserver>();
@@ -75,30 +102,39 @@ class QuickLensReadingManager {
   }
 
   process(el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
-    this.scan(el, ctx.sourcePath);
+    this.scan(el, ctx.sourcePath, this.readSectionInfo(el, ctx));
   }
 
-  scan(el: HTMLElement, sourcePath: string | undefined): void {
+  private readSectionInfo(el: HTMLElement, ctx: MarkdownPostProcessorContext): ReadingSectionInfo | undefined {
+    try {
+      const info: MarkdownSectionInformation | null = ctx.getSectionInfo(el);
+      if (!info || typeof info.text !== 'string') return undefined;
+      return { text: info.text, lineStart: info.lineStart, lineEnd: info.lineEnd };
+    } catch { return undefined; }
+  }
+
+  scan(el: HTMLElement, sourcePath: string | undefined, section?: ReadingSectionInfo): void {
     // Markdown post processors receive detached elements in Reading view. Wait
     // until Obsidian inserts the element so nearest preview-container checks work.
     if (!el.isConnected) {
-      this.pendingRoots.set(el, sourcePath);
+      this.pendingRoots.set(el, { sourcePath, section });
       this.observePending(el.ownerDocument);
       return;
     }
     this.untrackPending(el);
     if (!isReadingPreviewRoot(el)) return;
-    this.registerRoot(el, sourcePath);
+    this.registerRoot(el, sourcePath, section);
   }
 
-  private registerRoot(el: HTMLElement, sourcePath: string | undefined): void {
+  private registerRoot(el: HTMLElement, sourcePath: string | undefined, section?: ReadingSectionInfo): void {
     const binding = this.ensureBinding(el.ownerDocument);
     this.observeRootChanges(el.ownerDocument);
     let state = this.roots.get(el);
     if (state) {
       this.restoreEntries(state);
+      if (section) state.section = section;
     } else {
-      state = { root: el, sourcePath, entries: [], decorated: false, appearanceStale: false, contentStale: false, matcher: undefined, collections: undefined };
+      state = { root: el, sourcePath, section, entries: [], occurrenceCounts: new Map(), decorated: false, appearanceStale: false, contentStale: false, matcher: undefined, collections: undefined };
       this.roots.set(el, state);
     }
     state.sourcePath = sourcePath;
@@ -124,9 +160,16 @@ class QuickLensReadingManager {
         parents.add(parent);
       }
       owner.entries = keep;
+      owner.occurrenceCounts.clear();
+      for (const entry of keep) {
+        const key = tokenLookupKey(entry.token);
+        const next = owner.occurrenceCounts.get(key) ?? 0;
+        if (entry.occurrence + 1 > next) owner.occurrenceCounts.set(key, entry.occurrence + 1);
+      }
     }
     for (const parent of parents) parent.normalize();
     state.entries = [];
+    state.occurrenceCounts.clear();
     state.decorated = false;
   }
 
@@ -149,6 +192,7 @@ class QuickLensReadingManager {
   }
 
   private handleRootMutations(document: Document, records: readonly MutationRecord[]): void {
+    this.pruneDisconnectedRoots();
     const config = this.host.getConfig();
     if (!config.enabled) return;
     const active = this.documents.get(document)?.isActive() === true;
@@ -201,20 +245,23 @@ class QuickLensReadingManager {
   }
 
   private flushPending(document: Document, dropDisconnected = false): void {
-    for (const [el, sourcePath] of [...this.pendingRoots]) {
+    for (const [el, pending] of [...this.pendingRoots]) {
       if (el.ownerDocument !== document) continue;
       if (!el.isConnected) {
         if (dropDisconnected) this.pendingRoots.delete(el);
         continue;
       }
       this.pendingRoots.delete(el);
-      if (isReadingPreviewRoot(el)) this.registerRoot(el, sourcePath);
+      if (isReadingPreviewRoot(el)) this.registerRoot(el, pending.sourcePath, pending.section);
     }
     let hasPending = false;
     for (const el of this.pendingRoots.keys()) {
       if (el.ownerDocument === document) { hasPending = true; break; }
     }
-    if (!hasPending) this.stopPendingObserver(document);
+    if (!hasPending) {
+      this.stopPendingObserver(document);
+      this.releaseDocumentIfUnused(document);
+    }
   }
 
   private untrackPending(el: HTMLElement): void {
@@ -244,11 +291,43 @@ class QuickLensReadingManager {
     return this.spanTargets.get(span);
   }
 
+  getLookupLocation(span: HTMLElement): ReadingLookupLocation | undefined {
+    const target = this.spanTargets.get(span);
+    if (!target) return undefined;
+    const location: ReadingLookupLocation = { occurrence: target.occurrence };
+    const section = target.state.section;
+    if (!section) return location;
+    const config = this.host.getConfig();
+    const key = tokenLookupKey(target.token);
+    const lines = section.text.split(/\r?\n/u);
+    const first = Math.max(0, section.lineStart);
+    const last = Math.min(lines.length - 1, section.lineEnd);
+    let seen = -1;
+    for (let lineIndex = first; lineIndex <= last; lineIndex++) {
+      const text = lines[lineIndex] ?? '';
+      if (!text.includes(':')) continue;
+      for (const candidate of scanSelectedReferences(text, config.collections, config.matcher)) {
+        if (tokenLookupKey(candidate) !== key) continue;
+        seen++;
+        if (seen === target.occurrence) {
+          location.line = lineIndex;
+          location.offset = candidate.start;
+          return location;
+        }
+      }
+    }
+    return location;
+  }
+
   refreshAll(): void {
     const config = this.host.getConfig();
+    const staleDocuments = new Set<Document>();
     for (const [root, state] of [...this.roots]) {
       if (!root.isConnected) {
         this.roots.delete(root);
+        state.entries = [];
+        state.occurrenceCounts.clear();
+        staleDocuments.add(root.ownerDocument);
         continue;
       }
       if (!config.enabled) {
@@ -263,9 +342,63 @@ class QuickLensReadingManager {
       if (this.documents.get(root.ownerDocument)?.isActive() === true) this.updateEntries(state, config);
       else state.appearanceStale = true;
     }
+    for (const document of staleDocuments) this.releaseDocumentIfUnused(document);
     for (const binding of this.documents.values()) binding.syncActive();
     for (const [document, binding] of this.documents) {
       if (binding.isActive()) this.activateDocument(document, config);
+    }
+  }
+
+  private pruneDisconnectedRoots(): void {
+    const staleDocuments = new Set<Document>();
+    for (const [root, state] of [...this.roots]) {
+      if (root.isConnected) continue;
+      this.roots.delete(root);
+      state.entries = [];
+      state.occurrenceCounts.clear();
+      staleDocuments.add(root.ownerDocument);
+    }
+    for (const document of staleDocuments) this.releaseDocumentIfUnused(document);
+  }
+
+  private releaseDocumentIfUnused(document: Document): void {
+    for (const state of this.roots.values()) {
+      if (state.root.ownerDocument === document) return;
+    }
+    for (const root of this.pendingRoots.keys()) {
+      if (root.ownerDocument === document) return;
+    }
+    this.stopPendingObserver(document);
+    const rootObserver = this.rootObservers.get(document);
+    if (rootObserver) {
+      rootObserver.disconnect();
+      this.rootObservers.delete(document);
+    }
+    const binding = this.documents.get(document);
+    if (binding) {
+      this.documents.delete(document);
+      binding.dispose();
+    }
+  }
+
+  /** Release all reading-view hooks for a document when its window closes. */
+  releaseDocument(document: Document): void {
+    for (const root of [...this.roots.keys()]) {
+      if (root.ownerDocument === document) this.roots.delete(root);
+    }
+    for (const root of [...this.pendingRoots.keys()]) {
+      if (root.ownerDocument === document) this.pendingRoots.delete(root);
+    }
+    this.stopPendingObserver(document);
+    const rootObserver = this.rootObservers.get(document);
+    if (rootObserver) {
+      rootObserver.disconnect();
+      this.rootObservers.delete(document);
+    }
+    const binding = this.documents.get(document);
+    if (binding) {
+      this.documents.delete(document);
+      binding.dispose();
     }
   }
 
@@ -288,7 +421,7 @@ class QuickLensReadingManager {
     for (const [document, timer] of this.pendingCleanupTimers) (document.defaultView ?? window).clearTimeout(timer);
     this.pendingCleanupTimers.clear();
     this.pendingRoots.clear();
-    for (const binding of this.documents.values()) binding.dispose();
+    for (const binding of [...this.documents.values()]) binding.dispose();
     this.documents.clear();
   }
 
@@ -394,6 +527,7 @@ class QuickLensReadingManager {
     state.matcher = config.matcher;
     state.collections = config.collections;
     state.entries = [];
+    state.occurrenceCounts.clear();
     this.decorateContainer(state, config, state.root);
   }
 
@@ -407,6 +541,14 @@ class QuickLensReadingManager {
         config.matcher,
       );
       if (!pieces.length) continue;
+      const ordinals = new Map<ScannedReferenceToken, number>();
+      for (const piece of pieces) {
+        if (ordinals.has(piece.token)) continue;
+        const key = tokenLookupKey(piece.token);
+        const occurrence = state.occurrenceCounts.get(key) ?? 0;
+        state.occurrenceCounts.set(key, occurrence + 1);
+        ordinals.set(piece.token, occurrence);
+      }
       const bySegment = new Map<number, QuickLensSegmentSpan[]>();
       for (const piece of pieces) {
         const list = bySegment.get(piece.segmentIndex);
@@ -415,7 +557,7 @@ class QuickLensReadingManager {
       }
       for (const [segmentIndex, segmentPieces] of bySegment) {
         const segment = run.segments[segmentIndex];
-        if (segment) this.decorateTextNode(segment.node, segmentPieces, state, config, action);
+        if (segment) this.decorateTextNode(segment.node, segmentPieces, state, config, action, ordinals);
       }
     }
   }
@@ -426,6 +568,7 @@ class QuickLensReadingManager {
     state: ReadingRootState,
     config: QuickLensHostConfig,
     action: QuickLensAction,
+    ordinals: ReadonlyMap<ScannedReferenceToken, number>,
   ): void {
     const text = textNode.nodeValue;
     if (!text || !pieces.length || !textNode.parentNode || !state.root.contains(textNode)) return;
@@ -439,12 +582,13 @@ class QuickLensReadingManager {
       if (start > cursor) fragment.append(document.createTextNode(text.slice(cursor, start)));
       if (end <= start) continue;
       const span = createSpan();
-      const entry: ReadingSpanEntry = { span, token: piece.token, sourcePath: state.sourcePath };
+      const occurrence = ordinals.get(piece.token) ?? 0;
+      const entry: ReadingSpanEntry = { span, token: piece.token, sourcePath: state.sourcePath, occurrence };
       this.applyEntryAppearance(entry, config, action);
       span.textContent = text.slice(start, end);
       fragment.append(span);
       state.entries.push(entry);
-      this.spanTargets.set(span, { token: piece.token, sourcePath: state.sourcePath });
+      this.spanTargets.set(span, { token: piece.token, sourcePath: state.sourcePath, occurrence, state });
       cursor = end;
       wrapped = true;
     }
@@ -486,6 +630,7 @@ class QuickLensReadingManager {
     }
     for (const parent of parents) parent.normalize();
     state.entries = [];
+    state.occurrenceCounts.clear();
     state.decorated = false;
     state.appearanceStale = false;
     state.contentStale = false;
@@ -511,10 +656,12 @@ class ReadingDocumentBinding {
   private readonly onDocumentMouseOut: (event: MouseEvent) => void;
   private readonly onMouseDown: (event: MouseEvent) => void;
   private readonly onContextMenu: (event: MouseEvent) => void;
+  private readonly onPageHide: () => void;
 
   constructor(private readonly manager: QuickLensReadingManager, private readonly document: Document) {
     this.window = document.defaultView ?? window;
     this.keyTarget = this.window;
+    this.onPageHide = () => this.manager.releaseDocument(this.document);
     this.onKeyDown = event => this.updateModifiersFromKey(event, true);
     this.onKeyUp = event => this.updateModifiersFromKey(event, false);
     this.onBlur = () => {
@@ -537,6 +684,7 @@ class ReadingDocumentBinding {
     this.keyTarget.addEventListener('keydown', this.onKeyDown as EventListener, true);
     this.keyTarget.addEventListener('keyup', this.onKeyUp as EventListener, true);
     this.keyTarget.addEventListener('blur', this.onBlur);
+    this.window.addEventListener('pagehide', this.onPageHide);
     document.addEventListener('mousemove', this.onMouseMove, true);
     document.addEventListener('mousedown', this.onMouseDown, true);
     document.addEventListener('contextmenu', this.onContextMenu, true);
@@ -573,6 +721,7 @@ class ReadingDocumentBinding {
     this.keyTarget.removeEventListener('keydown', this.onKeyDown as EventListener, true);
     this.keyTarget.removeEventListener('keyup', this.onKeyUp as EventListener, true);
     this.keyTarget.removeEventListener('blur', this.onBlur);
+    this.window.removeEventListener('pagehide', this.onPageHide);
     this.document.removeEventListener('mousemove', this.onMouseMove, true);
     this.document.removeEventListener('mousedown', this.onMouseDown, true);
     this.document.removeEventListener('contextmenu', this.onContextMenu, true);
@@ -669,14 +818,23 @@ class ReadingDocumentBinding {
     if (!target) return;
     const config = this.manager.host.getConfig();
     if (!config.enabled || !isQuickLensActive(config.modifier, this.modifiers, config.toggled)) return;
-    const lookup = this.manager.host.onReadingLookup;
+    type ReadingLookup = (
+      sourcePath: string | undefined,
+      token: ScannedReferenceToken,
+      action: QuickLensAction,
+      location?: ReadingLookupLocation,
+    ) => void | Promise<void>;
+    const lookup: ReadingLookup | undefined = this.manager.host.onReadingLookup;
     if (!lookup) return;
     event.preventDefault();
     event.stopPropagation();
+    this.endHover();
+    try { this.manager.host.onHoverPreviewEnd?.(span); } catch { /* hover cleanup must not block lookup */ }
     const action: QuickLensAction = quickLensEffectiveAction(config.modifier, config.action);
+    const location = this.manager.getLookupLocation(span);
     setQuickLensLoading(this.document, true);
     try {
-      void Promise.resolve(lookup(target.sourcePath, target.token, action))
+      void Promise.resolve(lookup(target.sourcePath, target.token, action, location))
         .finally(() => setQuickLensLoading(this.document, false));
     } catch {
       setQuickLensLoading(this.document, false);

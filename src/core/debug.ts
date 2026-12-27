@@ -1,6 +1,9 @@
 export function prependDebugCallout(markdown: string, lines: readonly string[]): string {
   const cleaned = stripDebugBlocks(markdown); if (!lines.length) return cleaned;
-  const body = lines.map(line => line.startsWith('  ') ? `> ${line}` : `> - ${line}`).join('\n');
+  const body = lines.map(rawLine => {
+    const line = rawLine.replace(/[\r\n]+/gu, ' ');
+    return line.startsWith('  ') ? `> ${line}` : `> - ${line}`;
+  }).join('\n');
   return `> [!Bug] Debug\n${body}\n\n${cleaned}`.trimEnd();
 } const DEBUG_TITLE = '> [!Bug] Debug';
 export interface DebugSourceStatus { order: number; label: string; source: string; error?: string; }
@@ -17,7 +20,8 @@ export function debugSourceLines(items: readonly DebugSourceStatus[]): string[] 
     while (index < lines.length && lines[index]!.startsWith('>')) index++;
     while (index < lines.length && lines[index]!.trim() === '') index++;
     text = lines.slice(index).join('\n');
-  } return text.replace(/\n?>\n> > \[!Bug\] Debug[\s\S]*$/u, '').trimEnd();
+  } if (!text.includes('> > [!Bug] Debug')) return text.trimEnd();
+  return text.replace(/\n?>\n> > \[!Bug\] Debug[\s\S]*$/u, '').trimEnd();
 } let loggingEnabled = false;
 export function setDebugLoggingEnabled(value: boolean): void { loggingEnabled = value; }
 export function debugLog(message: string): void { if (!loggingEnabled) return;

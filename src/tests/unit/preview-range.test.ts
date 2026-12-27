@@ -42,3 +42,16 @@ test('Hadith boundary commands adjust only start or end and collapse a single-ay
   assert.equal(isHadithRangeReference({ kind: 'hadith', collectionId: 'bukhari', hadithNumber: 3 }), false);
   assert.equal(shiftHadithValue('204a', -1, 1), '203a');
 });
+
+test('Hadith boundary commands step lettered suffixes without inverting ranges', () => {
+  const range: HadithReference = { kind: 'hadith', collectionId: 'muslim', hadithNumber: '204a', endHadithNumber: '204c' };
+  assert.deepEqual(incrementHadithStartReference(range), { ...range, hadithNumber: '204b' });
+  assert.deepEqual(decrementHadithStartReference(range), range);
+  assert.deepEqual(decrementHadithEndReference(range), { ...range, endHadithNumber: '204b' });
+  assert.deepEqual(incrementHadithEndReference(range), { ...range, endHadithNumber: '204d' });
+  const nearStart: HadithReference = { kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b', endHadithNumber: '204c' };
+  assert.deepEqual(incrementHadithStartReference(nearStart), { kind: 'hadith', collectionId: 'muslim', hadithNumber: '204c' });
+  assert.deepEqual(decrementHadithEndReference(nearStart), { kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b' });
+  const atZ: HadithReference = { kind: 'hadith', collectionId: 'muslim', hadithNumber: '204z', endHadithNumber: '205a' };
+  assert.deepEqual(incrementHadithStartReference(atZ), atZ);
+});

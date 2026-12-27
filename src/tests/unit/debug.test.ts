@@ -87,6 +87,24 @@ test('debug output leaves markdown unchanged without lines', () => {
   assert.equal(prependDebugCallout('> [!Quote] Title', []), '> [!Quote] Title');
 });
 
+test('debug lines containing newlines stay inside the debug callout', () => {
+  const out = prependDebugCallout('> [!Quote] Title', [
+    'Provider: First\r\nSecond',
+    '  - nested\ncontinued',
+    'Plain\u2028not-a-newline',
+  ]);
+  assert.equal(
+    out,
+    '> [!Bug] Debug\n'
+      + '> - Provider: First Second\n'
+      + '>   - nested continued\n'
+      + '> - Plain\u2028not-a-newline\n'
+      + '\n'
+      + '> [!Quote] Title',
+  );
+  for (const line of out.split('\n')) assert.ok(line === '' || line.startsWith('>'));
+});
+
 test('http debug request cursor stays monotonic after the log is trimmed', async () => {
   // `obsidian` is not installed for Node tests. Patch the CommonJS loader just
   // long enough to load the HTTP facade with a deterministic requestUrl stub.

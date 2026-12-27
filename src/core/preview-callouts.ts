@@ -30,6 +30,7 @@ function markdownLines(markdown: string): MarkdownLine[] {
 
 const CALLOUT_BLOCK_CACHE_LIMIT = 16;
 const calloutBlockCache = new Map<string, readonly TopLevelCalloutBlock[]>();
+const NO_CALLOUT_BLOCKS: readonly TopLevelCalloutBlock[] = [];
 
 function parseTopLevelCalloutBlocks(markdown: string): TopLevelCalloutBlock[] {
   const lines = markdownLines(markdown);
@@ -48,6 +49,7 @@ function parseTopLevelCalloutBlocks(markdown: string): TopLevelCalloutBlock[] {
 
 /** Top-level Markdown callout blocks in source order, ignoring nested callouts. */
 export function collectTopLevelCalloutBlocks(markdown: string): readonly TopLevelCalloutBlock[] {
+  if (!markdown.includes('>') || !markdown.includes('[!')) return NO_CALLOUT_BLOCKS;
   const cached = calloutBlockCache.get(markdown);
   if (cached) return cached;
   const blocks = parseTopLevelCalloutBlocks(markdown);

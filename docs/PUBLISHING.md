@@ -28,7 +28,7 @@ This guide covers the GitHub Actions workflows in this repository, the plugin re
 4. In the GitHub repository, enable **Actions**. The workflows already declare their token permissions: CI gets `contents: read`; the release workflow gets `contents: write` so it can create a GitHub Release. No personal access token or repository secret is required. An organization policy can still restrict these permissions.
 5. Keep `main` as the default branch, or update `.github/workflows/ci.yml` if you choose another default branch; CI push runs currently target `main`.
 
-The project uses `actions/checkout@v7` and `actions/setup-node@v7`, Node.js 22 in CI, and `npm ci` from the committed lockfile. The release uses GitHub's built-in `gh` CLI and the workflow's `GITHUB_TOKEN`.
+The project uses `actions/checkout@v7` and `actions/setup-node@v7`, Node.js 22 in its workflows, and `npm ci` from the committed lockfile. The release uses GitHub's built-in `gh` CLI and the workflow's `GITHUB_TOKEN`.
 
 ## How the workflows run
 
@@ -46,7 +46,7 @@ Use the Actions page to inspect logs. A failed job identifies the step that need
 
 ### Release — `.github/workflows/release.yml`
 
-The release workflow runs only when a Git tag is pushed whose name matches the workflow's `*.*.*` filter. The release check then requires the tag to exactly equal the stable `x.y.z` version in `manifest.json`. Use tags such as `1.0.0`, without a leading `v`.
+The release workflow runs only when a Git tag is pushed whose name matches the workflow's numeric `x.y.z` filter (`[0-9]*.[0-9]*.[0-9]*`). The release check then requires the tag to exactly equal the stable `x.y.z` version in `manifest.json`. Use tags such as `1.0.0`, without a leading `v`; a `v`-prefixed tag is rejected.
 
 The workflow checks out the tagged commit, installs dependencies, runs `npm run release:prepare`, and creates a GitHub Release with these attached assets:
 
@@ -133,7 +133,9 @@ You submit the initial listing once. After the plugin is accepted, users receive
 
 ## Publish the Sunnah.com offline snapshot
 
-The **Sunnah.com (1st Dec 2026 snapshot)** provider reads a dated export published as a separate GitHub release. The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first. The staging script also copies other snapshot files such as `convert.py` and `HadithTable.sql`:
+The **Sunnah.com (1st Dec 2026 snapshot)** provider is an offline provider. Its installable books are `sunnahcom__<collection>.json.gz` offline dataset bundles published through the rolling `data` release manifest and installed by Smart Download or the offline download prompt. The dated source export is kept as a separate `sunnahcom-YYYY-MM-DD` GitHub release. The plugin resolves the newest tag starting with `sunnahcom-` for snapshot metadata in health checks and missing-book prompts (with pinned `SUNNAHCOM_FALLBACK_DATE`/`SUNNAHCOM_FALLBACK_TAG` fallbacks), and links to the stable asset names in `src/providers/sunnahcom/provider.ts`; the snapshot release is not the offline install source.
+
+The export is not committed to Git; `SunnahCom-*/` is ignored. GitHub sanitizes spaces and apostrophes in asset names, so stage the export under the stable `<collection>.json` names first. The staging script validates every source file before replacing `release-sunnahcom/`, refuses unsafe output paths, and copies other snapshot files such as `convert.py` and `HadithTable.sql`:
 
 ```bash
 node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
@@ -142,9 +144,17 @@ gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
   --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
 ```
 
-The provider asks the GitHub releases API for the newest tag starting with `sunnahcom-` and downloads assets from that release, so a later snapshot release is picked up without a plugin update. `SUNNAHCOM_FALLBACK_DATE` and the asset names in `src/providers/sunnahcom/provider.ts` are the offline fallback. Do not overwrite the assets of an existing snapshot release; publish a new dated release instead.
+Convert the staged snapshot into installable offline bundles and metadata, then publish them to the data release:
 
-To correct a snapshot before users depend on it (for example, refreshing the same day's export), delete the release together with its tag, re-stage the folder, and recreate the release:
+```bash
+node scripts/build-sunnahcom-data.mjs --source release-sunnahcom --out tmp/sunnahcom-data
+npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data/metadata.json --dry-run
+npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data/metadata.json
+```
+
+The converter writes all 17 `sunnahcom__<collection>.json.gz` bundles matching the provider collection IDs, plus a `metadata.json` for `scripts/publish-data.mjs --metadata`. Publishing to the rolling data release makes updated books appear as updates in **Manage offline databases** and lets Smart Download install them on first use. Do not overwrite the assets of an existing snapshot release; publish a new dated release instead.
+
+To correct a snapshot before users depend on it (for example, refreshing the same day's export), delete the release together with its tag, re-stage the folder, recreate the release, rebuild the bundles, and publish them:
 
 ```bash
 gh release delete sunnahcom-2026-12-01 --cleanup-tag --yes
@@ -152,9 +162,11 @@ node scripts/stage-sunnahcom.mjs SunnahCom-2026-12-01
 gh release create sunnahcom-2026-12-01 release-sunnahcom/* \
   --title "Sunnah.com offline snapshot 2026-12-01" \
   --notes "Dated Sunnah.com export for the plugin's offline provider." --latest=false
+node scripts/build-sunnahcom-data.mjs --source release-sunnahcom --out tmp/sunnahcom-data
+npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data/metadata.json
 ```
 
-After publishing, confirm every asset URL returns HTTP 200 and that the downloaded bytes match `release-sunnahcom/`. Users who already installed a book keep their existing copy until they reinstall it through **Manage offline databases**.
+After publishing, confirm every snapshot asset URL returns HTTP 200 and that the downloaded bytes match `release-sunnahcom/`, and confirm the converted dataset assets and manifest in the data release are updated. Users who already installed a book keep their existing copy until they update or reinstall it through **Manage offline databases**.
 
 ## Publish offline datasets
 
@@ -166,39 +178,45 @@ https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/data
 
 Commit `.json.gz` dataset files under `data/` (or a dedicated data branch) before running the workflow, because `workflow_dispatch` cannot upload local files. An optional `data/metadata.json` supplies display names, kinds, categories, and languages for new datasets; existing manifest entries preserve their metadata.
 
-Build a manifest locally:
+Build a manifest locally (the npm script compiles `dist-test/` first; running `scripts/build-manifest.mjs` directly without the compiled files prints a reminder to compile):
 
 ```bash
+# First publish: omit --previous, and omit --metadata if you do not have metadata.
+npm run manifest:build -- --files data --out data/manifest.json
+
+# Later updates (only include optional paths that actually exist):
 npm run manifest:build -- --files data --metadata data/metadata.json --previous data/manifest.json --out data/manifest.json
 ```
 
-Place your `.json.gz` datasets in `data/` and provide metadata manually before building the manifest.
+Place your `.json.gz` datasets in `data/` and provide metadata manually before building the manifest. Optional `--metadata` and `--previous` paths must exist when supplied; omit them when they are not needed.
 
 Stage the 17 All Hadith Books collections (including the Sahih Muslim canonical reference crosswalk) directly from the provider and publish them locally:
 
 ```bash
 node scripts/fetch-all-hadith-books.mjs
-node scripts/publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json --dry-run
-node scripts/publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json
+npm run data:publish -- --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json --dry-run
+npm run data:publish -- --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json
 ```
 
-The generated `Databases/` folder and `release-data/` output are ignored by Git. Re-running the fetch script resumes by skipping already-valid `.json.gz` files unless `--force` is passed.
+The generated `Databases/` folder and `release-data/` output are ignored by Git. Re-running the fetch script resumes by skipping already-valid `.json.gz` files unless `--force` is passed. The npm publish script also compiles `dist-test/` first; direct `scripts/publish-data.mjs` invocations need those compiled files and print a helpful error if they are missing.
 
-Upload only changed dataset files and the manifest:
+`publish-data.mjs` validates local paths and dataset IDs before any network work, rejects symlink escapes and empty directory expansions, refuses to replace an existing release's missing manifest unless `--allow-new-manifest` is passed, uploads changed dataset files first, and uploads `manifest.json` last so clients never see a manifest before its assets exist. It prints added, updated, unchanged, and removed counts matching `build-manifest.mjs`. If you upload manually, keep the same order:
 
 ```bash
-gh release upload data data/changed__dataset.json.gz data/manifest.json --clobber
+gh release upload data data/changed__dataset.json.gz --clobber
+gh release upload data data/manifest.json --clobber
 ```
 
 Or run **Actions → Publish offline data** with one of these input patterns:
 
+- Tag: `data` (default), or `data-tanzil` for Tanzil companion datasets
 - One new dataset: `files = data/hadith-api__bukhari__eng.json.gz`
 - Several updated datasets: `files = data/a__book.json.gz,data/b__book.json.gz`
 - Whole directory: `files = data`
 - Removal: `remove = hadith-api__old__eng`
 - Preview only: keep `dry_run` enabled
 
-The workflow downloads the current manifest, validates all paths and IDs before processing, uploads only changed assets plus the manifest, and prints added/updated/unchanged/removed counts. Removed datasets remain as tombstones, so their historical assets are not deleted. Restoring one reuses or increments its version from the tombstone.
+The workflow downloads the current manifest, validates all paths and IDs before processing, uploads only changed assets plus the manifest (assets first, manifest last), and prints added/updated/unchanged/removed counts. Removed datasets remain as tombstones, so their historical assets are not deleted. Restoring one reuses or increments its version from the tombstone.
 
 ## Ongoing maintenance
 
@@ -220,8 +238,8 @@ The workflow downloads the current manifest, validates all paths and IDs before 
 | Run CI manually                      | Actions → CI → Run workflow.                                                                                     |
 | Build and package locally            | `npm run release:prepare`; inspect the ignored `release/` directory.                                             |
 | Publish a GitHub Release             | Push a new tag exactly matching the committed manifest version.                                                  |
-| Publish a Sunnah.com snapshot        | Stage `SunnahCom-*` with `scripts/stage-sunnahcom.mjs` and publish a `sunnahcom-YYYY-MM-DD` GitHub release.      |
-| Refresh All Hadith Books datasets     | Run `node scripts/fetch-all-hadith-books.mjs`, then `publish-data.mjs --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json`. |
+| Publish a Sunnah.com snapshot        | Stage `SunnahCom-*` with `scripts/stage-sunnahcom.mjs`, publish a `sunnahcom-YYYY-MM-DD` release, then run `scripts/build-sunnahcom-data.mjs` and `npm run data:publish --`. |
+| Refresh All Hadith Books datasets     | Run `node scripts/fetch-all-hadith-books.mjs`, then `npm run data:publish -- --files Databases/all-hadith-books --metadata Databases/metadata-all-hadith-books.json`. |
 | Publish the initial Obsidian listing | Submit the public GitHub repository through the Obsidian Community directory after preparing a matching release. |
 
 ## Official references

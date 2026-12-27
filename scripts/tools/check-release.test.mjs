@@ -51,12 +51,21 @@ test('release check rejects a tag that does not match the manifest version', asy
   const result = run(root, { GITHUB_REF_NAME: '9.9.8', GITHUB_REF_TYPE: 'tag' });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /must match manifest version/u);
+  const prefixed = run(root, { GITHUB_REF_NAME: `v${version}`, GITHUB_REF_TYPE: 'tag' });
+  assert.notEqual(prefixed.status, 0);
+  assert.match(prefixed.stderr, /must match manifest version/u);
 });
 
 for (const [name, bundle] of [
   ['fs require', 'require("fs")'],
   ['fs/promises require', 'require("node:fs/promises")'],
   ['fs/promises dynamic import', 'import("fs/promises")'],
+  ['fs side-effect import', 'import "fs";'],
+  ['node:fs/promises side-effect import', "import 'node:fs/promises';"],
+  ['template fs require', 'require(`fs`)'],
+  ['template dynamic import', 'import(`node:fs/promises`)'],
+  ['process.getBuiltinModule', 'process.getBuiltinModule("fs")'],
+  ['process.getBuiltinModule node:fs', "process.getBuiltinModule('node:fs/promises')"],
 ]) {
   test(`release check rejects a ${name}`, async (t) => {
     const root = await fixture(bundle);

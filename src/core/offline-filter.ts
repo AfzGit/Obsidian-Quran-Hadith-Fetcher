@@ -29,11 +29,15 @@ function derived(definition: OfflineDatabaseDefinition): DefinitionDerived {
 /** The single type-filter implementation shared by every offline edition type. */
 export function offlineTypeMatches(definition: OfflineDatabaseDefinition, types: OfflineTypeFilters): boolean {
   const categories = derived(definition).categories;
-  const hasQuran = categories.includes('quran');
-  const hasQuranTranslation = categories.includes('quran-translation');
-  if (categories.includes('hadith') && !types.hadith) return false;
-  if (categories.includes('tafsir') && !types.tafsir) return false;
-  return !((hasQuran || hasQuranTranslation) && !(hasQuran && types.quran) && !(hasQuranTranslation && types.quranTranslation));
+  return categories.some(category => {
+    switch (category) {
+      case 'quran': return types.quran;
+      case 'quran-translation': return types.quranTranslation;
+      case 'hadith': return types.hadith;
+      case 'tafsir': return types.tafsir;
+      default: return false;
+    }
+  });
 }
 export function offlineDefinitionMatches(definition: OfflineDatabaseDefinition, options: OfflineFilterOptions = {}): boolean {
   if (!offlineTypeMatches(definition, options.types ?? ALL_OFFLINE_TYPES)) return false;
@@ -78,7 +82,7 @@ export function offlineLanguageCodes(definitions: readonly OfflineDatabaseDefini
   return [...codes].sort((a, b) => languageName(a).localeCompare(languageName(b)));
 }
 export function findHadithOfflineDefinition(definitions: readonly OfflineDatabaseDefinition[], providerId: string, collectionId: string): OfflineDatabaseDefinition | undefined {
-  const available = definitions.filter(definition => !definition.dataset?.removed && definition.providerId === providerId);
+  const available = definitions.filter(definition => definition.kind === 'hadith' && !definition.dataset?.removed && definition.providerId === providerId);
   const exactId = `${providerId}:${collectionId}`;
   const englishId = `${exactId}:eng`;
   return available.find(definition => definition.id === exactId)
