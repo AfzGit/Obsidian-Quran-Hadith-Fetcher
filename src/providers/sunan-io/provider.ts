@@ -21,19 +21,17 @@ const SEARCH_CACHE_LIMIT = 32;
 function notFound(reference: HadithReference, collection: Pick<CollectionDefinition, 'name'>): AppError {
   return new AppError(`Hadith ${reference.collectionId}:${reference.hadithNumber} was not found in ${collection.name} on Sunan.io.`, 'parse');
 }
+function searchValueMatchesRequest(value: string, parsed: SunanParsedNumber): boolean {
+  const parts = value.split('/').map(part => part.trim()).filter(Boolean);
+  const candidates = parts.map(parseSunanRequestedNumber).filter((candidate): candidate is SunanParsedNumber => candidate !== undefined);
+  if (!candidates.length) return true;
+  return candidates.some(candidate => candidate.base === parsed.base
+    && (!candidate.letter || !parsed.letter || candidate.letter === parsed.letter));
+}
 function searchItemMatchesRequest(entry: SunanSearchItem, parsed: SunanParsedNumber, numbering: 'printed' | 'harf'): boolean {
-  const fields = numbering === 'harf'
-    ? [entry.harfNumber, entry.number]
-    : [entry.printedNumber, entry.number];
-  const present = fields.filter((value): value is string => value !== undefined);
-  if (!present.length) return true;
-  return present.every(value => {
-    const candidate = parseSunanRequestedNumber(value);
-    if (!candidate) return false;
-    if (candidate.base !== parsed.base) return false;
-    if (candidate.letter && (!parsed.letter || candidate.letter !== parsed.letter)) return false;
-    return true;
-  });
+  const primary = numbering === 'harf' ? entry.harfNumber : entry.printedNumber;
+  const field = primary !== undefined ? primary : entry.number;
+  return field === undefined ? true : searchValueMatchesRequest(field, parsed);
 }
 
 export class SunanIoProvider implements HadithProvider {

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.7.1
+
+### Fix
+
+- Fixed Tanzil using another downloaded Arabic text style when the selected style was missing; it now fetches the selected style online instead.
+- Protected note insertions from stale line positions if the note changes while content is loading, and prevented Preview Insert/Copy from copying “Fetching…” placeholders while a fetch is still running.
+- Restored continuous preview edge-scrolling behavior.
+- Fixed Hadith Unlocked and Sunan.io references when providers return letter-suffixed or combined-number matches, including `Riyad:44`, `ibnrajab50:44`, `Nasai:1`, and `Malik:1`.
+- Fixed Hadith provider links, numbering, offline lookup, cancellation, cache handling, and response validation, including canonical Sahih Muslim source links and Hadith Unlocked Arabic-chain handling.
+- Fixed Quran and Tafsir provider validation, concurrent range requests, caching, cancellation, and source reporting.
+- Improved reference detection for punctuation, Arabic diacritics, names with parentheses or colons, URLs/autolinks, and selected-reference/Quick Lens matching.
+- Improved salutation/RA normalization, custom callout formatting, table/footnote formatting, and clean-copy output.
+- Hardened settings import/migration and offline database installation, removal, checksum verification, and cache handling.
+- Fixed UI lifecycle issues across previews, modals, settings, Quick Lens, access keys, and All-in-One.
+- Improved performance with cached offline parsing, parallel Quran Unlocked requests, incremental preview updates, and reduced duplicate work.
+
+### Misc
+
+- Added safer offline publishing and release tooling, a Sunnah.com snapshot bundle converter, stricter CLI validation, and updated documentation/workflows.
+- Added regression tests for the fixes above.
+
 ## 2.7.0
 
 ### New

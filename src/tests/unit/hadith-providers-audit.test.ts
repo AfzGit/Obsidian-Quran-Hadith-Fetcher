@@ -207,6 +207,25 @@ test('Hadith Unlocked validates MCP requested and record references', () => {
   assert.equal(right.english, 'BODY');
 });
 
+test('Hadith Unlocked accepts a lettered redirect record for a requested numeric reference', () => {
+  const make = (collectionId: string, requested: string, recordReference: string) => ({
+    jsonrpc: '2.0', id: 1,
+    result: { structuredContent: {
+      requested_reference: requested,
+      records: [{ reference: recordReference, number: recordReference.split(':')[1], english: { body: 'BODY' } }],
+    } },
+  });
+  for (const [collectionId, name] of [['riyad', 'Riyad As-Salihin'], ['ibnrajab50', "Jami' Al-Ulum wal-Hikam"]] as const) {
+    const reference = { kind: 'hadith' as const, collectionId, hadithNumber: 44 };
+    const collection = { id: collectionId, name, providerId: 'hadith-unlocked' };
+    const result = parseHadithUnlockedMcpResponse(make(collectionId, `${collectionId}:44`, `${collectionId}:44a`), reference, collection, 'url');
+    assert.equal(result.english, 'BODY');
+    assert.equal(result.reference.hadithNumber, '44a');
+    const wrongBase = parseHadithUnlockedMcpResponse(make(collectionId, `${collectionId}:44`, `${collectionId}:45a`), reference, collection, 'url');
+    assert.equal(wrongBase.english, undefined);
+  }
+});
+
 test('Hadith Unlocked offline bare numbers fall back to the first suffixed entry', async () => {
   const book = {
     book: { alias: 'adab' },
@@ -463,6 +482,22 @@ test('Sunan.io validates live-shaped printed and harf search positions', async (
     () => wrongLetter.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b' }, sunanTranslation, { signal: signal() }),
     (error: unknown) => error instanceof AppError && error.kind === 'parse',
   );
+});
+
+test('Sunan.io accepts live combined printed numbers and harf numbering with a different printed number', async () => {
+  const provider = new SunanIoProvider(sunanHttp(body => {
+    if (body.op === 'number_search') {
+      if (body.bookId === 7) return { items: [{ id: 20614, number: '5 / 2', harfNumber: '1', printedNumbers: [{ number: '5 / 2' }] }] };
+      return { items: [{ id: 63739, number: '1 / 1', harfNumber: '1', printedNumbers: [{ number: '1 / 1' }] }] };
+    }
+    if (body.op === 'hadith') return { text: 'AR', entry: {} };
+    if (body.op === 'content_translations') return [{ text: 'EN' }];
+    throw new Error(`unexpected body: ${JSON.stringify(body)}`);
+  }), () => false);
+  const nasai = await provider.fetchHadith({ kind: 'hadith', collectionId: 'nasai', hadithNumber: 1 }, sunanTranslation, { signal: signal() });
+  assert.match(nasai.source.sourceUrl, /\/text\/63739$/u);
+  const malik = await provider.fetchHadith({ kind: 'hadith', collectionId: 'malik', hadithNumber: 1 }, sunanTranslation, { signal: signal() });
+  assert.match(malik.source.sourceUrl, /\/text\/20614$/u);
 });
 
 test('Sunan.io caches number searches in a bounded session cache only when caching is enabled', async () => {

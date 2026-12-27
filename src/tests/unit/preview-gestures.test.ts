@@ -53,13 +53,13 @@ function setup() {
   return { actions, scroll, rendered, controller };
 }
 
-test('one wheel burst at the bottom fetches only once', () => {
+test('wheel events in one burst at the bottom keep navigating', () => {
   const { actions, scroll, controller } = setup();
   scroll.scrollTop = 50;
   for (let index = 0; index < 5; index++) {
     assert.equal(scroll.dispatchWheel(20), true);
   }
-  assert.deepEqual(actions, ['next']);
+  assert.deepEqual(actions, ['next', 'next', 'next', 'next', 'next']);
   controller.detach();
 });
 
@@ -73,16 +73,16 @@ test('a wheel burst that starts before the bottom cannot fetch after reaching th
   controller.detach();
 });
 
-test('reversing wheel direction starts a fresh burst and allows one fetch in the new direction', () => {
+test('reversing wheel direction during the same burst does not immediately fetch in the new direction', () => {
   const { actions, scroll, controller } = setup();
   scroll.scrollTop = 50;
   scroll.dispatchWheel(20);
   scroll.dispatchWheel(20);
-  assert.deepEqual(actions, ['next']);
+  assert.deepEqual(actions, ['next', 'next']);
   scroll.scrollTop = 0;
   scroll.dispatchWheel(-20);
   scroll.dispatchWheel(-20);
-  assert.deepEqual(actions, ['next', 'previous']);
+  assert.deepEqual(actions, ['next', 'next']);
   controller.detach();
 });
 

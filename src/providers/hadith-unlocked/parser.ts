@@ -224,11 +224,14 @@ function responseReferenceMatches(value: unknown, reference: HadithReference): b
   const target = String(reference.hadithNumber).trim().toLowerCase();
   const collection = reference.collectionId.toLowerCase();
   if (candidate === `${collection}:${target}` || candidate === target) return true;
+  const localCandidate = candidate.startsWith(`${collection}:`) ? candidate.slice(collection.length + 1) : candidate;
+  if (/^\d+$/u.test(target) && localCandidate.length === target.length + 1
+    && localCandidate.startsWith(target) && /^[a-z]$/u.test(localCandidate.slice(target.length))) return true;
   if (isMalikChapterReference(reference, target)) {
     const prefix = `${collection}:${target}-`;
     if (candidate.startsWith(prefix) && /^\d+$/u.test(candidate.slice(prefix.length))) return true; }
   const lettered = /^(\d+)[a-z]$/u.exec(target);
-  if (lettered && candidate === `${collection}:${lettered[1]}`) return true;
+  if (lettered && (candidate === `${collection}:${lettered[1]}` || candidate === lettered[1])) return true;
   return false; }
 function mcpItem(record: McpHadithRecord): HadithUnlockedItem {
   return {

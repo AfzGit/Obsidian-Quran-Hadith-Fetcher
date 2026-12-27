@@ -483,13 +483,16 @@ export interface PreviewNavigation {
 export interface PreviewTarget {
   setMarkdown(markdown:string):void;
   /** Optional incremental path for multi-section previews (streamed Hadith). */
-  setSections?(sections:readonly string[]):void; setNavigation(navigation:PreviewNavigation):void; open?():void; }
+  setSections?(sections:readonly string[]):void;
+  /** Optional flag used while streamed content is still loading. */
+  setBusy?(fetching:boolean):void;
+  setNavigation(navigation:PreviewNavigation):void; open?():void; }
 export class PreviewModal extends PluginModal implements PreviewTarget {
   private preview?:PreviewElements; private renderedView=true; private pendingScroll:'top'|'bottom'|null=null; private viewGeneration=0;
   private renderComponent=new Component(); private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[];
   private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[]; private sectionsMode=false;
   private sectionsReady=false; private lastSectionJoined=''; private renderGeneration=0; private markdown:string;
-  private closed=false; private cancelOnClose=true;
+  private closed=false; private cancelOnClose=true; private fetching=false;
   private navigation:PreviewNavigation={}; private currentReference='';
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.navigation,
@@ -501,6 +504,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     super(app); this.markdown=markdown; this.navigation={onBack,onPrevious,onNext,onDecreaseRange,onIncreaseRange,onGoTo}; }
   /** Suppress the close-time cancel hook when the plugin replaces this modal. */
   suppressCancel():void{ this.cancelOnClose=false; }
+  setBusy(fetching:boolean):void{ if(this.closed) return; this.fetching=fetching; }
+  private notifyIfFetching():boolean{ if(!this.fetching) return false; new Notice('Fetching is in progress…'); return true; }
   setMarkdown(markdown:string):void{
     if(this.closed) return;
     if(markdown===this.markdown){ if(this.preview) this.preview.textarea.value=markdown; return; }
@@ -600,6 +605,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     if(this.preview) this.preview.goToInput.value=this.currentReference; this.syncNavigation();
     if(this.preview && this.renderedView) updatePreviewCalloutTooltips(this.preview.renderedEl,this.preview.textarea.value,this.navigation); }
   private async copyText(text:string,message:string):Promise<void>{
+    if(this.notifyIfFetching()) return;
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
       await navigator.clipboard.writeText(text); new Notice(message);
@@ -620,6 +626,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     this.prepare('Preview'); this.renderComponent.load(); this.modalEl.addClass('qhf-preview-modal'); const toggleRow=this.contentEl.createDiv({cls:'qhf-preview-toggle-row'});
     createRenderedViewToggle(toggleRow,this.renderedView,value=>{void this.setRenderedView(value);});
     const copyText=async(clean:boolean,closeAfterCopy:boolean):Promise<void>=>{
+      if(this.notifyIfFetching()) return;
       try{
         // Clipboard.writeText is the cross-platform Web API recommended by Obsidian.
         if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
@@ -646,7 +653,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
         getDecreaseBy5:()=>this.navigation.onDecreaseRangeBy5 ? ()=>{this.navigation.onDecreaseRangeBy5?.();} : undefined,
         getIncreaseBy5:()=>this.navigation.onIncreaseRangeBy5 ? ()=>{this.navigation.onIncreaseRangeBy5?.();} : undefined,
         onBack:this.navigation.onBack ? ()=>{this.close();this.navigation.onBack?.();} : undefined, onCopy:action=>{void copyText(action.clean,!action.fromContextMenu);},
-        onInsert:()=>{ const value=this.preview?.textarea.value ?? ''; this.onInsert(value); this.close(); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
+        onInsert:()=>{ if(this.notifyIfFetching()) return; const value=this.preview?.textarea.value ?? ''; this.onInsert(value); this.close(); }, copyTitle, getCopyBehavior:()=>this.copyBehavior,
       }, }); this.preview=preview;
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
     this.previewGestures.attach(preview.textarea,preview.renderedEl);
@@ -658,7 +665,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   override onClose():void{
     const cancel=!this.closed && this.cancelOnClose;
     const cancelHook=this.navigation.onCancel ?? this.onCancel;
-    this.closed=true; this.cancelOnClose=false;
+    this.closed=true; this.cancelOnClose=false; this.fetching=false;
     this.viewGeneration++; this.renderGeneration++; this.pendingScroll=null;
     this.previewGestures.detach(); this.clearSectionState(); this.sectionsReady=false;
     this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal');

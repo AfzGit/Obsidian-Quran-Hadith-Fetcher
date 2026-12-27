@@ -53,7 +53,7 @@ export class AllInOneView extends ItemView {
   private renderGeneration=0; private viewGeneration=0; private fetchGeneration=0; private closed=false; private markdown='';
   private sectionsMode=false; private sectionsReady=false; private lastSectionsJoined=''; private sectionEpoch=0;
   private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[]; private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[];
-  private previewNavigation:PreviewNavigation={}; private pendingPreviewScroll:'top'|'bottom'|null=null; private destroyAccessKeys?:()=>void;
+  private previewNavigation:PreviewNavigation={}; private pendingPreviewScroll:'top'|'bottom'|null=null; private previewFetching=false; private destroyAccessKeys?:()=>void;
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.previewNavigation,
     onNavigate:direction=>{ this.pendingPreviewScroll=direction==='previous'?'top':'bottom'; },
@@ -70,7 +70,7 @@ export class AllInOneView extends ItemView {
     await this.loadCollections(); }
   protected override async onClose():Promise<void>{
     // Invalidate in-flight fetches and renders before tearing down.
-    this.closed=true; this.fetchGeneration++; this.renderGeneration++; this.viewGeneration++;
+    this.closed=true; this.previewFetching=false; this.fetchGeneration++; this.renderGeneration++; this.viewGeneration++;
     this.quranProviderToken++; this.hadithProviderToken++; this.tafsirProviderToken++;
     this.quranLanguageToken++; this.hadithLanguageToken++; this.tafsirLanguageToken++;
     this.previewGestures.detach(); this.destroyAccessKeys?.(); this.destroyAccessKeys=undefined;
@@ -239,8 +239,8 @@ export class AllInOneView extends ItemView {
         getShiftNext:()=>this.previewNavigation.onShiftNext ? ()=>{this.pendingPreviewScroll='bottom';this.previewNavigation.onShiftNext?.();} : undefined,
         getDecreaseBy5:()=>this.previewNavigation.onDecreaseRangeBy5 ? ()=>{this.previewNavigation.onDecreaseRangeBy5?.();} : undefined,
         getIncreaseBy5:()=>this.previewNavigation.onIncreaseRangeBy5 ? ()=>{this.previewNavigation.onIncreaseRangeBy5?.();} : undefined,
-        onBack:()=>{this.previewNavigation.onBack?.();}, onCopy:action=>{void this.copyMarkdown(action.clean);},
-        onInsert:()=>{ const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
+        onBack:()=>{this.previewNavigation.onBack?.();}, onCopy:action=>{ if(this.notifyPreviewFetching()) return; void this.copyMarkdown(action.clean); },
+        onInsert:()=>{ if(this.notifyPreviewFetching()) return; const value=this.preview?.textarea.value ?? this.markdown; if(value)this.host.insertMarkdown(value); },
         copyTitle:this.previewCopyTitle(), getCopyTitle:()=>this.previewCopyTitle(), getCopyBehavior:()=>this.host.copyBehavior(), alwaysBackButton:true,
       }, }); this.preview=preview; this.previewGestures.attach(preview.textarea,preview.renderedEl);
     preview.textarea.addEventListener('contextmenu',this.handlePreviewContextMenu); preview.renderedEl.addEventListener('contextmenu',this.handlePreviewContextMenu);
@@ -370,7 +370,13 @@ export class AllInOneView extends ItemView {
       const target=this.renderedView ? this.preview.renderedEl : this.preview.textarea;
       target.scrollTop=position==='top' ? 0 : target.scrollHeight;
     }); }
+  private notifyPreviewFetching():boolean{
+    if(!this.previewFetching) return false;
+    new Notice('Fetching is in progress…');
+    return true;
+  }
   private async copyText(text:string,message:string):Promise<void>{
+    if(this.notifyPreviewFetching()) return;
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
       await navigator.clipboard.writeText(text); if(!this.closed) new Notice(message);
@@ -386,6 +392,7 @@ export class AllInOneView extends ItemView {
     });
   };
   private async copyMarkdown(clean:boolean):Promise<void>{
+    if(this.notifyPreviewFetching()) return;
     try{
       if(!navigator.clipboard?.writeText) throw new Error('Clipboard copy is unavailable.');
       const source=this.preview?.textarea.value ?? this.markdown;
@@ -425,9 +432,11 @@ export class AllInOneView extends ItemView {
     return {
       setMarkdown:markdown=>{if(isCurrent()) this.applyMarkdown(markdown);},
       setSections:sections=>{if(isCurrent()) this.applySections(sections);},
+      setBusy:busy=>{if(isCurrent()) this.previewFetching=busy;},
       setNavigation:navigation=>{if(isCurrent()) this.applyNavigation(navigation);},
     }; }
   private setBusy(busy:boolean):void{
+    if(!this.closed) this.previewFetching=busy;
     if(this.closed || !this.fetchButton) return; this.fetchButton.disabled=busy; setButtonIcon(this.fetchButton,busy?'loader-circle':'download',busy?'Fetching…':'Fetch');
     if(busy) this.fetchButton.querySelector('svg')?.addClass('qhf-loading-icon'); }
   private currentState():AllInOneViewState{

@@ -1156,6 +1156,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
   ) {
     opts={...opts};
     if(!this.operations.isCurrent(id)) return;
+    preview?.setBusy?.(true);
     try {
       ref=clampQuranReference(ref);
       if(!this.operations.isCurrent(id)) return;
@@ -1195,6 +1196,8 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       if(!preview) this.openCommandModal('quran-flow',modal as PreviewModal);
     } catch(error) {
       if(this.operations.isCurrent(id)) new Notice(errorToNotice(error));
+    } finally {
+      preview?.setBusy?.(false);
     }
   }
   private readSelectionLines(editor:Editor):SelectionLineTarget[] {
@@ -1470,7 +1473,12 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     opts={quran:{...opts.quran},hadith:{...opts.hadith}};
     this.rememberSelectedFetch(references,collections,opts);
     const entries=this.selectedEntries(references);
-    await this.fetchSelectedEntries(entries,collections,opts,id,signal,progress);
+    preview?.setBusy?.(true);
+    try {
+      await this.fetchSelectedEntries(entries,collections,opts,id,signal,progress);
+    } finally {
+      preview?.setBusy?.(false);
+    }
     if(!this.operations.isCurrent(id)) return;
     const markdown=entries.map(entry=>entry.block ?? '').filter(Boolean).join('\n\n');
     const rawCallouts=new Map<string,string>();
@@ -1980,6 +1988,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
     const retry=(nextRefs:readonly HadithReference[])=>{ if(this.operations.isCurrent(id)) void this.fetchAndInsertHadith(editor,nextRefs,id,signal,opts,collections,modal,back); };
     try {
       progress?.('fetching');
+      preview?.setBusy?.(true);
       const clamped=clampHadithReferences(refs), provider=this.registry.getHadith(this.pluginSettings.hadithProvider);
       this.rememberHadithFetch(clamped,opts,collections);
       const translations=await provider.listTranslations({signal});
@@ -1999,7 +2008,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
       const target=preview ?? new PreviewModal(this.app,compose(),edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
       const rawCallouts=new Map<string,string>();
-      modal=target; target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back,rawCallouts}));
+      modal=target; target.setBusy?.(true); target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back,rawCallouts}));
       if(preview) target.setMarkdown(compose()); else this.openCommandModal('hadith-flow',target as PreviewModal);
       if(!isCurrent()) return;
       const local=await this.hadithRequestIsLocal(provider,clamped,translation.id);
@@ -2078,6 +2087,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       this.handleHadithFailure(error,fallbackRefs[0]?.collectionId,()=>retry(fallbackRefs),id,!modal);
     } finally {
       cancelPreviewTimer();
+      modal?.setBusy?.(false);
       if(this.activeFetchProgress===progress) this.activeFetchProgress=undefined;
     }
   }
