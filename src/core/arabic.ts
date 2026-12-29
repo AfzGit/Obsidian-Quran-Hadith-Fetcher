@@ -24,18 +24,19 @@ export function normalizeArabicDigits(value: string): string {
   return result === null ? value : result + value.slice(last);
 }
 
+const ARABIC_FOLD_MAP: Readonly<Record<string, string>> = {
+  'ـ': '', 'آ': 'ا', 'أ': 'ا', 'إ': 'ا', 'ٱ': 'ا', 'ى': 'ي', '\u06CC': '\u064A',
+  '\u06C1': '\u0647', '\u06A9': '\u0643', 'ة': 'ه', 'ؤ': 'و', 'ئ': 'ي',
+};
+let arabicFoldPattern: RegExp | null = null;
+
 /** Fold Arabic letter variants, diacritics, and tatweel for matching and search. */
 export function normalizeArabicText(value: string): string {
   if (isAsciiText(value)) return value;
-  return normalizeArabicDigits(value.normalize('NFKC'))
-    .replace(/\p{M}/gu, '')
-    .replace(/ـ/gu, '')
-    .replace(/[آأإٱ]/gu, 'ا')
-    .replace(/ى/gu, 'ي')
-    .replace(/\u06CC/gu, '\u064A')
-    .replace(/\u06C1/gu, '\u0647')
-    .replace(/\u06A9/gu, '\u0643')
-    .replace(/ة/gu, 'ه')
-    .replace(/ؤ/gu, 'و')
-    .replace(/ئ/gu, 'ي');
+  // A single pass is equivalent here because no replacement produces a
+  // character that a later folding rule would rewrite again.
+  return normalizeArabicDigits(value.normalize('NFKC')).replace(
+    arabicFoldPattern ??= /[\p{M}ـآأإٱى\u06CC\u06C1\u06A9ةؤئ]/gu,
+    character => ARABIC_FOLD_MAP[character] ?? '',
+  );
 }

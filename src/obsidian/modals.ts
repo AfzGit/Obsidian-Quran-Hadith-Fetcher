@@ -35,7 +35,13 @@ import { showPreviewContextMenu, updatePreviewCalloutTooltips } from './preview-
 interface OfflineProviderSummary { id:string; name:string; kind:ProviderKind; }
 /** Normalize searchable UI labels without changing the underlying stored value. */
 export function normalizeChoiceText(value:string):string { return value.normalize('NFKC').trim().toLocaleLowerCase('en-US'); }
-const alphanumericCollator=new Intl.Collator('en-US',{numeric:true,sensitivity:'base'});
+let alphanumericCollator:Intl.Collator|null=null;
+function compareAlphanumeric(a:string,b:string):number{
+  // Intl.Collator construction loads locale data; create it only when a list
+  // is sorted instead of during plugin startup.
+  alphanumericCollator ??= new Intl.Collator('en-US',{numeric:true,sensitivity:'base'});
+  return alphanumericCollator.compare(a,b);
+}
 /** Enter submits a dialog only from a plain text field. */
 function isEnterSubmitTarget(event:KeyboardEvent):boolean{
   if(event.defaultPrevented) return false; const target=event.target; return !(target instanceof HTMLElement && target.closest('button, select, textarea, a')); }
@@ -62,7 +68,7 @@ function searchableSuggestions<T>(
       while(index>=0){ ranges.push([index,index+token.length]); index=normalized.indexOf(token,index+token.length); }
     }
     matches.push({item,text,match:{score:0,matches:sortedMatchRanges(ranges)}}); }
-  matches.sort((a,b)=>alphanumericCollator.compare(a.text,b.text)); return matches.map(({item,match})=>({item,match})); }
+  matches.sort((a,b)=>compareAlphanumeric(a.text,b.text)); return matches.map(({item,match})=>({item,match})); }
 // Modal drafts stay local until the primary action is confirmed; Cancel/Escape is side-effect free.
 export class InputModal extends PluginModal {
   private input!:HTMLInputElement;
@@ -122,15 +128,26 @@ export class CommandVisibilityModal extends PluginModal {
     for(const item of this.items) addToggle(this.contentEl,item.name,item.enabled,v=>{draft[item.id]=v;}); const row=modalActions(this.contentEl);
     createButton(row,'Cancel','x',()=>this.close()); createButton(row,'Save','save',()=>{this.close();void this.onSave(draft);},{cta:true}); }
 }
-const SURAH_CHOICES:{number:number;name:string}[]=SURAH_NAMES.map((name,index)=>({number:index+1,name}));
-const SURAH_LABELS=new Map<number,string>(SURAH_CHOICES.map(item=>[item.number,`${String(item.number).padStart(3,'0')} ${item.name}`]));
-const SURAH_NORMALIZED=new Map<number,string>(SURAH_CHOICES.map(item=>[item.number,normalizeChoiceText(surahSearchText(item.number))]));
+interface SurahChoices { items:{number:number;name:string}[]; labels:Map<number,string>; normalized:Map<number,string>; }
+let surahChoices:SurahChoices|null=null;
+function getSurahChoices():SurahChoices{
+  if(!surahChoices){
+    const items=SURAH_NAMES.map((name,index)=>({number:index+1,name}));
+    surahChoices={
+      items,
+      labels:new Map(items.map(item=>[item.number,`${String(item.number).padStart(3,'0')} ${item.name}`])),
+      normalized:new Map(items.map(item=>[item.number,normalizeChoiceText(surahSearchText(item.number))])),
+    };
+  }
+  return surahChoices;
+}
 export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;name:string}> {
   constructor(app:App, private readonly onChoose:(surah:number)=>void|Promise<void>){ super(app); this.setPlaceholder('Search surah…'); }
-  override getItems(){return SURAH_CHOICES;}
-  override getItemText(item:{number:number;name:string}){return SURAH_LABELS.get(item.number) ?? `${String(item.number).padStart(3,'0')} ${item.name}`;}
+  override getItems(){return getSurahChoices().items;}
+  override getItemText(item:{number:number;name:string}){return getSurahChoices().labels.get(item.number) ?? `${String(item.number).padStart(3,'0')} ${item.name}`;}
   override getSuggestions(query:string):FuzzyMatch<{number:number;name:string}>[]{
-    return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item),item=>SURAH_NORMALIZED.get(item.number) ?? normalizeChoiceText(this.getItemText(item))); }
+    const choices=getSurahChoices();
+    return searchableSuggestions(choices.items,query,item=>this.getItemText(item),item=>choices.normalized.get(item.number) ?? normalizeChoiceText(this.getItemText(item))); }
   override onChooseItem(item:{number:number;name:string}){this.close();void this.onChoose(item.number);}
 }
 export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinition> {

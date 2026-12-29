@@ -1,24 +1,40 @@
 import { isAsciiText } from './arabic';
 const ARABIC_CANONICAL_MAP: Record<string, string> = { 'ٱ':'ا', 'أ':'ا', 'إ':'ا', 'آ':'ا', '\u0649':'\u064A', '\u06CC':'\u064A', '\u06C1':'\u0647' };
-const SALUTATION_TRIGGER = /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|ﷺ|QHFBLESSINGTOKEN/iu;
-const SALUTATION_WORK_TRIGGER = /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|ﷺ|QHFBLESSINGTOKEN/iu;
-const ASCII_EXCEPT_BLESSING = /^[^\u0080-\ufdf9\ufdfb-\uFFFF]*$/;
-const isAsciiExceptBlessing = (text: string): boolean => ASCII_EXCEPT_BLESSING.test(text);
-const ARABIC_TOKEN_FOLD: Record<string, string> = { ...ARABIC_CANONICAL_MAP, 'ـ': '' };
-for (const [from, to] of [[0x064b, 0x065f], [0x0670, 0x0670], [0x06d6, 0x06ed], [0x08d4, 0x08ff]]) {
-  for (let code = from!; code <= to!; code++) ARABIC_TOKEN_FOLD[String.fromCharCode(code)] = '';
+let salutationTrigger: RegExp | null = null;
+function salutationTriggerRegex(): RegExp {
+  // Regex literals compile lazily in V8; keep text-normalization patterns out
+  // of module evaluation so they are built only when a fetch is processed.
+  return salutationTrigger ??= /s\.?\s*a\.?\s*w|p\.?\s*b\.?\s*u\.?\s*h|peace|bless|صل|ﷺ|QHFBLESSINGTOKEN/iu;
 }
-const ARABIC_TOKEN_STRIP = /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FFـ\u0649\u06CC\u06C1ٱأإآ]/gu;
+let asciiExceptBlessing: RegExp | null = null;
+const isAsciiExceptBlessing = (text: string): boolean => (asciiExceptBlessing ??= /^[^\u0080-\ufdf9\ufdfb-\uFFFF]*$/).test(text);
+let arabicTokenFold: Record<string, string> | null = null;
+function getArabicTokenFold(): Record<string, string> {
+  if (!arabicTokenFold) {
+    const fold: Record<string, string> = { ...ARABIC_CANONICAL_MAP, 'ـ': '' };
+    for (const [from, to] of [[0x064b, 0x065f], [0x0670, 0x0670], [0x06d6, 0x06ed], [0x08d4, 0x08ff]]) {
+      for (let code = from!; code <= to!; code++) fold[String.fromCharCode(code)] = '';
+    }
+    arabicTokenFold = fold;
+  }
+  return arabicTokenFold;
+}
+let arabicTokenStrip: RegExp | null = null;
+function arabicTokenStripRegex(): RegExp {
+  return arabicTokenStrip ??= /[\u064B-\u065F\u0670\u06D6-\u06ED\u08D4-\u08FFـ\u0649\u06CC\u06C1ٱأإآ]/gu;
+}
 function probeSalutationText(text: string): string {
-  return text.replace(ARABIC_TOKEN_STRIP, character => ARABIC_TOKEN_FOLD[character] ?? '');
+  const fold = getArabicTokenFold();
+  return text.replace(arabicTokenStripRegex(), character => fold[character] ?? '');
 }
-const ARABIC_TOKEN_EDGE_TRIM = /^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu;
+let arabicTokenEdgeTrim: RegExp | null = null;
 const arabicTokenCache = new Map<string, string>();
 const ARABIC_TOKEN_CACHE_LIMIT = 4096;
 function normalizeArabicToken(token: string): string {
   const cached = arabicTokenCache.get(token);
   if (cached !== undefined) return cached;
-  const normalized = token.replace(ARABIC_TOKEN_STRIP, character => ARABIC_TOKEN_FOLD[character] ?? '').replace(ARABIC_TOKEN_EDGE_TRIM, '');
+  const fold = getArabicTokenFold();
+  const normalized = token.replace(arabicTokenStripRegex(), character => fold[character] ?? '').replace(arabicTokenEdgeTrim ??= /^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
   if (token.length <= 64) {
     if (arabicTokenCache.size >= ARABIC_TOKEN_CACHE_LIMIT) {
       const oldest = arabicTokenCache.keys().next().value;
@@ -68,34 +84,47 @@ function normalizeArabicBlessingCore(text: string, restoreExisting = true, prote
   return restoreExisting ? restoreBlessings(out, protectedValue.tokens) : out;
 }
 export function normalizeArabicBlessing(text: string): string { return normalizeArabicBlessingCore(text); }
+let blessingEnglishPatterns: {
+  bare: Array<[RegExp, 'BARE' | 'SPACE']>;
+  parenthesized: RegExp[];
+  english: RegExp[];
+} | null = null;
+function getBlessingEnglishPatterns(): NonNullable<typeof blessingEnglishPatterns> {
+  return blessingEnglishPatterns ??= {
+    bare: [
+      [/\bmay\s+peace\s+and\s+blessings\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'], [/[,]\s*may\s+peace\s+and\s+blessing\s+be\s+upon\s+him\s*,?/giu, 'SPACE'],
+      [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'],
+      [/^may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+      [/^peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+      [/,\s*peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
+      [/,\s*may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
+      [/^,\s*may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
+      [/^may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
+      [/(?:,\s+|\s+)may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
+    ],
+    parenthesized: [
+      /\(\s*(?:may\s+)?peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*\)/giu, /\(\s*(?:may\s+)?(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace\s*\)/giu,
+    ],
+    english: [
+      /\b(?:S\.\s*A\.\s*W\.\s*S\.?|S\.\s*A\.\s*W\.?|P\.\s*B\.\s*U\.\s*H\.?|may\s+peace\s+be\s+upon\s+him|peace\s+and\s+blessings\s+be\s+upon\s+him|peace\s+be\s+upon\s+him)(?=$|[^\p{L}\p{M}])/giu,
+      /\b(?:S\s+A\s+W(?:\s+S)?|SAWS|SAW|P\s+B\s+U\s+H|PBUH)(?=$|[^\p{L}\p{M}])/gu,
+    ],
+  };
+}
 export function normalizeBlessing(text: string): string {
   if (!text.includes('ﷺ')) {
-    if (!SALUTATION_TRIGGER.test(text)) return isAsciiText(text) ? text : text.normalize('NFKC');
-  } else if (!SALUTATION_WORK_TRIGGER.test(text) && isAsciiExceptBlessing(text)) return text;
+    if (!salutationTriggerRegex().test(text)) return isAsciiText(text) ? text : text.normalize('NFKC');
+  } else if (!salutationTriggerRegex().test(text) && isAsciiExceptBlessing(text)) return text;
   const protectedValue = protectExistingBlessings(text);
   let out = protectedValue.text;
-  for (const [pattern, replacement] of BARE_ENGLISH_PATTERNS) out = out.replace(pattern, replacement === 'SPACE' ? ' ﷺ' : 'ﷺ');
+  const patterns = getBlessingEnglishPatterns();
+  for (const [pattern, replacement] of patterns.bare) out = out.replace(pattern, replacement === 'SPACE' ? ' ﷺ' : 'ﷺ');
   out = normalizeArabicBlessingCore(out, false, false);
-  for (const pattern of PARENTHESIZED_ENGLISH_PATTERNS) out = out.replace(pattern, '(ﷺ)');
-  for (const pattern of ENGLISH_PATTERNS) out = out.replace(pattern, 'ﷺ');
+  for (const pattern of patterns.parenthesized) out = out.replace(pattern, '(ﷺ)');
+  for (const pattern of patterns.english) out = out.replace(pattern, 'ﷺ');
   out = out.replace(/\(\s*ﷺ\s*\)/gu, '(ﷺ)');
   return restoreBlessings(out, protectedValue.tokens);
-} const BARE_ENGLISH_PATTERNS: Array<[RegExp, 'BARE' | 'SPACE']> = [
-  [/\bmay\s+peace\s+and\s+blessings\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'], [/[,]\s*may\s+peace\s+and\s+blessing\s+be\s+upon\s+him\s*,?/giu, 'SPACE'],
-  [/\bmay\s+peace\s+and\s+blessing\s+be\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'BARE'],
-  [/^may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
-  [/^peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
-  [/,\s*peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
-  [/,\s*may\s+peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
-  [/^,\s*may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?/iu, 'BARE'],
-  [/^may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/iu, 'BARE'],
-  [/(?:,\s+|\s+)may\s+(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace(?:\s*,)?(?=$|[^\p{L}\p{M}\p{N}_])/giu, 'SPACE'],
-]; const PARENTHESIZED_ENGLISH_PATTERNS: RegExp[] = [
-  /\(\s*(?:may\s+)?peace\s+and\s+blessings\s+of\s+(?:Allah|God)\s+upon\s+him\s*\)/giu, /\(\s*(?:may\s+)?(?:Allah|God)\s+bless\s+him\s+and\s+(?:grant|give)\s+him\s+peace\s*\)/giu,
-]; const ENGLISH_PATTERNS: RegExp[] = [
-  /\b(?:S\.\s*A\.\s*W\.\s*S\.?|S\.\s*A\.\s*W\.?|P\.\s*B\.\s*U\.\s*H\.?|may\s+peace\s+be\s+upon\s+him|peace\s+and\s+blessings\s+be\s+upon\s+him|peace\s+be\s+upon\s+him)(?=$|[^\p{L}\p{M}])/giu,
-  /\b(?:S\s+A\s+W(?:\s+S)?|SAWS|SAW|P\s+B\s+U\s+H|PBUH)(?=$|[^\p{L}\p{M}])/gu,
-];
+}
 export interface ReplacementRule { id: string; language: 'en'; title: string; description: string; from: string; to: string; enabled: boolean; caseSensitive: boolean; }
 export const DEFAULT_REPLACEMENT_RULES: ReplacementRule[] = [
   { id:'lord-to-rabb', language:'en', title:'Fix Inaccurate translation of Rabb', description:'Lord is an inaccurate and restrictive translation of the word Rabb. The word Rabb is more detailed in meaning and has no alternative in the english language', from:'Lord', to:'Rabb', enabled:true, caseSensitive:false },
@@ -209,7 +238,8 @@ function replaceCustomLiteral(text: string, source: string, replacement: string,
     } else { output += text.slice(cursor, end);
     } cursor = end; searchFrom = index + needle.length;
   } return output + text.slice(cursor);
-} const ARABIC_RUN = /(\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)/u;
+} let arabicRunPattern: RegExp | null = null;
+const arabicRunRegex = (): RegExp => arabicRunPattern ??= /(\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)/u;
 const ROMAN_REPLACEMENTS: Readonly<Record<string, string>> = {
   '‘': "'", '’': "'", '‚': "'", '‛': "'", 'ʻ': "'", 'ʼ': "'",
   '“': '"', '”': '"', '„': '"', '‟': '"',
@@ -218,14 +248,15 @@ const ROMAN_REPLACEMENTS: Readonly<Record<string, string>> = {
   'Þ': 'TH', 'þ': 'th', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o', 'Đ': 'D', 'đ': 'd',
   'Ħ': 'H', 'ħ': 'h', 'ı': 'i', 'Ŧ': 'T', 'ŧ': 't', 'Ə': 'E', 'ə': 'e', 'ß': 'ss',
 };
-const COMBINING_MARK_CHAR = /\p{M}/u;
+let combiningMarkChar: RegExp | null = null;
 export function convertToRomanEnglish(text: string): string {
   if (isAsciiExceptBlessing(text)) return text;
   const protectedValue = protectExistingBlessings(text);
   if (isAsciiText(protectedValue.text)) return text;
-  const converted = ARABIC_RUN.test(protectedValue.text)
-    ? protectedValue.text.split(ARABIC_RUN)
-      .map(segment => ARABIC_RUN.test(segment) ? segment : romanizeLatinSegment(segment)).join('')
+  const arabicRun = arabicRunRegex();
+  const converted = arabicRun.test(protectedValue.text)
+    ? protectedValue.text.split(arabicRun)
+      .map(segment => arabicRunRegex().test(segment) ? segment : romanizeLatinSegment(segment)).join('')
     : romanizeLatinSegment(protectedValue.text);
   return restoreBlessings(converted, protectedValue.tokens);
 } function romanizeLatinSegment(text: string): string {
@@ -239,21 +270,25 @@ export function convertToRomanEnglish(text: string): string {
     const character = String.fromCodePoint(codePoint);
     const replacement = ROMAN_REPLACEMENTS[character];
     if (replacement !== undefined) output += replacement;
-    else if (COMBINING_MARK_CHAR.test(character)) { /* drop the mark */ }
+    else if ((combiningMarkChar ??= /\p{M}/u).test(character)) { /* drop the mark */ }
     else output += character;
     index += character.length;
     runStart = index;
   }
   return output + normalized.slice(runStart);
-} const STANDALONE_RA_PATTERN = /(^|[^\p{L}\p{M}\p{N}])R\.?A\.?(?![.\p{L}\p{M}\p{N}])/giu;
-const RA_ENGLISH_PATTERNS: readonly [RegExp,string][] = [
-  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him(?:\s*,)?/giu, ' رضي اللّه عنه'],
-  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her(?:\s*,)?/giu, ' رضي اللّه عنها'],
-  [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them(?:\s*,)?/giu, ' رضي اللّه عنهم'],
-  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him\b/giu, 'رضي اللّه عنه'],
-  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her\b/giu, 'رضي اللّه عنها'],
-  [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them\b/giu, 'رضي اللّه عنهم'],
-];
+} let standaloneRaPattern: RegExp | null = null;
+const standaloneRaRegex = (): RegExp => standaloneRaPattern ??= /(^|[^\p{L}\p{M}\p{N}])R\.?A\.?(?![.\p{L}\p{M}\p{N}])/giu;
+let raEnglishPatterns: readonly [RegExp,string][] | null = null;
+function getRaEnglishPatterns(): readonly [RegExp,string][] {
+  return raEnglishPatterns ??= [
+    [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him(?:\s*,)?/giu, ' رضي اللّه عنه'],
+    [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her(?:\s*,)?/giu, ' رضي اللّه عنها'],
+    [/,\s*May\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them(?:\s*,)?/giu, ' رضي اللّه عنهم'],
+    [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Him\b/giu, 'رضي اللّه عنه'],
+    [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+Her\b/giu, 'رضي اللّه عنها'],
+    [/\bMay\s+(?:Allah|God)\s+be\s+pleased\s+with\s+them\b/giu, 'رضي اللّه عنهم'],
+  ];
+}
 function protectExistingRa(text: string): { text: string; tokens: string[] } {
   if (!text.includes('رضي') && !text.includes('رَضِيَ')) return { text, tokens: [] };
   const tokens: string[] = [];
@@ -264,12 +299,12 @@ function protectExistingRa(text: string): { text: string; tokens: string[] } {
 } function restoreRa(text: string, tokens: readonly string[]): string {
   if (!tokens.length) return text;
   return text.replace(/QHFRATOKEN(\d+)X/gu, (_, index: string) => tokens[Number(index)] ?? '');
-} const RA_TRIGGER = /R\.?A|may\s+(?:Allah|God)\s+be\s+pleased|رضي|رَضِيَ/iu;
+} let raTrigger: RegExp | null = null;
 export function normalizeStandaloneRa(text: string): string {
-  if (!RA_TRIGGER.test(text)) return text;
+  if (!(raTrigger ??= /R\.?A|may\s+(?:Allah|God)\s+be\s+pleased|رضي|رَضِيَ/iu).test(text)) return text;
   const protectedValue = protectExistingRa(text); let out = protectedValue.text;
-  for (const [pattern, replacement] of RA_ENGLISH_PATTERNS) out = out.replace(pattern, replacement);
-  out = out.replace(STANDALONE_RA_PATTERN, (_match, prefix: string) => `${prefix}رَضِيَ ٱللَّٰهُ عَنْهُ`);
+  for (const [pattern, replacement] of getRaEnglishPatterns()) out = out.replace(pattern, replacement);
+  out = out.replace(standaloneRaRegex(), (_match, prefix: string) => `${prefix}رَضِيَ ٱللَّٰهُ عَنْهُ`);
   out = out.replace(/\(\s*(رَضِيَ ٱللَّٰهُ عَنْهُ|رضي اللّه (?:عنه|عنها|عنهم))\s*\)/gu, '($1)');
   return restoreRa(out, protectedValue.tokens);
 } export type CodeSyntaxMode = 'replace'|'remove'|'none';

@@ -1,7 +1,7 @@
 import {
-  DEFAULT_REFERENCE_MATCHER_CONFIG,
   combineRegexPatterns,
   compileAliasRegex,
+  getSharedDefaultReferenceMatcherConfig,
   getSurahCanonicalIndex,
   isRegexToken,
   type ReferenceMatcherConfig,
@@ -20,7 +20,7 @@ const EXACT_CACHE_LIMIT = 2000;
 const REGEX_CACHE_LIMIT = 2000;
 
 /** Resolve configured Arabic or English Surah aliases to a Surah number. */
-export function createSurahMatcher(config: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): SurahMatcher {
+export function createSurahMatcher(config: ReferenceMatcherConfig = getSharedDefaultReferenceMatcherConfig()): SurahMatcher {
   const cached = matcherCache.get(config);
   if (cached) return cached;
   const aliases = new Map<string, number[]>();

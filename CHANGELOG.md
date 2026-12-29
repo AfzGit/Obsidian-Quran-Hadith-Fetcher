@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.7.4
+
+### Performance
+
+- Significantly improved plugin startup speed by loading language data, list sorting, alias-table normalization, text-conversion patterns, and the gzip fallback only when first needed.
+- Sped up saved-settings loading by restoring already-validated reference matcher data without running full normalization every time.
+
+### Fix
+
+- Includes all fixes from 2.7.3: preview button locking, Sunan.io search validation, shared Sahih Muslim loading and caching, Hadith Unlocked and Hadith Pages edge cases, metadata defaults, publish-tool input validation, and documentation corrections.
+
 ## 2.7.3
 
 ### Fix

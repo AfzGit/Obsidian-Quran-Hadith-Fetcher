@@ -1,6 +1,6 @@
 import type { CollectionDefinition, HadithReference, QuranReference } from '../domain/models';
 import { referenceCollectionsKey, scanSelectedReferences, type ScannedReferenceToken } from '../parsing/selection-references';
-import { DEFAULT_REFERENCE_MATCHER_CONFIG, type ReferenceMatcherConfig } from './reference-matcher';
+import { getSharedDefaultReferenceMatcherConfig, type ReferenceMatcherConfig } from './reference-matcher';
 import { SURAH_NAMES } from './quran';
 import { hadithReferenceLabel, quranReferenceLabel } from './reference-navigation';
 import { normalizeHadithCollectionMetadata } from './catalog';
@@ -317,7 +317,7 @@ function getSpanCache(collections: readonly CollectionDefinition[], config: Refe
  * stops at non-space text, and overlapping space runs are trimmed from the
  * earlier span so rendered text is never duplicated.
  */
-export function quickLensSpansForLine(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): QuickLensSpan[] {
+export function quickLensSpansForLine(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = getSharedDefaultReferenceMatcherConfig()): QuickLensSpan[] {
   if (!text || !text.includes(':')) return [];
   const cache = getSpanCache(collections, matcherConfig);
   const cached = cache.get(text);
@@ -360,7 +360,7 @@ export interface QuickLensSegmentSpan {
 export function quickLensSegmentSpans(
   segments: readonly string[],
   collections: readonly CollectionDefinition[],
-  matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG,
+  matcherConfig: ReferenceMatcherConfig = getSharedDefaultReferenceMatcherConfig(),
 ): QuickLensSegmentSpan[] {
   if (!segments.length) return [];
   const offsets: number[] = [];

@@ -7,7 +7,7 @@ import { COMMANDS_ENABLED_IN_V19, defaultCommandVisibility, type CommandVisibili
 import { DEFAULT_COPY_BEHAVIOR, isCopyBehavior, type CopyBehavior } from '../core/copy';
 import { DEFAULT_TANZIL_QURAN_TEXT, isTanzilQuranTextId, type TanzilQuranTextId } from '../providers/tanzil/catalog';
 import { DEFAULT_QUICK_LENS_ACTION, DEFAULT_QUICK_LENS_MODIFIER, DEFAULT_QUICK_LENS_STYLE, isQuickLensAction, isQuickLensModifier, normalizeQuickLensStyle, type QuickLensAction, type QuickLensModifier, type QuickLensStyle } from '../core/quick-lens';
-import { getDefaultReferenceMatcherConfig, normalizeReferenceMatcherConfig, type ReferenceMatcherConfig } from '../core/reference-matcher';
+import { getDefaultReferenceMatcherConfig, restoreReferenceMatcherConfig, type ReferenceMatcherConfig } from '../core/reference-matcher';
 
 export interface Settings {
   schemaVersion:number; quranProvider:string; tanzilQuranText:TanzilQuranTextId; hadithProvider:string; quranLanguage:string; quranTranslation:string;
@@ -77,7 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   replacementRules:DEFAULT_REPLACEMENT_RULES.map(x=>({...x})),
   blessingNormalization:true, cacheEnabled:true, debugMode:false, accessKeysEnabled:true, copyBehavior:DEFAULT_COPY_BEHAVIOR, previewScrollNavigation:false, previewScrollTop:true, previewScrollBottom:false, previewScrollMaintainRange:false, romanEnglish:true, raNormalization:false, textConversionsEnabled:true,
   quickLensEnabled:true, quickLensHoverPreview:true, quickLensModifier:DEFAULT_QUICK_LENS_MODIFIER, quickLensAction:DEFAULT_QUICK_LENS_ACTION, quickLensStyle:{...DEFAULT_QUICK_LENS_STYLE},
-  referenceMatcher:getDefaultReferenceMatcherConfig(),
+  // Lazily normalized so loading the plugin does not compile the full alias table.
+  get referenceMatcher(){ return getDefaultReferenceMatcherConfig(); },
   promptHadithBookDownload:true, smartDownloadDatabases:true, offlineLanguageFilter:'all',
   quranFetchLimit:30, hadithFetchLimit:15, idleUnloadMinutes:5, tafsirFetchLimit:30, commandVisibility:defaultCommandVisibility(),
   lastQuranOptions:structuredClone(DEFAULT_QURAN_OPTIONS), lastHadithOptions:structuredClone(DEFAULT_HADITH_OPTIONS),
@@ -263,7 +264,7 @@ export function migrateSettings(raw:unknown):Settings {
     romanEnglish,
     raNormalization:boolOr(source.raNormalization,false), textConversionsEnabled,
     quickLensEnabled:boolOr(source.quickLensEnabled,true), quickLensHoverPreview:boolOr(source.quickLensHoverPreview,true), quickLensModifier, quickLensAction:isQuickLensAction(source.quickLensAction) ? source.quickLensAction : DEFAULT_QUICK_LENS_ACTION, quickLensStyle:normalizeQuickLensStyle(source.quickLensStyle),
-    referenceMatcher:normalizeReferenceMatcherConfig(source.referenceMatcher) ?? getDefaultReferenceMatcherConfig(),
+    referenceMatcher:restoreReferenceMatcherConfig(source.referenceMatcher) ?? getDefaultReferenceMatcherConfig(),
     quranFetchLimit:normalizeFetchLimit(source.quranFetchLimit,DEFAULT_SETTINGS.quranFetchLimit),
     hadithFetchLimit:normalizeFetchLimit(source.hadithFetchLimit,DEFAULT_SETTINGS.hadithFetchLimit),
     idleUnloadMinutes:normalizeIdleUnloadMinutes(source.idleUnloadMinutes,DEFAULT_SETTINGS.idleUnloadMinutes),

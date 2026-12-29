@@ -18,6 +18,7 @@ import {
   regexPatternError,
   resetReferenceMatcherKind,
   referenceMatcherEntries,
+  restoreReferenceMatcherConfig,
   serializeReferenceMatcherJson,
   withReferenceEntryAliases,
   type ReferenceMatcherConfig,
@@ -384,4 +385,14 @@ test('settings migration keeps custom matcher configs and falls back for invalid
   assert.ok(preserved.referenceMatcher.surahs[1]!.aliases.includes('my-custom-alias'));
   const invalid = migrateSettings({ referenceMatcher: { surahs: 'bad' } });
   assert.equal(invalid.referenceMatcher.surahs.length, 114);
+});
+
+test('canonical matcher restore skips full normalization and falls back for legacy shapes', () => {
+  const canonical = JSON.parse(JSON.stringify(getDefaultReferenceMatcherConfig())) as unknown;
+  const restored = restoreReferenceMatcherConfig(canonical);
+  assert.deepEqual(restored, normalizeReferenceMatcherConfig(canonical));
+  assert.notEqual(restored?.surahs, (canonical as { surahs: unknown[] }).surahs);
+  const legacy = { version: 1, surahs: [{ number: 1, name: ' X ', aliases: 'a,b', regexAliases: 'x\ny' }], hadith: [] };
+  assert.deepEqual(restoreReferenceMatcherConfig(legacy), normalizeReferenceMatcherConfig(legacy));
+  assert.equal(restoreReferenceMatcherConfig({ surahs: 'bad' }), null);
 });

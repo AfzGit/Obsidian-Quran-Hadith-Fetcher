@@ -2,7 +2,7 @@ import type { CollectionDefinition, HadithReference, QuranReference } from '../d
 import { normalizeArabicDigits, normalizeArabicText } from '../core/arabic';
 import { createHadithCollectionMatcher } from '../core/catalog';
 import { createSurahMatcher } from '../core/surah-matcher';
-import { DEFAULT_REFERENCE_MATCHER_CONFIG, type ReferenceMatcherConfig } from '../core/reference-matcher';
+import { getSharedDefaultReferenceMatcherConfig, type ReferenceMatcherConfig } from '../core/reference-matcher';
 import { parseHadithReference } from './references';
 
 export type SelectedReference = QuranReference | HadithReference;
@@ -100,16 +100,17 @@ function getEngine(collections: readonly CollectionDefinition[], config: Referen
   }
   return engine;
 }
-const ARABIC_SURAH_WORD = normalizeArabicText('سورة');
+let arabicSurahWord: string | null = null;
 /** `سورة` is not part of selected-reference syntax; only the Surah name itself matches. */
 function precededBySuratWord(text: string, start: number): boolean {
+  arabicSurahWord ??= normalizeArabicText('سورة');
   let cursor = start;
   while (cursor > 0 && isSpaceChar(text[cursor - 1])) cursor--;
   if (cursor === 0) return false;
   let wordStart = cursor;
   while (wordStart > 0 && !isSpaceChar(text[wordStart - 1])) wordStart--;
   const word = normalizeArabicText(text.slice(wordStart, cursor)).replace(/[^\p{L}]/gu, '');
-  if (word !== ARABIC_SURAH_WORD) return false;
+  if (word !== arabicSurahWord) return false;
   const before = text[wordStart - 1];
   return before === undefined || !isLetterChar(before);
 }
@@ -318,7 +319,7 @@ function resolveBookToken(
 }
 
 /** Scan one line for Qur'an and Hadith references, preserving order and offsets. */
-export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG): ScannedReferenceToken[] {
+export function scanSelectedReferences(text: string, collections: readonly CollectionDefinition[], matcherConfig: ReferenceMatcherConfig = getSharedDefaultReferenceMatcherConfig()): ScannedReferenceToken[] {
   if (!text || !text.includes(':')) return [];
   const engine = getEngine(collections, matcherConfig);
   const cache = engine.scanCache;

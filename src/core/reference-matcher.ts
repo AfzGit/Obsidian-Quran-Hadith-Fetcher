@@ -222,13 +222,103 @@ export function normalizeReferenceMatcherConfig(raw: unknown): ReferenceMatcherC
   return { version: typeof raw.version === 'number' ? raw.version : 1, surahs, hadith };
 }
 
-const bundledConfig = normalizeReferenceMatcherConfig(referenceMatcherJson) ?? { version: 1, surahs: [], hadith: [] };
+const EMPTY_MATCHER_CONFIG: ReferenceMatcherConfig = { version: 1, surahs: [], hadith: [] };
+let bundledConfig: ReferenceMatcherConfig | null = null;
 
-export function getDefaultReferenceMatcherConfig(): ReferenceMatcherConfig {
-  return structuredClone(bundledConfig);
+function getBundledConfig(): ReferenceMatcherConfig {
+  // Normalizing the bundled alias table compiles many Unicode regexes and
+  // warms alias caches. Defer it until matching or settings fallback needs it.
+  if (!bundledConfig) bundledConfig = normalizeReferenceMatcherConfig(referenceMatcherJson) ?? EMPTY_MATCHER_CONFIG;
+  return bundledConfig;
 }
 
-export const DEFAULT_REFERENCE_MATCHER_CONFIG: ReferenceMatcherConfig = structuredClone(bundledConfig);
+export function getDefaultReferenceMatcherConfig(): ReferenceMatcherConfig {
+  return structuredClone(getBundledConfig());
+}
+
+/** Shared read-only default config for internal matching call sites. */
+export function getSharedDefaultReferenceMatcherConfig(): ReferenceMatcherConfig {
+  return getBundledConfig();
+}
+
+const CANONICAL_ALIAS_PATTERN = /[\r\n,]|^\s|\s$|\s{2,}/u;
+const CANONICAL_REGEX_PATTERN = /[\r\n]|^\s|\s$/u;
+
+function canonicalAliasArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const aliases: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !item || CANONICAL_ALIAS_PATTERN.test(item)) return null;
+    const key = item.toLowerCase();
+    if (seen.has(key)) return null;
+    seen.add(key);
+    aliases.push(item);
+  }
+  return aliases;
+}
+
+function canonicalRegexArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const patterns: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !item || CANONICAL_REGEX_PATTERN.test(item)) return null;
+    if (seen.has(item)) return null;
+    seen.add(item);
+    patterns.push(item);
+  }
+  return patterns;
+}
+
+/**
+ * Restore a settings-owned matcher quickly when it is already in the canonical
+ * array form produced by normalization. Anything older or malformed falls back
+ * to full normalization so persisted settings keep the same validation path.
+ */
+export function restoreReferenceMatcherConfig(raw: unknown): ReferenceMatcherConfig | null {
+  if (!isRecord(raw) || !Array.isArray(raw.surahs) || !Array.isArray(raw.hadith)) {
+    return normalizeReferenceMatcherConfig(raw);
+  }
+  const surahs: ReferenceSurahEntry[] = [];
+  const surahNumbers = new Set<number>();
+  for (const item of raw.surahs) {
+    if (!isRecord(item)) return normalizeReferenceMatcherConfig(raw);
+    const number = item.number;
+    if (typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 114 || surahNumbers.has(number)) {
+      return normalizeReferenceMatcherConfig(raw);
+    }
+    if (typeof item.name !== 'string' || !item.name.trim()) return normalizeReferenceMatcherConfig(raw);
+    const aliases = canonicalAliasArray(item.aliases ?? []);
+    const regexAliases = canonicalRegexArray(item.regexAliases ?? []);
+    if (!aliases || !regexAliases) return normalizeReferenceMatcherConfig(raw);
+    surahNumbers.add(number);
+    const arabic = typeof item.arabic === 'string' ? item.arabic.trim() : '';
+    surahs.push({
+      number,
+      name: item.name.trim(),
+      ...(arabic ? { arabic } : {}),
+      aliases,
+      regexAliases,
+    });
+  }
+  const hadith: ReferenceHadithEntry[] = [];
+  const hadithIds = new Set<string>();
+  for (const item of raw.hadith) {
+    if (!isRecord(item)) return normalizeReferenceMatcherConfig(raw);
+    if (typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim()) {
+      return normalizeReferenceMatcherConfig(raw);
+    }
+    const id = item.id.trim();
+    if (hadithIds.has(id)) return normalizeReferenceMatcherConfig(raw);
+    const aliases = canonicalAliasArray(item.aliases ?? []);
+    const regexAliases = canonicalRegexArray(item.regexAliases ?? []);
+    if (!aliases || !regexAliases) return normalizeReferenceMatcherConfig(raw);
+    hadithIds.add(id);
+    hadith.push({ id, name: item.name.trim(), aliases, regexAliases });
+  }
+  return { version: typeof raw.version === 'number' ? raw.version : 1, surahs, hadith };
+}
 
 export function serializeReferenceMatcherJson(config: ReferenceMatcherConfig): string {
   return `${JSON.stringify(config, null, 2)}\n`;

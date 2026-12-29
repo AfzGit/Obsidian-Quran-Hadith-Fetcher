@@ -1,7 +1,7 @@
 import type { CollectionDefinition, TranslationDefinition } from '../domain/models';
 import { isAsciiText, normalizeArabicDigits, normalizeArabicText } from './arabic';
 import { normalizeAliasKey } from './reference-normalization';
-import { DEFAULT_REFERENCE_MATCHER_CONFIG, combineRegexPatterns, compileAliasRegex, isRegexToken, type ReferenceMatcherConfig } from './reference-matcher';
+import { combineRegexPatterns, compileAliasRegex, getSharedDefaultReferenceMatcherConfig, isRegexToken, type ReferenceMatcherConfig } from './reference-matcher';
 export { normalizeAliasKey };
 const HADITH_CANONICAL: Record<string, Pick<CollectionDefinition,'name'|'author'>> = {
   bukhari: {name:'Sahih Al-Bukhari',author:'Imam Muhammad Ibn Ismail Al-Bukhari'},
@@ -206,7 +206,7 @@ export interface HadithCollectionMatcher {
 /** Resolve configured Hadith aliases, Arabic names, H indexes, and Arabic ramz for a provider's books. */
 export function createHadithCollectionMatcher(
   collections: readonly CollectionDefinition[],
-  config: ReferenceMatcherConfig = DEFAULT_REFERENCE_MATCHER_CONFIG,
+  config: ReferenceMatcherConfig = getSharedDefaultReferenceMatcherConfig(),
 ): HadithCollectionMatcher {
   const sorted = [...collections].sort((a, b) => hadithCollectionOrder(a.id) - hadithCollectionOrder(b.id) || a.name.localeCompare(b.name));
   const unique = (ids: readonly string[]): string[] => [...new Set(ids)];

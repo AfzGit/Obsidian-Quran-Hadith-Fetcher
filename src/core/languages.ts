@@ -52,7 +52,15 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 function ownAlias(map: Readonly<Record<string, string>>, key: string): string | undefined {
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
-const displayNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
+let displayNames: Intl.DisplayNames | null | undefined;
+function getDisplayNames(): Intl.DisplayNames | null {
+  // Constructing Intl.DisplayNames initializes locale data and is noticeably
+  // expensive, so only pay for it when a language label is actually needed.
+  if (displayNames === undefined) {
+    displayNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
+  }
+  return displayNames;
+}
 const normalizeCache = new Map<string, string>();
 export function normalizeLanguageCode(value: string): string {
   const trimmed = value.trim(); if (!trimmed) return '';
@@ -77,7 +85,7 @@ export function languageName(value: string): string {
   const cached = languageNameCache.get(cacheKey);
   if (cached !== undefined) return cached; const key = code.toLowerCase();
   let result = ownAlias(FALLBACK_LANGUAGE_NAMES, key) || (value.trim() || code); try {
-    const display = displayNames?.of(code);
+    const display = getDisplayNames()?.of(code);
     if (display && display.toLowerCase() !== key) result = display;
   } catch { /* Unknown/non-BCP-47 labels are already human-readable. */ }
   if (languageNameCache.size >= 512) {
