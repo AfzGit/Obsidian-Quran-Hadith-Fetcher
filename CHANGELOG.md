@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.2
+
+### Fix
+
+- Improved Hadith book search ranking: book-name matches now come before aliases and authors, continuous matches rank higher, and collection order breaks ties. Searching “Jami” now puts Jami' At-Tirmidhi first instead of Sahih Muslim.
+- Fixed garbled repeated text in Hadith book search results when multiple search terms were highlighted out of order.
+
 ## 2.7.1
 
 ### Fix
