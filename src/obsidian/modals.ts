@@ -7,7 +7,8 @@ import type { InstalledOfflineDatabase, OfflineCatalogInfo, OfflineDatabaseDefin
 import type { ReplacementRule } from '../core/normalization';
 import { listNavigationDirection } from '../core/list-navigation';
 import { scrollRatio, scrollTopForRatio } from '../core/preview-scroll';
-import { formatHadithCollectionLabel, hadithCollectionOrder, hadithCollectionSearchText, normalizeHadithCollectionMetadata } from '../core/catalog';
+import { formatHadithCollectionLabel, hadithCollectionOrder, normalizeHadithCollectionMetadata } from '../core/catalog';
+import { rankHadithCollections } from '../core/collection-search';
 import { languageTextLabel, languageName, sanitizeLanguageCode } from '../core/languages';
 import { formatCatalogAge, mergeOfflineCatalog } from '../core/offline-catalog-cache';
 import { filterOfflineDefinitions, OFFLINE_PAGE_SIZE, offlineInstallAction, offlineLanguageCodes, paginateOfflineDefinitions, sortOfflineDefinitionsByType, type OfflineTypeFilters } from '../core/offline-filter';
@@ -38,6 +39,15 @@ const alphanumericCollator=new Intl.Collator('en-US',{numeric:true,sensitivity:'
 /** Enter submits a dialog only from a plain text field. */
 function isEnterSubmitTarget(event:KeyboardEvent):boolean{
   if(event.defaultPrevented) return false; const target=event.target; return !(target instanceof HTMLElement && target.closest('button, select, textarea, a')); }
+function sortedMatchRanges(ranges:SearchResult['matches']):SearchResult['matches']{
+  const sorted=[...ranges].sort((a,b)=>a[0]-b[0]||a[1]-b[1]), merged:SearchResult['matches']=[];
+  for(const range of sorted){
+    const last=merged[merged.length-1];
+    if(last && range[0]<=last[1]) last[1]=Math.max(last[1],range[1]);
+    else merged.push([range[0],range[1]]);
+  }
+  return merged;
+}
 /** Keep list search deterministic and ordered while delegating matching to offlineSearchMatches. */
 function searchableSuggestions<T>(
   items:readonly T[], query:string, getText:(item:T)=>string, getNormalized?:(item:T,text:string)=>string, ):FuzzyMatch<T>[]{
@@ -51,7 +61,7 @@ function searchableSuggestions<T>(
       let index=normalized.indexOf(token);
       while(index>=0){ ranges.push([index,index+token.length]); index=normalized.indexOf(token,index+token.length); }
     }
-    matches.push({item,text,match:{score:0,matches:ranges}}); }
+    matches.push({item,text,match:{score:0,matches:sortedMatchRanges(ranges)}}); }
   matches.sort((a,b)=>alphanumericCollator.compare(a.text,b.text)); return matches.map(({item,match})=>({item,match})); }
 // Modal drafts stay local until the primary action is confirmed; Cancel/Escape is side-effect free.
 export class InputModal extends PluginModal {
@@ -126,13 +136,12 @@ export class QuranSurahModal extends ListNavigableSuggestModal<{number:number;na
 export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinition> {
   private sortedItems?:CollectionDefinition[];
   private readonly itemTexts=new Map<string,string>();
-  private readonly normalizedTexts=new Map<string,string>();
   private offlineCollectionIds:ReadonlySet<string>;
   constructor(app:App, private readonly collections:CollectionDefinition[], private readonly onChoose:(collection:CollectionDefinition)=>void, offlineCollectionIds:ReadonlySet<string>=new Set()){
     super(app); this.offlineCollectionIds=offlineCollectionIds; this.setPlaceholder('Search collection…'); }
   /** Update installed markers after the modal is already visible. */
   updateOfflineCollectionIds(ids:ReadonlySet<string>):void{
-    this.offlineCollectionIds=ids; this.itemTexts.clear(); this.normalizedTexts.clear();
+    this.offlineCollectionIds=ids; this.itemTexts.clear();
     if(!this.containerEl.isConnected) return; this.inputEl.dispatchEvent(new Event('input',{bubbles:true})); }
   override getItems(){
     if(!this.sortedItems) this.sortedItems=[...this.collections].sort((a,b)=>{
@@ -143,11 +152,19 @@ export class CollectionModal extends ListNavigableSuggestModal<CollectionDefinit
     if(cached!==undefined) return cached; const normalized=normalizeHadithCollectionMetadata(item);
     const name=decodeHtmlEntities(formatHadithCollectionLabel(normalized)); const author=normalized.author ? formatScholarName(decodeHtmlEntities(normalized.author)) : '';
     const base=author ? `${name} — ${author}` : name; const text=this.offlineCollectionIds.has(item.id) ? `${base} ⬇️` : base; this.itemTexts.set(item.id,text); return text; }
-  private normalizedText(item:CollectionDefinition):string{
-    const cached=this.normalizedTexts.get(item.id);
-    if(cached!==undefined) return cached; const normalized=normalizeChoiceText(`${this.getItemText(item)} ${hadithCollectionSearchText(item)}`); this.normalizedTexts.set(item.id,normalized); return normalized; }
+  private matchRanges(text:string,query:string):SearchResult['matches']{
+    const normalized=normalizeChoiceText(text), tokens=normalizeChoiceText(query).split(/\s+/u).filter(Boolean), ranges:SearchResult['matches']=[];
+    for(const token of tokens){
+      let index=normalized.indexOf(token);
+      while(index>=0){ ranges.push([index,index+token.length]); index=normalized.indexOf(token,index+token.length); }
+    }
+    return sortedMatchRanges(ranges);
+  }
   override getSuggestions(query:string):FuzzyMatch<CollectionDefinition>[]{
-    return searchableSuggestions(this.getItems(),query,item=>this.getItemText(item),item=>this.normalizedText(item)); }
+    return rankHadithCollections(this.getItems(),query).map(item=>{
+      const text=this.getItemText(item);
+      return { item, text, match:{ score:0, matches:this.matchRanges(text,query) } };
+    }); }
   override onChooseItem(item:CollectionDefinition){this.close();this.onChoose(item);}
 }
 /** Visible stages reported while an Output Options submit is running. */

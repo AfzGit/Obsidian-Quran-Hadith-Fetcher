@@ -177,6 +177,21 @@ function collectionCandidateNames(collection: CollectionDefinition): string[] {
   return [...new Set([...collectionSkeletonNames(collection), ...collectionAliasNames(collection)])];
 }
 
+export interface HadithCollectionSearchParts {
+  readonly names: readonly string[];
+  readonly aliases: readonly string[];
+  readonly authors: readonly string[];
+}
+
+/** Field-separated searchable names, aliases, and authors for Hadith-book suggestion lists. */
+export function hadithCollectionSearchParts(collection: CollectionDefinition): HadithCollectionSearchParts {
+  const metadata = normalizeHadithCollectionMetadata(collection);
+  const names = collectionSkeletonNames(collection);
+  const aliases = collectionAliasNames(collection);
+  const authors = [...new Set([collection.author, metadata.author].filter((value): value is string => Boolean(value)))];
+  return { names, aliases, authors };
+}
+
 /** Searchable names and Arabic aliases used by Hadith-book suggestion lists. */
 export function hadithCollectionSearchText(collection: CollectionDefinition): string {
   return collectionCandidateNames(collection).join(' ');
