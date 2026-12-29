@@ -53,7 +53,8 @@ export class AllHadithBooksProvider implements HadithProvider {
   private readonly chapterStarts = new Map<string, Map<number, number>>();
   private readonly chapterLoads = new SingleFlight<Map<number, number>>();
   private readonly bookState: BookCache<unknown>;
-  private muslimCrosswalk: Promise<Map<string, MuslimCrosswalkTarget>> | null = null;
+  private readonly muslimCrosswalkLoads = new SingleFlight<Map<string, MuslimCrosswalkTarget>>();
+  private muslimCrosswalk: Map<string, MuslimCrosswalkTarget> | null = null;
   private muslimCrosswalkLastUsed = 0;
   private muslimCrosswalkSize = 0;
   private readonly idle: ProviderIdleOptions;
@@ -262,25 +263,24 @@ export class AllHadithBooksProvider implements HadithProvider {
   }
 
   private loadMuslimCrosswalk(signal: AbortSignal): Promise<Map<string, MuslimCrosswalkTarget>> {
-    if (!this.cacheEnabled()) return this.fetchMuslimCrosswalk(signal);
-    const now = this.now();
-    if (this.muslimCrosswalk) {
-      this.muslimCrosswalkLastUsed = now;
-      return this.muslimCrosswalk;
+    const cached = this.cacheEnabled() ? this.muslimCrosswalk : null;
+    if (cached) {
+      this.muslimCrosswalkLastUsed = this.now();
+      return Promise.resolve(cached);
     }
-    const load = this.fetchMuslimCrosswalk(signal).then(index => {
-      if (this.muslimCrosswalk === load) {
+    return this.muslimCrosswalkLoads.runWithSignal('muslim-crosswalk', signal, async sharedSignal => {
+      if (this.cacheEnabled() && this.muslimCrosswalk) {
+        this.muslimCrosswalkLastUsed = this.now();
+        return this.muslimCrosswalk;
+      }
+      const index = await this.fetchMuslimCrosswalk(sharedSignal);
+      if (this.cacheEnabled()) {
+        this.muslimCrosswalk = index;
         this.muslimCrosswalkLastUsed = this.now();
         this.muslimCrosswalkSize = index.size;
       }
       return index;
-    }).catch(error => {
-      if (this.muslimCrosswalk === load) this.muslimCrosswalk = null;
-      throw error;
     });
-    this.muslimCrosswalk = load;
-    this.muslimCrosswalkLastUsed = now;
-    return load;
   }
 
   sweepIdleBooks(now = this.now()): number {

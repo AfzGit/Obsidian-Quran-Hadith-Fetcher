@@ -2008,7 +2008,7 @@ export default class QuranHadithFetcherPlugin extends Plugin {
       const compose=()=>items.map((_,index)=>sections.get(index)).filter((value):value is string=>Boolean(value)).join('\n\n');
       const target=preview ?? new PreviewModal(this.app,compose(),edited=>{ if(editor) this.insertMarkdownBelowCursor(editor,edited); },this.pluginSettings.copyBehavior);
       const rawCallouts=new Map<string,string>();
-      modal=target; target.setBusy?.(true); target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back,rawCallouts}));
+      modal=target; if(!preview) target.setBusy?.(true); target.setNavigation(this.hadithPreviewNavigation({editor,refs:clamped,id,signal,opts,collections,modal:target,back,rawCallouts}));
       if(preview) target.setMarkdown(compose()); else this.openCommandModal('hadith-flow',target as PreviewModal);
       if(!isCurrent()) return;
       const local=await this.hadithRequestIsLocal(provider,clamped,translation.id);

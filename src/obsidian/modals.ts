@@ -509,7 +509,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   private renderComponent=new Component(); private sectionEls:HTMLElement[]=[]; private sectionValues:string[]=[];
   private sectionComponents:Component[]=[]; private sectionChains:Promise<void>[]=[]; private sectionsMode=false;
   private sectionsReady=false; private lastSectionJoined=''; private renderGeneration=0; private markdown:string;
-  private closed=false; private cancelOnClose=true; private fetching=false;
+  private closed=false; private cancelOnClose=true; private busyCount=0;
   private navigation:PreviewNavigation={}; private currentReference='';
   private readonly previewGestures=new PreviewGestureController({
     navigation:()=>this.navigation,
@@ -521,8 +521,8 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
     super(app); this.markdown=markdown; this.navigation={onBack,onPrevious,onNext,onDecreaseRange,onIncreaseRange,onGoTo}; }
   /** Suppress the close-time cancel hook when the plugin replaces this modal. */
   suppressCancel():void{ this.cancelOnClose=false; }
-  setBusy(fetching:boolean):void{ if(this.closed) return; this.fetching=fetching; }
-  private notifyIfFetching():boolean{ if(!this.fetching) return false; new Notice('Fetching is in progress…'); return true; }
+  setBusy(fetching:boolean):void{ if(this.closed) return; this.busyCount=Math.max(0,this.busyCount+(fetching?1:-1)); }
+  private notifyIfFetching():boolean{ if(this.busyCount===0) return false; new Notice('Fetching is in progress…'); return true; }
   setMarkdown(markdown:string):void{
     if(this.closed) return;
     if(markdown===this.markdown){ if(this.preview) this.preview.textarea.value=markdown; return; }
@@ -682,7 +682,7 @@ export class PreviewModal extends PluginModal implements PreviewTarget {
   override onClose():void{
     const cancel=!this.closed && this.cancelOnClose;
     const cancelHook=this.navigation.onCancel ?? this.onCancel;
-    this.closed=true; this.cancelOnClose=false; this.fetching=false;
+    this.closed=true; this.cancelOnClose=false; this.busyCount=0;
     this.viewGeneration++; this.renderGeneration++; this.pendingScroll=null;
     this.previewGestures.detach(); this.clearSectionState(); this.sectionsReady=false;
     this.renderComponent.unload(); this.modalEl.removeClass('qhf-preview-modal');

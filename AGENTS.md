@@ -38,10 +38,7 @@ Quran ranges are constrained to a single surah; cross-surah fetching is not mode
 
 ## Verification skills
 
-`.opencode/skills/` carries two project-local skills:
-
-- `verify-quran-hadith-fetcher` — doctor, live provider probe (`.opencode/skills/verify-quran-hadith-fetcher/scripts/run-probe.mjs`, needs network), and vault deploy. Its feature map records what is UI-only and therefore not drivable here.
-- `verify-quran-reference-integrity` — exhaustive check that `validateQuranReference` accepts exactly the real domain and that labels round-trip through `parseQuranReference`.
+A local, gitignored `.opencode` skills folder may carry optional project-local verification skills in a developer checkout; clean checkouts do not include them. When present, they cover a provider doctor/live probe/vault deploy (needs network) and exhaustive checks that `validateQuranReference` and `parseQuranReference` accept and round-trip exactly the real Quran reference domain.
 
 ## Multi-Agent Orchestration
 

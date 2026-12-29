@@ -97,7 +97,7 @@ interface OfflineManifest {
 }
 ```
 
-`readManifest()` validates the shape and checksum format. `listInstalled()` projects manifests into `InstalledOfflineDatabase` (`src/domain/offline.ts`), which the UI uses. Part checksums are verified lazily on first read and remembered in `verifiedParts` for the process.
+`readManifest()` validates the shape and checksum format. `listInstalled()` projects manifests into `InstalledOfflineDatabase` (`src/domain/offline.ts`), which the UI uses. Part checksums are verified on every disk read; only a cached parsed part avoids re-reading and re-verifying the file.
 
 Installed manifests can also carry `datasetVersion`, `datasetSha256`, and `datasetUpdatedAt`. These are projected into `InstalledOfflineDatabase.version`, `.sha256`, and `.updatedAt` so the manager can compute update state. Legacy installs simply omit them and are shown as “version unknown”.
 
@@ -116,7 +116,7 @@ Installed manifests can also carry `datasetVersion`, `datasetSha256`, and `datas
 9. Deletes the backup, or moves it to `.removing-*` if deletion is blocked.
 10. Invalidates manifest, part, installed-list, and installed-ID caches.
 
-On any failure, the temporary directory is removed best-effort and the backup is deliberately kept. `listInstalled()` ignores the leftover backup, so the old copy is not usable until recovery restores it.
+On failures during download or writing, the temporary directory is removed best-effort and the installed primary copy is untouched. If the final rename fails, the backup is kept and immediately restored when the primary is missing; if that immediate restore also fails, `listInstalled()` ignores the leftover backup and recovery restores it on the next start.
 
 `recoverInterruptedInstalls()` runs once at startup and before the first installed listing. It promotes a complete `.installing-*` copy when no primary exists, restores a complete `.backup-*` copy when the primary is missing or invalid, keeps a valid primary and removes stale backups. If no valid copy exists, the unreadable primary is removed so the catalog cannot get stuck on a corrupt manifest. Stale `.removing-*` folders are cleaned in the background after the first listing, so a large folder on OneDrive/Windows never delays opening the manager.
 

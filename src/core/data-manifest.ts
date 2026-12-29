@@ -91,7 +91,7 @@ export function isPublishedOfflineDataset(definition: OfflineDatabaseDefinition)
     && isDataReleaseTag(release)
     && part?.id === 'dataset' && isSafeDataManifestFile(part.fileName) && part.url === dataManifestAssetUrl(part.fileName, release));
 } function inferredKind(providerId: string): ProviderKind {
-  if (providerId === 'sunnahcom' || providerId.startsWith('hadith')) return 'hadith';
+  if (['sunnahcom', 'all-hadith-books', 'sunan-io'].includes(providerId) || providerId.startsWith('hadith')) return 'hadith';
   if (providerId.startsWith('tafsir')) return 'tafsir'; return 'quran';
 }
 export function dataManifestDefinitions(manifest: DataManifest): OfflineDatabaseDefinition[] {

@@ -153,7 +153,7 @@ export class ObsidianHttpClient implements HttpClient {
             : `HTTP Code ${response.status} from ${providerLabelForUrl(url)} (${url}).`;
           const guide=response.status === 429 || response.status === 403 || response.status === 408 || response.status === 425 || response.status >= 500;
           const error = new AppError(guide ? providerRecoveryMessage(base) : base, 'http', response.status);
-          if (response.status === 403 && response.text) error.responseBody = response.text.slice(0, 8000);
+          if (response.text) error.responseBody = response.text.slice(0, 8000);
           throw error;
         } await sleep(retryAfterMs(headers) ?? backoffMs(attempt), signal);
       } catch (error) {

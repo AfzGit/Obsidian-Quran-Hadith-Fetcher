@@ -40,7 +40,7 @@ export class HadithApiProvider implements HadithProvider {
   private collectionsCache: CollectionDefinition[] | null = null;
   private translationsCache: TranslationDefinition[] | null = null;
   private translationsCachedAt = 0;
-  private muslimReferenceIndex: Promise<Map<string, number>> | null = null;
+  private readonly muslimReferenceLoads = new SingleFlight<Map<string, number>>();
   private muslimReferenceMap: Map<string, number> | null = null;
   private readonly bookIndexes = new Map<string, BookIndexEntry>();
   private readonly maxMemoryBooks = 2;
@@ -163,7 +163,7 @@ export class HadithApiProvider implements HadithProvider {
       this.releaseBookIndex(oldest); }
     return index; }
   sweepIdleBooks(now = this.now()): number {
-    if (!this.cacheEnabled()) { for (const id of [...this.bookIndexes.keys()]) this.releaseBookIndex(id); return 0; }
+    if (!this.cacheEnabled()) { this.muslimReferenceMap = null; for (const id of [...this.bookIndexes.keys()]) this.releaseBookIndex(id); return 0; }
     const ttl = idleTtlMs(this.idle), minBytes = Math.max(0, this.idle.minEstimatedBytes ?? 0);
     if (!(ttl > 0)) return 0;
     let freed = 0;
@@ -173,14 +173,15 @@ export class HadithApiProvider implements HadithProvider {
     return freed; }
   private async resolveMuslimProviderNumber(canonical: string, signal: AbortSignal, offlineSources: readonly unknown[] = []): Promise<number> {
     const key = canonical.trim().toLowerCase();
-    if (!this.muslimReferenceIndex) { let pending: Promise<Map<string, number>>;
-      pending = this.createMuslimReferenceIndex(signal, offlineSources).catch(error => {
-        if (this.muslimReferenceIndex === pending) this.muslimReferenceIndex = null;
-        this.muslimReferenceMap = null;
-        throw error; });
-      this.muslimReferenceIndex = pending; }
-    const map = await this.muslimReferenceIndex;
-    this.muslimReferenceMap = map;
+    let map = this.cacheEnabled() ? this.muslimReferenceMap : null;
+    if (!map) {
+      map = await this.muslimReferenceLoads.runWithSignal('muslim-reference-index', signal, async sharedSignal => {
+        if (this.cacheEnabled() && this.muslimReferenceMap) return this.muslimReferenceMap;
+        const index = await this.createMuslimReferenceIndex(sharedSignal, offlineSources);
+        this.muslimReferenceMap = index;
+        return index;
+      });
+    }
     const id = map.get(key);
     if (id === undefined) throw new AppError(`Canonical Sahih Muslim reference ${canonical} was not found.`, 'parse');
     return id; }

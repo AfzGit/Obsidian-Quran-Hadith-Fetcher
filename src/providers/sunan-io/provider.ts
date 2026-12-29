@@ -24,7 +24,7 @@ function notFound(reference: HadithReference, collection: Pick<CollectionDefinit
 function searchValueMatchesRequest(value: string, parsed: SunanParsedNumber): boolean {
   const parts = value.split('/').map(part => part.trim()).filter(Boolean);
   const candidates = parts.map(parseSunanRequestedNumber).filter((candidate): candidate is SunanParsedNumber => candidate !== undefined);
-  if (!candidates.length) return true;
+  if (!candidates.length) return false;
   return candidates.some(candidate => candidate.base === parsed.base
     && (!candidate.letter || !parsed.letter || candidate.letter === parsed.letter));
 }

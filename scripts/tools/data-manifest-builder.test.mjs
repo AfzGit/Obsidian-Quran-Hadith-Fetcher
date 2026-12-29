@@ -21,6 +21,17 @@ function file(key, content, metadata) {
   return { key, data: new TextEncoder().encode(content), ...(metadata ? { metadata } : {}) };
 }
 
+test('metadata-less Hadith providers default to kind hadith', () => {
+  const manifest = buildDataManifest({
+    files: [file('all-hadith-books__bukhari', 'a'), file('sunan-io__muslim', 'b')],
+    now: NOW,
+  });
+  for (const key of ['all-hadith-books__bukhari', 'sunan-io__muslim']) {
+    assert.equal(manifest.datasets[key]?.providerId, key.split('__')[0]);
+    assert.equal(manifest.datasets[key]?.kind, 'hadith');
+  }
+});
+
 test('new datasets start at version 1 and unchanged hashes preserve metadata', () => {
   const first = buildDataManifest({ files: [file('hadith-api__bukhari__eng', 'a')], now: NOW });
   const entry = first.datasets['hadith-api__bukhari__eng'];

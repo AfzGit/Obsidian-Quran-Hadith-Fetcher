@@ -65,11 +65,16 @@ export function parsePublishDataArgs(argv) {
   if (!ALLOWED_TAGS.has(tag)) {
     throw new Error(`--tag must be one of: ${[...ALLOWED_TAGS].join(', ')} (got: ${tag})`);
   }
+  const files = cli.files ?? '';
+  const remove = cli.remove ?? '';
+  if (!cli.help && !files.trim() && !remove.trim()) {
+    throw new Error('Provide --files, --remove, or both.');
+  }
   return {
     repo,
     tag,
-    files: cli.files ?? '',
-    remove: cli.remove ?? '',
+    files,
+    remove,
     metadata: cli.metadata,
     out: cli.out,
     now: cli.now,

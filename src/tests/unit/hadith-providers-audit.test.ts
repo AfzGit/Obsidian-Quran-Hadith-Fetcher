@@ -155,6 +155,68 @@ test('hadith-api idle sweep releases indexed offline parts and reversed ranges a
   );
 });
 
+test('hadith-api keeps live Muslim callers when another caller cancels the shared crosswalk', async () => {
+  let releaseBulk!: () => void; const bulkGate = new Promise<void>(resolve => { releaseBulk = resolve; });
+  let markBulkStarted!: () => void; const bulkStarted = new Promise<void>(resolve => { markBulkStarted = resolve; });
+  let bulkCalls = 0;
+  const http: HttpClient = {
+    getText: async () => textResponse(),
+    getJson: async <T>(url: string) => {
+      if (url.endsWith('/editions/eng-muslim.min.json')) {
+        bulkCalls++;
+        markBulkStarted();
+        await bulkGate;
+        return jsonResponse({ hadiths: [
+          { hadithnumber: 501, arabicnumber: '204.1' },
+          { hadithnumber: 502, arabicnumber: '204.2' },
+        ] } as T);
+      }
+      const number = url.includes('/501') ? 501 : 502;
+      if (url.includes('/ara-muslim/') || url.includes('/eng-muslim/')) {
+        return jsonResponse({ hadiths: [{ hadithnumber: number, text: `EN${number}` }] } as T);
+      }
+      throw new Error(`unexpected URL: ${url}`);
+    },
+  };
+  const provider = new HadithApiProvider(http, () => true);
+  const firstAbort = new AbortController(), secondAbort = new AbortController();
+  const first = provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204a' }, hadithApiTranslation, { signal: firstAbort.signal });
+  const second = provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b' }, hadithApiTranslation, { signal: secondAbort.signal });
+  await bulkStarted;
+  await new Promise(resolve => setImmediate(resolve));
+  firstAbort.abort();
+  await assert.rejects(first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  releaseBulk();
+  const result = await second;
+  assert.equal(result.english, 'EN502');
+  assert.equal(secondAbort.signal.aborted, false);
+  assert.equal(bulkCalls, 1);
+});
+
+test('hadith-api does not retain the Muslim crosswalk when caching is disabled', async () => {
+  let bulkCalls = 0;
+  const http: HttpClient = {
+    getText: async () => textResponse(),
+    getJson: async <T>(url: string) => {
+      if (url.endsWith('/editions/eng-muslim.min.json')) {
+        bulkCalls++;
+        return jsonResponse({ hadiths: [
+          { hadithnumber: 501, arabicnumber: '204.1' },
+          { hadithnumber: 502, arabicnumber: '204.2' },
+        ] } as T);
+      }
+      const number = url.includes('/501') ? 501 : 502;
+      return jsonResponse({ hadiths: [{ hadithnumber: number, text: `EN${number}` }] } as T);
+    },
+  };
+  const provider = new HadithApiProvider(http, () => false);
+  const first = await provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204a' }, hadithApiTranslation, { signal: signal() });
+  const second = await provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b' }, hadithApiTranslation, { signal: signal() });
+  assert.equal(first.english, 'EN501');
+  assert.equal(second.english, 'EN502');
+  assert.equal(bulkCalls, 2);
+});
+
 /* --------------------------- hadith-unlocked --------------------------- */
 
 const unlockedCollection = { id: 'bukhari', name: 'Sahih Al-Bukhari', providerId: 'hadith-unlocked' };
@@ -224,6 +286,21 @@ test('Hadith Unlocked accepts a lettered redirect record for a requested numeric
     const wrongBase = parseHadithUnlockedMcpResponse(make(collectionId, `${collectionId}:44`, `${collectionId}:45a`), reference, collection, 'url');
     assert.equal(wrongBase.english, undefined);
   }
+});
+
+test('Hadith Unlocked accepts a suffixed MCP record when the record reference is absent', () => {
+  const raw = {
+    jsonrpc: '2.0', id: 1,
+    result: { structuredContent: {
+      requested_reference: 'riyad:44',
+      records: [{ number: '44a', english: { body: 'BODY' } }],
+    } },
+  };
+  const reference = { kind: 'hadith' as const, collectionId: 'riyad', hadithNumber: 44 };
+  const collection = { id: 'riyad', name: 'Riyad As-Salihin', providerId: 'hadith-unlocked' };
+  const result = parseHadithUnlockedMcpResponse(raw, reference, collection, 'url');
+  assert.equal(result.english, 'BODY');
+  assert.equal(result.reference.hadithNumber, '44a');
 });
 
 test('Hadith Unlocked offline bare numbers fall back to the first suffixed entry', async () => {
@@ -500,6 +577,20 @@ test('Sunan.io accepts live combined printed numbers and harf numbering with a d
   assert.match(malik.source.sourceUrl, /\/text\/20614$/u);
 });
 
+test('Sunan.io rejects a search result whose only number fields are malformed', async () => {
+  let detailCalls = 0;
+  const provider = new SunanIoProvider(sunanHttp(body => {
+    if (body.op === 'number_search') return { items: [{ id: 999, number: '999', printedNumbers: [{ number: 'garbage' }] }] };
+    detailCalls++;
+    return {};
+  }), () => false);
+  await assert.rejects(
+    () => provider.fetchHadith({ kind: 'hadith', collectionId: 'bukhari', hadithNumber: 1 }, sunanTranslation, { signal: signal() }),
+    (error: unknown) => error instanceof AppError && error.kind === 'parse',
+  );
+  assert.equal(detailCalls, 0);
+});
+
 test('Sunan.io caches number searches in a bounded session cache only when caching is enabled', async () => {
   const missCache: CacheStore = {
     get: async () => null,
@@ -545,6 +636,41 @@ test('All Hadith Books idle sweep releases a cached offline book', async () => {
   now += 6 * 60_000;
   assert.equal(provider.sweepIdleBooks(now), 1);
   assert.deepEqual(offline.released, ['all-hadith-books:bukhari:book']);
+});
+
+test('All Hadith Books keeps live Muslim callers when another caller cancels the shared crosswalk', async () => {
+  let releaseBulk!: () => void; const bulkGate = new Promise<void>(resolve => { releaseBulk = resolve; });
+  let markBulkStarted!: () => void; const bulkStarted = new Promise<void>(resolve => { markBulkStarted = resolve; });
+  const http: HttpClient = {
+    getText: async () => textResponse(),
+    getJson: async <T>() => {
+      markBulkStarted();
+      await bulkGate;
+      return jsonResponse({ hadiths: [
+        { arabicnumber: '204.1', reference: { book: 1, hadith: 1 } },
+        { arabicnumber: '204.2', reference: { book: 1, hadith: 2 } },
+      ] } as T);
+    },
+  };
+  const offline = new FakeOfflineStore(new Map([
+    ['all-hadith-books:muslim:book', [
+      { id: 1, chapterId: 1, arabic: 'AR1', english: { narrator: 'N1', text: 'EN1' } },
+      { id: 2, chapterId: 1, arabic: 'AR2', english: { narrator: 'N2', text: 'EN2' } },
+    ]],
+  ]));
+  const provider = new AllHadithBooksProvider(http, () => true, offline);
+  const translation = { id: 'en', language: 'en', name: 'English', providerId: 'all-hadith-books' };
+  const firstAbort = new AbortController(), secondAbort = new AbortController();
+  const first = provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204a' }, translation, { signal: firstAbort.signal });
+  const second = provider.fetchHadith({ kind: 'hadith', collectionId: 'muslim', hadithNumber: '204b' }, translation, { signal: secondAbort.signal });
+  await bulkStarted;
+  await new Promise(resolve => setImmediate(resolve));
+  firstAbort.abort();
+  await assert.rejects(first, (error: unknown) => error instanceof AppError && error.kind === 'cancelled');
+  releaseBulk();
+  const result = await second;
+  assert.equal(result.english, 'EN2');
+  assert.equal(secondAbort.signal.aborted, false);
 });
 
 test('BookCache evict/clear release parts and clean accounting', () => {

@@ -54,6 +54,10 @@ test('build-manifest and publish-data parsers are strict', () => {
   assert.throws(() => parseBuildManifestArgs(['--files', 'data', '--dryrun']), /Unknown option/u);
   assert.throws(() => parseBuildManifestArgs(['--files']), /requires a value/u);
   assert.throws(() => parseBuildManifestArgs(['--previous', '']), /non-empty value/u);
+  assert.throws(() => parseBuildManifestArgs([]), /Provide --files, --remove, or both/u);
+  assert.throws(() => parseBuildManifestArgs(['--dry-run']), /Provide --files, --remove, or both/u);
+  assert.doesNotThrow(() => parseBuildManifestArgs(['--help']));
+  assert.doesNotThrow(() => parseBuildManifestArgs(['--remove', 'hadith-api__old__eng']));
 
   assert.deepEqual(parsePublishDataArgs(['--tag', 'data-tanzil', '--files', 'tmp/tanzil-data']), {
     repo: 'AfzGit/Obsidian-Quran-Hadith-Fetcher',
@@ -71,6 +75,10 @@ test('build-manifest and publish-data parsers are strict', () => {
   assert.throws(() => parsePublishDataArgs(['--repo', 'bad']), /OWNER\/REPO/u);
   assert.throws(() => parsePublishDataArgs(['--files', 'data', '--dryrun']), /Unknown option/u);
   assert.throws(() => parsePublishDataArgs(['--files']), /requires a value/u);
+  assert.throws(() => parsePublishDataArgs([]), /Provide --files, --remove, or both/u);
+  assert.throws(() => parsePublishDataArgs(['--dry-run']), /Provide --files, --remove, or both/u);
+  assert.doesNotThrow(() => parsePublishDataArgs(['--help']));
+  assert.doesNotThrow(() => parsePublishDataArgs(['--remove', 'hadith-api__old__eng']));
 });
 
 test('fetch script parsers reject unknown flags, bad numbers, and unknown --only IDs', () => {

@@ -250,7 +250,8 @@ export function parseHadithUnlockedMcpResponse(raw: unknown, reference: HadithRe
     const hasRecordReference = record.reference !== undefined && record.reference !== null;
     if (hasRecordReference && !responseReferenceMatches(record.reference, reference)) continue;
     const item = mcpItem(record);
-    if (hasRecordReference || itemMatchesReference(item, reference) || itemMatchesRedirect(item, reference) || itemMatchesChapterReference(item, reference)) {
+    if (hasRecordReference || itemMatchesReference(item, reference) || itemMatchesRedirect(item, reference)
+      || itemMatchesChapterReference(item, reference) || firstSuffixedMatch([item], reference, value => value)) {
       return formatHadithItem(item, reference, collection, sourceUrl); } }
   return emptyHadithResult(reference, collection, sourceUrl); }
 export function parseHadithUnlockedResponse(raw: unknown, reference: HadithReference, collection: CollectionDefinition, sourceUrl: string): HadithResult {

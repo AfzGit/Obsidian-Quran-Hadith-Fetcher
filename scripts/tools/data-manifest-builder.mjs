@@ -58,7 +58,7 @@ function providerIdFor(key) {
 }
 
 function inferredKind(providerId) {
-  if (providerId === 'sunnahcom' || providerId.startsWith('hadith')) return 'hadith';
+  if (['sunnahcom', 'all-hadith-books', 'sunan-io'].includes(providerId) || providerId.startsWith('hadith')) return 'hadith';
   if (providerId.startsWith('tafsir')) return 'tafsir';
   return 'quran';
 }

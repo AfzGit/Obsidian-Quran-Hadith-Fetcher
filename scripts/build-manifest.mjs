@@ -48,9 +48,14 @@ export function parseBuildManifestArgs(argv) {
       help: { type: 'boolean', alias: 'h' },
     },
   });
+  const files = cli.files ?? '';
+  const remove = cli.remove ?? '';
+  if (!cli.help && !files.trim() && !remove.trim()) {
+    throw new Error('Provide --files, --remove, or both.');
+  }
   return {
-    files: cli.files ?? '',
-    remove: cli.remove ?? '',
+    files,
+    remove,
     previous: cli.previous,
     metadata: cli.metadata,
     out: cli.out ?? 'data-manifest.json',

@@ -269,7 +269,7 @@ Installed manifests now also record `datasetVersion`, `datasetSha256`, and `data
 
 On startup and before the first listing, `recoverInterruptedInstalls()` promotes a complete temporary copy when needed, restores a complete backup when the primary is missing or invalid, keeps a valid primary, and removes stale leftovers.
 
-Reads verify checksums lazily once per process. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
+Reads verify checksums on every disk read; a cached parsed part avoids re-reading the file. Corrupt or unreadable files raise an installation/repair error instead of silently returning invalid text.
 
 Parsed parts are budgeted by estimated heap (`JSON bytes × 2`): 64 MB / 12 parts on desktop and 24 MB / 6 parts on mobile, with 1 MB / 512 KB idle thresholds. A part larger than the budget is returned for the current request but never retained. Idle parts are removed by a lazy check on access and by the 15-second sweep; `releaseCachedPart(databaseId, partId)` lets a provider drop one parsed part without removing the installed copy.
 
@@ -298,7 +298,7 @@ There are several deliberately separate cache layers:
 3. **Runtime result caches** — bounded in-memory caches keyed by normalized request dimensions.
 4. **Single-flight guards** — prevent concurrent identical downloads.
 
-Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded timeout; gzipped dataset downloads do not, because large assets may legitimately take longer.
+Hadith collection catalogs are bundled in each provider and never fetched online. Text/JSON HTTP requests use a bounded 20-second default timeout; gzipped dataset downloads use a bounded 5-minute default timeout so large assets may take longer without hanging indefinitely.
 
 Cache write failures are best-effort and must not turn a successful fetch into a failure. Cache reads treat corruption as a miss.
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.7.3
+
+### Fix
+
+- Fixed Preview Insert/Copy unlocking too early when a newer fetch replaces an older one.
+- Fixed Sunan.io accepting malformed search-number results.
+- Fixed shared Sahih Muslim reference loading so cancelling one fetch no longer cancels another active fetch in hadith-api or All Hadith Books.
+- Fixed hadith-api reusing its Sahih Muslim lookup data for fetching when caching is disabled.
+- Fixed Hadith Unlocked resolving suffixed MCP records when the record has no reference field.
+- Fixed detailed HTTP 400 error messages from Hadith Pages being lost by the real HTTP client.
+- Fixed missing metadata defaulting All Hadith Books and Sunan.io entries to Quran instead of Hadith.
+- Fixed build-manifest and publish-data accepting empty inputs instead of requiring `--files` or `--remove`.
+- Updated offline database, architecture, publishing, and agent documentation to match current behavior and remove broken references.
+
 ## 2.7.2
 
 ### Fix

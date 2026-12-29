@@ -152,7 +152,7 @@ npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data
 npm run data:publish -- --files tmp/sunnahcom-data --metadata tmp/sunnahcom-data/metadata.json
 ```
 
-The converter writes all 17 `sunnahcom__<collection>.json.gz` bundles matching the provider collection IDs, plus a `metadata.json` for `scripts/publish-data.mjs --metadata`. Publishing to the rolling data release makes updated books appear as updates in **Manage offline databases** and lets Smart Download install them on first use. Do not overwrite the assets of an existing snapshot release; publish a new dated release instead.
+The converter writes all 17 `sunnahcom__<collection>.json.gz` bundles matching the provider collection IDs, plus a metadata file for `scripts/publish-data.mjs --metadata`. Publishing to the rolling data release makes updated books appear as updates in **Manage offline databases** and lets Smart Download install them on first use. Do not overwrite the assets of an existing snapshot release; publish a new dated release instead.
 
 To correct a snapshot before users depend on it (for example, refreshing the same day's export), delete the release together with its tag, re-stage the folder, recreate the release, rebuild the bundles, and publish them:
 

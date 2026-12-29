@@ -82,6 +82,23 @@ test('manifest parsing accepts a complete entry and builds an installable defini
   assert.match(entry.parts[0]!.url, /hadith-api__bukhari__eng\.json\.gz$/u);
 });
 
+test('manifest definitions infer Hadith kind for all-hadith-books and sunan-io without metadata', () => {
+  const parsed = parseDataManifest({
+    schemaVersion: 1,
+    updatedAt: '2026-12-02T10:00:00Z',
+    datasets: Object.fromEntries(['all-hadith-books__bukhari', 'sunan-io__muslim'].map(key => [key, {
+      file: `${key}.json.gz`, version: 1, sha256: SHA, size: 1, updatedAt: '2026-12-02T09:50:00Z', removed: false,
+    }])),
+  });
+  const definitions = dataManifestDefinitions(parsed);
+  for (const kind of ['all-hadith-books', 'sunan-io']) {
+    const entry = definitions.find(item => item.providerId === kind);
+    assert.ok(entry);
+    assert.equal(entry.kind, 'hadith');
+    assert.deepEqual(entry.categories, ['hadith']);
+  }
+});
+
 test('manifest parsing rejects unknown versions, bad hashes, and unsafe names', () => {
   assert.throws(() => parseDataManifest({ ...manifest(), schemaVersion: 2 }), DataManifestError);
   assert.throws(() => parseDataManifest({ ...manifest(), datasets: { 'bad key': { file: 'a.json.gz', version: 1, sha256: SHA, size: 1, updatedAt: '2026-12-02T09:50:00Z', removed: false } } }), DataManifestError);
