@@ -10,6 +10,10 @@ This small plugin brings Quran Ayahs, Tafsir, and Hadith into your notes. You pi
 
 It works in many languages, with many translations and hadith books, depending on the source you choose.
 
+📺 Video Showcase: 
+
+https://github.com/user-attachments/assets/dffd3c0a-b3ad-467b-9e7b-d2fd69dc65e3
+
 > Please double-check every hadith and its link before relying on it. This plugin and the sources it talks to can make mistakes, and checking is up to you. If something looks wrong, please report it on this project's GitHub page.
 
 > ➕ I also made a plugin for prayer times: [Salah and Hijri Times](https://community.obsidian.md/plugins/salah-hijri-times).
