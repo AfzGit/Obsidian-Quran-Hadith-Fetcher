@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.5
+
+### Fix
+
+- Fixed the Quran preview's Decrease Range button increasing the range instead of shrinking it, including right-click decrease by 5.
+
 ## 2.7.4
 
 ### Performance

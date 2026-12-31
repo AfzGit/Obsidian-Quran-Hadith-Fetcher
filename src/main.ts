@@ -126,7 +126,7 @@ function resizeQuranReference(reference:QuranReference,direction:-1|1,distance=1
     const end=Math.min(max,reference.endAyah+distance);
     return end===reference.endAyah ? reference : {...reference,endAyah:end};
   }
-  const end=Math.max(reference.startAyah,reference.endAyah+distance);
+  const end=Math.max(reference.startAyah,reference.endAyah+direction*distance);
   return end===reference.endAyah ? reference : {...reference,endAyah:end};
 }
 function shiftHadithReferences(references:readonly HadithReference[],direction:-1|1,distance=1):HadithReference[] {
