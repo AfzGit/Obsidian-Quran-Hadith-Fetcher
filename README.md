@@ -14,7 +14,7 @@ It works in many languages, with many translations and hadith books, depending o
 
 https://github.com/user-attachments/assets/dffd3c0a-b3ad-467b-9e7b-d2fd69dc65e3
 
-> Video sped up to fit GitHub's 10mb limit. You can see the full video here: [HD Version Download](https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/%23showcase/Sequence.01.mp4)
+> Video sped up and compressed to fit GitHub's 10mb limit. You can see the full video here: [HD Version Download](https://github.com/AfzGit/Obsidian-Quran-Hadith-Fetcher/releases/download/%23showcase/Sequence.01.mp4)
 
 > Please double-check every hadith and its link before relying on it. This plugin and the sources it talks to can make mistakes, and checking is up to you. If something looks wrong, please report it on this project's GitHub page.
 
